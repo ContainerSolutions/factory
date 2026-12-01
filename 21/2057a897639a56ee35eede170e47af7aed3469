@@ -2,3 +2,6 @@ lisa-design:
 - issue.reopened / pr.reopened are github-only types appended right after issue.closed / pr.closed in eventVocabulary, so the generated enums keep the close/reopen pair together.
 - Contract-only PR: the provider mapping (normalise.go) and the catalog reopen rule land in the PR stacked on this one; the LLD mapping table already names them here so the contract and its docs move together.
 - The fake provider's "unknown type" test case used "issue.reopened" as its unknown type; it now uses "issue.transferred", which stays outside the vocabulary.
+
+lisa-selfreview:
+- pass 1: no findings (contract constants + vocabulary, regenerated schemas/openapi/web client, design tables, vocabulary count test). make reviewable green except TestBaseScriptRuns, which fails on macOS on main too (no /etc/os-release); CI runs it on Linux.
