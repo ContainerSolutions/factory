@@ -22,6 +22,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
 	"github.com/ContainerSolutions/factory/internal/catalog"
 	"github.com/ContainerSolutions/factory/internal/cel"
 	"github.com/ContainerSolutions/factory/internal/patterns"
@@ -45,7 +46,7 @@ func expectedOverlap(rule, a, b string) bool {
 }
 
 // sharedRules are the shared pack's rules, which every RuleSet selects.
-var sharedRules = []string{"close-on-primary-closed", "closed-gate", "escalate-needs-human"}
+var sharedRules = []string{"close-on-primary-closed", "closed-gate", "escalate-needs-human", "reopen-on-primary-reopened"}
 
 // load loads this directory as factory serve does. Warnings fail it, as with validate
 // --strict, except the RuleSet overlaps the design calls for (expectedOverlap).
@@ -81,8 +82,8 @@ func TestCatalog(t *testing.T) {
 				"fix-release-docs-review", "fix-stack-review",
 				"merge-release-docs", "merge-whole-stack", "plan-maintainer-epics", "record-merge-outcome",
 				"record-release-docs-merged", "record-release-docs-outcome", "record-release-docs-repos",
-				"record-release-review-outcome", "record-review-outcome", "review-human-prs", "review-release-docs",
-				"review-whole-stack"},
+				"record-release-review-outcome", "record-review-outcome", "reopen-on-primary-reopened", "review-human-prs",
+				"review-release-docs", "review-whole-stack"},
 			"rulesets":  {"dev-docs-epic", "dev-release-docs", "poc-docs-epic", "poc-docs-human-review", "poc-release-docs"},
 			"taskspecs": {"docs-review", "docs-review-verify", "implement", "merge", "plan-epic", "release-docs"},
 			"templates": {"epic-plan", "needs-human", "ptbr-live", "release-docs-published"},
@@ -121,8 +122,9 @@ func TestCatalog(t *testing.T) {
 	}
 }
 
-// TestClosedGate: closed-gate listens on every event type a rule listens on and outranks
-// every rule, so a closed work item runs no rule at all.
+// TestClosedGate: closed-gate listens on every event type a rule listens on, except the
+// reopened types (so reopen-on-primary-reopened can reopen the item), and outranks every rule,
+// so a closed work item runs no other rule.
 func TestClosedGate(t *testing.T) {
 	c := load(t)
 	gate := c.Rules["closed-gate"]
@@ -138,6 +140,12 @@ func TestClosedGate(t *testing.T) {
 			t.Errorf("rule %s: priority %d, not below closed-gate's %d", name, r.Spec.Priority, gate.Spec.Priority)
 		}
 		for _, on := range r.Spec.On {
+			if on == v1alpha1.EventIssueReopened || on == v1alpha1.EventPRReopened {
+				if slices.Contains(gate.Spec.On, on) {
+					t.Errorf("closed-gate listens on %s: it would suppress reopen-on-primary-reopened", on)
+				}
+				continue
+			}
 			if !slices.Contains(gate.Spec.On, on) {
 				t.Errorf("rule %s listens on %s, which closed-gate doesn't", name, on)
 			}

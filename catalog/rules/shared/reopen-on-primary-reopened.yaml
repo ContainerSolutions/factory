@@ -1,0 +1,14 @@
+# A reopened primary link reopens its closed work item (shared pack: every RuleSet selects it).
+# The inverse of close-on-primary-closed: when the item's primary link, an epic issue or a
+# person's PR, is reopened, the item's lifecycle goes back to open, so closed-gate stops
+# suppressing its later rules. closed-gate does not listen on the reopened types, so it can't
+# suppress this rule. The tasks close-on-primary-closed cancelled are not restored: an operator
+# redispatches what the item still needs.
+kind: Rule
+metadata: { name: reopen-on-primary-reopened, labels: { pack: shared } }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  on: [issue.reopened, pr.reopened]
+  where: "item.links.exists(l, l.primary == true && l.ref == event.object.ref)"
+  actions:
+    - set: { lifecycle: open }
