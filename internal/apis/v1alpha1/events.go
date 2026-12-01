@@ -15,6 +15,7 @@ const (
 	EventIssueCommented EventType = "issue.commented"
 	EventIssueLabeled   EventType = "issue.labeled"
 	EventIssueClosed    EventType = "issue.closed"
+	EventIssueReopened  EventType = "issue.reopened"
 
 	EventPROpened          EventType = "pr.opened"
 	EventPRUpdated         EventType = "pr.updated"
@@ -24,6 +25,7 @@ const (
 	EventPRChecksCompleted EventType = "pr.checks.completed"
 	EventPRMerged          EventType = "pr.merged"
 	EventPRClosed          EventType = "pr.closed"
+	EventPRReopened        EventType = "pr.reopened"
 
 	EventReleasePublished EventType = "release.published"
 
@@ -61,6 +63,7 @@ var eventVocabulary = []struct {
 	{EventIssueCommented, []ProviderType{ProviderTypeGitHub}},
 	{EventIssueLabeled, []ProviderType{ProviderTypeGitHub}},
 	{EventIssueClosed, []ProviderType{ProviderTypeGitHub}},
+	{EventIssueReopened, []ProviderType{ProviderTypeGitHub}},
 	{EventPROpened, []ProviderType{ProviderTypeGitHub}},
 	{EventPRUpdated, []ProviderType{ProviderTypeGitHub}},
 	{EventPRReadyForReview, []ProviderType{ProviderTypeGitHub}},
@@ -69,6 +72,7 @@ var eventVocabulary = []struct {
 	{EventPRChecksCompleted, []ProviderType{ProviderTypeGitHub}},
 	{EventPRMerged, []ProviderType{ProviderTypeGitHub}},
 	{EventPRClosed, []ProviderType{ProviderTypeGitHub}},
+	{EventPRReopened, []ProviderType{ProviderTypeGitHub}},
 	{EventReleasePublished, []ProviderType{ProviderTypeGitHub}},
 	{EventDeploySucceeded, []ProviderType{ProviderTypeGitHub}},
 	{EventDeployFailed, []ProviderType{ProviderTypeGitHub}},

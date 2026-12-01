@@ -181,8 +181,8 @@ Each provider **type** declares the event types it can emit (the authoritative l
 
 | Domain | Types | Emitted by provider types |
 |---|---|---|
-| `issue.*` | `issue.opened`, `issue.commented`, `issue.labeled`, `issue.closed` | github (gitlab later) |
-| `pr.*` | `pr.opened`, `pr.updated`, `pr.ready_for_review`, `pr.labeled`, `pr.review.submitted`, `pr.checks.completed`, `pr.merged`, `pr.closed` | github (gitlab later) |
+| `issue.*` | `issue.opened`, `issue.commented`, `issue.labeled`, `issue.closed`, `issue.reopened` | github (gitlab later) |
+| `pr.*` | `pr.opened`, `pr.updated`, `pr.ready_for_review`, `pr.labeled`, `pr.review.submitted`, `pr.checks.completed`, `pr.merged`, `pr.closed`, `pr.reopened` | github (gitlab later) |
 | `release.*` | `release.published`, with facts `event.release.semver` (`major`, `minor`, `patch`, `prerelease`, `bump`) and `previousTag` | github (including the `release-finished` dispatch) |
 | `deploy.*` | `deploy.succeeded`, `deploy.failed` (GitHub `deployment_status`; linked to work items by commit) | github |
 | `message.*` | `message.posted`, `message.mention` | slack (future) |

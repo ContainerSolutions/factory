@@ -43,10 +43,10 @@ Mapping (GitHub event/action → neutral type; facts added under `event.*`):
 
 | GitHub | Neutral type | Facts |
 |---|---|---|
-| `issues.opened` / `closed` / `labeled` | `issue.opened` / `issue.closed` / `issue.labeled` | `issue{title, labels, body (by ref)}`, `label` |
+| `issues.opened` / `closed` / `reopened` / `labeled` | `issue.opened` / `issue.closed` / `issue.reopened` / `issue.labeled` | `issue{title, labels, body (by ref)}`, `label` |
 | `issues.closed` in `compliance-framework/workflows` with a `<!-- train-state` block | `issue.closed` | **`train{month, manifest, dryRun, repos[]{name, versions, bump}}`** (extractor `ccf-train`: parses the hidden JSON; `bump` computed from each repo's previous final release vs released version). The train writes `dry_run` with `omitempty`, so **real trains omit it**: the extractor maps `dry_run` → `dryRun` and **defaults it to `false`**; likewise `repos` → `[]`. A body without `manifest` yields no `train` fact. Fixtures use a real train body (with and without `dry_run`) |
 | `issue_comment.created` | `issue.commented` (or PR comment → same type with `object.kind: pr`) | `text` (by ref) |
-| `pull_request.opened` / `synchronize` / `ready_for_review` / `labeled` / `closed` (merged) / `closed` | `pr.opened` / `pr.updated` / `pr.ready_for_review` / `pr.labeled` / `pr.merged` / `pr.closed` | `pr{draft, head, base}`, `label` |
+| `pull_request.opened` / `synchronize` / `ready_for_review` / `labeled` / `closed` (merged) / `closed` / `reopened` | `pr.opened` / `pr.updated` / `pr.ready_for_review` / `pr.labeled` / `pr.merged` / `pr.closed` / `pr.reopened` | `pr{draft, head, base}`, `label` |
 | `pull_request_review.submitted` | `pr.review.submitted` | `review{state (lower-case), commit}` |
 | `check_suite.completed` | `pr.checks.completed` (one per associated PR; IDs `gh-<delivery>/<n>`) | `checks{state}` |
 | `release.published` | `release.published` | `release{tag, previousTag, semver{…, bump}, prerelease}` (`previousTag` = previous **final** release by semver) |

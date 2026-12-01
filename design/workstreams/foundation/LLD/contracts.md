@@ -103,8 +103,8 @@ Constants in `v1alpha1/events.go`, with the emitting provider types (validation 
 
 | Type | Provider types |
 |---|---|
-| `issue.opened` `issue.commented` `issue.labeled` `issue.closed` | github |
-| `pr.opened` `pr.updated` `pr.ready_for_review` `pr.labeled` `pr.review.submitted` `pr.checks.completed` `pr.merged` `pr.closed` | github |
+| `issue.opened` `issue.commented` `issue.labeled` `issue.closed` `issue.reopened` | github |
+| `pr.opened` `pr.updated` `pr.ready_for_review` `pr.labeled` `pr.review.submitted` `pr.checks.completed` `pr.merged` `pr.closed` `pr.reopened` | github |
 | `release.published` | github |
 | `deploy.succeeded` `deploy.failed` | github |
 | `message.posted` `message.mention` | slack (future) |
