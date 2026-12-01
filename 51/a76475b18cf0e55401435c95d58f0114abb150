@@ -4,3 +4,6 @@ lisa-design:
 - closed-gate deliberately does not list issue.reopened / pr.reopened; TestClosedGate now exempts those two types and fails if closed-gate ever lists them.
 - Cancelled tasks are not restored on reopen (no redispatch action in the rule): an operator redispatches what the item needs.
 - The rule is labelled pack: shared, which every RuleSet selects by label, so no RuleSet changes. The GitHub App already subscribes to Issues and Pull request (deploy/poc/README.md), which deliver the reopened action; no manifest in the repo lists actions.
+
+lisa-selfreview:
+- pass 1: no blocking findings. Deferred nit: github-provider.md's Tests bullet still says "35" payloads (already stale before this PR: 38 then, 41 now).
