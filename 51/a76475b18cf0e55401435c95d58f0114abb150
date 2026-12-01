@@ -1,0 +1,6 @@
+lisa-design:
+- issues.reopened / pull_request.reopened reuse the issue.closed / pr.closed drafts (same object ref, facts and contentRef); only issue.closed in a train repo extracts train facts, so a reopened train issue carries none.
+- reopen-on-primary-reopened's where is close-on-primary-closed's without the !has(event.train) clause (reopened events never carry train facts). It does not require lifecycle == 'closed': setting open on an item that was never closed is harmless, since closed-gate only matches 'closed'.
+- closed-gate deliberately does not list issue.reopened / pr.reopened; TestClosedGate now exempts those two types and fails if closed-gate ever lists them.
+- Cancelled tasks are not restored on reopen (no redispatch action in the rule): an operator redispatches what the item needs.
+- The rule is labelled pack: shared, which every RuleSet selects by label, so no RuleSet changes. The GitHub App already subscribes to Issues and Pull request (deploy/poc/README.md), which deliver the reopened action; no manifest in the repo lists actions.
