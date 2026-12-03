@@ -1,0 +1,2 @@
+lisa-selfreview:
+pass 1: approve, no findings. Two-line pin change; digest re-verified with crane (index, amd64+arm64, revision 5e4b666 = v0.7.0 tag); tofu fmt/init/validate/test pass.
