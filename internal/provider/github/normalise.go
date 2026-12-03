@@ -136,6 +136,7 @@ func neutralType(event string, e *envelope) (v1alpha1.EventType, error) {
 	case "issues":
 		t = map[string]v1alpha1.EventType{
 			"opened": v1alpha1.EventIssueOpened, "closed": v1alpha1.EventIssueClosed, "labeled": v1alpha1.EventIssueLabeled,
+			"reopened": v1alpha1.EventIssueReopened,
 		}[e.Action]
 		need["issue"] = e.Issue != nil
 		need["label"] = e.Label != nil || t != v1alpha1.EventIssueLabeled
@@ -148,7 +149,7 @@ func neutralType(event string, e *envelope) (v1alpha1.EventType, error) {
 		t = map[string]v1alpha1.EventType{
 			"opened": v1alpha1.EventPROpened, "synchronize": v1alpha1.EventPRUpdated,
 			"ready_for_review": v1alpha1.EventPRReadyForReview, "labeled": v1alpha1.EventPRLabeled,
-			"closed": v1alpha1.EventPRClosed,
+			"closed": v1alpha1.EventPRClosed, "reopened": v1alpha1.EventPRReopened,
 		}[e.Action]
 		need["pull_request"] = e.PullRequest != nil
 		need["label"] = e.Label != nil || t != v1alpha1.EventPRLabeled
@@ -201,7 +202,7 @@ func (c *Conn) drafts(ctx context.Context, typ v1alpha1.EventType, e *envelope, 
 		sender = e.Sender.Login
 	}
 	switch typ {
-	case v1alpha1.EventIssueOpened, v1alpha1.EventIssueClosed, v1alpha1.EventIssueLabeled:
+	case v1alpha1.EventIssueOpened, v1alpha1.EventIssueClosed, v1alpha1.EventIssueReopened, v1alpha1.EventIssueLabeled:
 		is := e.Issue
 		ref := fmt.Sprintf("github://%s/issues/%d#body", repo, is.Number)
 		body := ""
@@ -246,7 +247,7 @@ func (c *Conn) drafts(ctx context.Context, typ v1alpha1.EventType, e *envelope, 
 		return []draft{{obj: c.ref(kind, fmt.Sprintf("%s#%d", repo, is.Number)), facts: facts, contentRef: ref, effect: key}}, nil
 
 	case v1alpha1.EventPROpened, v1alpha1.EventPRUpdated, v1alpha1.EventPRReadyForReview,
-		v1alpha1.EventPRLabeled, v1alpha1.EventPRMerged, v1alpha1.EventPRClosed:
+		v1alpha1.EventPRLabeled, v1alpha1.EventPRMerged, v1alpha1.EventPRClosed, v1alpha1.EventPRReopened:
 		pr := e.PullRequest
 		facts := map[string]any{"pr": map[string]any{"draft": pr.Draft, "head": pr.Head.SHA, "base": pr.Base.Ref}}
 		if typ == v1alpha1.EventPRLabeled {

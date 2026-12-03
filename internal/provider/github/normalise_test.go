@@ -208,6 +208,13 @@ func TestNormaliseRows(t *testing.T) {
 			actor: v1alpha1.Actor{ID: prov + ":ccf-release-bot[bot]", Tier: "bot", IsBot: true}, facts: map[string]any{
 				"train": map[string]any{"month": "2026-12", "manifest": "repos.mock.yaml", "dryRun": true, "repos": trainRepos},
 			}},
+		// Same facts and object as issue.closed; a reopened train issue carries no train facts.
+		"issues.reopened": {typ: v1alpha1.EventIssueReopened, refs: []string{docs + "#42"},
+			actor: v1alpha1.Actor{ID: prov + ":alice", Tier: "docs"}, facts: map[string]any{
+				"issue": map[string]any{"title": "Broken link", "labels": []any{"bug"}, "body": "github://" + docs + "/issues/42#body"},
+			}},
+		"issues.reopened-train": {typ: v1alpha1.EventIssueReopened, refs: []string{org + "/workflows#123"},
+			facts: map[string]any{"train": nil}},
 		"issue_comment.created": {typ: v1alpha1.EventIssueCommented, refs: []string{docs + "#42"}, actor: anyone("someone", false), facts: map[string]any{
 			"text": "github://" + docs + "/issues/42#comment-3401112222",
 		}},
@@ -230,6 +237,9 @@ func TestNormaliseRows(t *testing.T) {
 		"pull_request.labeled":          {typ: v1alpha1.EventPRLabeled, refs: []string{docs + "#88"}, facts: map[string]any{"label": "documentation"}},
 		"pull_request.closed-merged":    {typ: v1alpha1.EventPRMerged, refs: []string{docs + "#57"}},
 		"pull_request.closed":           {typ: v1alpha1.EventPRClosed, refs: []string{docs + "#88"}},
+		"pull_request.reopened": {typ: v1alpha1.EventPRReopened, refs: []string{docs + "#88"}, facts: map[string]any{
+			"pr": map[string]any{"draft": false, "head": "c4r01c4r01c4r01c4r01c4r01c4r01c4r01c4r0", "base": "main"},
+		}},
 		"pull_request_review.submitted": {typ: v1alpha1.EventPRReviewSubmitted, refs: []string{docs + "#90"},
 			actor: factory("ccf-factory-reviewer[bot]", "reviewer"), facts: map[string]any{
 				"review": map[string]any{"state": "changes_requested", "commit": "f00df00df00df00df00df00df00df00df00df00d"},

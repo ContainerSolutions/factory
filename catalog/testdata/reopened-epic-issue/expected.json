@@ -1,0 +1,69 @@
+{
+  "event": "gh-202/0",
+  "workItem": "wi-epic",
+  "matches": [
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "reopen-on-primary-reopened",
+      "result": "matched",
+      "inputs": [
+        "event",
+        "item"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-human-review",
+      "rule": "reopen-on-primary-reopened",
+      "result": "duplicate",
+      "firedVia": "poc-docs-epic",
+      "inputs": []
+    },
+    {
+      "ruleSet": "poc-release-docs",
+      "rule": "reopen-on-primary-reopened",
+      "result": "duplicate",
+      "firedVia": "poc-docs-epic",
+      "inputs": []
+    }
+  ],
+  "decisions": [
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "reopen-on-primary-reopened",
+      "action": {
+        "set": {
+          "key": "lifecycle",
+          "value": "open"
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "event",
+        "item"
+      ]
+    }
+  ],
+  "stateAfter": {
+    "lifecycle": "open",
+    "plan": [
+      {
+        "dependsOn": [],
+        "issue": "compliance-framework/docs#71",
+        "title": "Enable Docusaurus i18n with pt-BR"
+      },
+      {
+        "dependsOn": [
+          "compliance-framework/docs#71"
+        ],
+        "issue": "compliance-framework/docs#72",
+        "title": "PT-BR glossary"
+      }
+    ],
+    "review": "running",
+    "stackNext": 0,
+    "stackTotal": 2
+  }
+}

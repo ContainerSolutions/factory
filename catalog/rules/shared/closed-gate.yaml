@@ -1,6 +1,8 @@
 # A closed work item (close-on-primary-closed) runs no more rules: final, and above every other
 # rule's priority, so it suppresses all of them (suppressed-by-final). Its on lists every event
-# type the catalog's rules listen on: a Rule that listens on a new one must add it here.
+# type the catalog's rules listen on: a Rule that listens on a new one must add it here. One
+# deliberate exception: issue.reopened and pr.reopened are left out, so reopen-on-primary-reopened
+# can reopen a closed item.
 kind: Rule
 metadata: { name: closed-gate, labels: { pack: shared } }
 spec:
