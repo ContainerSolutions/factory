@@ -318,7 +318,7 @@ func TestNormaliseErrors(t *testing.T) {
 	}
 	slackType, _ := c.RawEvent(fake.Webhook{Type: v1alpha1.EventMessagePosted})
 	factoryType, _ := c.RawEvent(fake.Webhook{Type: v1alpha1.EventFactoryRunCompleted})
-	unknown, _ := c.RawEvent(fake.Webhook{Type: "issue.reopened"})
+	unknown, _ := c.RawEvent(fake.Webhook{Type: "issue.transferred"})
 	tests := []struct {
 		name string
 		ev   provider.RawEvent

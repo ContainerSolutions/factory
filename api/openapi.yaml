@@ -3453,6 +3453,7 @@ components:
         - issue.commented
         - issue.labeled
         - issue.closed
+        - issue.reopened
         - pr.opened
         - pr.updated
         - pr.ready_for_review
@@ -3461,6 +3462,7 @@ components:
         - pr.checks.completed
         - pr.merged
         - pr.closed
+        - pr.reopened
         - release.published
         - deploy.succeeded
         - deploy.failed

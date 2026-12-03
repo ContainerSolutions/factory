@@ -32,8 +32,8 @@ func TestEventVocabulary(t *testing.T) {
 			t.Errorf("%s: Known() = false", et)
 		}
 	}
-	if len(seen) != 28 {
-		t.Errorf("vocabulary has %d types, contracts.md lists 28", len(seen))
+	if len(seen) != 30 {
+		t.Errorf("vocabulary has %d types, contracts.md lists 30", len(seen))
 	}
 
 	tests := []struct {

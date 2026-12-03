@@ -1827,7 +1827,7 @@ export interface components {
          * @description EventType is a normalised event type.
          * @enum {string}
          */
-        EventType: "issue.opened" | "issue.commented" | "issue.labeled" | "issue.closed" | "pr.opened" | "pr.updated" | "pr.ready_for_review" | "pr.labeled" | "pr.review.submitted" | "pr.checks.completed" | "pr.merged" | "pr.closed" | "release.published" | "deploy.succeeded" | "deploy.failed" | "message.posted" | "message.mention" | "factory.run.completed" | "factory.run.failed" | "factory.approval.granted" | "factory.approval.denied" | "factory.approval.expired" | "factory.schedule.tick" | "factory.workitem.resynced" | "factory.command.pause" | "factory.command.resume" | "factory.command.redispatch" | "factory.command.cancel";
+        EventType: "issue.opened" | "issue.commented" | "issue.labeled" | "issue.closed" | "issue.reopened" | "pr.opened" | "pr.updated" | "pr.ready_for_review" | "pr.labeled" | "pr.review.submitted" | "pr.checks.completed" | "pr.merged" | "pr.closed" | "pr.reopened" | "release.published" | "deploy.succeeded" | "deploy.failed" | "message.posted" | "message.mention" | "factory.run.completed" | "factory.run.failed" | "factory.approval.granted" | "factory.approval.denied" | "factory.approval.expired" | "factory.schedule.tick" | "factory.workitem.resynced" | "factory.command.pause" | "factory.command.resume" | "factory.command.redispatch" | "factory.command.cancel";
         /** @description ExprOr holds either an expression string or a typed value. */
         ExprOrHarnessRequest: string | {
             name: string;
