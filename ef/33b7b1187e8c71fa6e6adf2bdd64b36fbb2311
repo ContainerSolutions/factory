@@ -77,3 +77,20 @@ Design decisions (fx/dispatcher-memory: keep the dispatcher's memory bounded)
 
 10. Not changed: Retention table defaults in store.md (90 days, --retention); only the AWS kit
     runs 24h.
+
+lisa-selfreview:
+Self-review pass 1 (strict) on ef33b7b.
+- CORE-SIZE-001 (blocker by rule): ~2,350 changed lines, over the 1,000-line limit. Kept as one PR
+  because the task asked for one PR with all five parts; needs a reviewer's size-exception or a
+  request to split. Listed under open questions in the PR body. Not fixed.
+- CORE-DOC-001 (should-fix): store.md didn't say the compaction temp file for gs:// and s3://
+  goes to the OS temp dir, which is memory on Cloud Run. FIX: one sentence in store.md.
+- Design, not fixed (lisa-design 2, 9): locks/ keeps one small file per lock name (bounded by
+  work items, which are kept anyway); an older release and this one don't exclude each other's
+  locks during an overlapping deploy (documented in store.md).
+- Deferred (should-fix, CORE-PERF): a Lock waiting on another holder polls LIST+GET of its lock
+  every second; before, waiters shared the store's syncs. Cheap on file:// (the AWS kit); on
+  S3/GCS it adds Class A requests per waiting reconcile. Not changed: waits are short (work-item
+  reconciles), and the leader's tries are on their own timer.
+- Follow-up outside this PR (contract rule): EventData.Raw's comment in internal/apis/v1alpha1
+  (and api/openapi.yaml, schemas/) still says the raw payload is kept.
