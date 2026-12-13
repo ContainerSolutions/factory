@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ContainerSolutions/factory/internal/store/journal"
 )
@@ -178,6 +179,51 @@ func (b *FileBucket) CreateFrom(ctx context.Context, name string, r io.ReadSeeke
 // TempDir is where the store writes a snapshot before it creates it: the bucket's own tmp
 // dir, on the same disk as the state (store.md §Compaction).
 func (b *FileBucket) TempDir() string { return filepath.Join(b.dir, tmpDir) }
+
+// staleTempPrefixes name the tmp files a process killed mid-write leaves behind: a
+// compaction's snapshot (Store.compact) and CreateFrom's copy of an object.
+var staleTempPrefixes = []string{"snapshot-", "obj-"}
+
+// RemoveStaleTemp deletes the tmp files a killed process left: those named by
+// staleTempPrefixes whose modification time is more than olderThan ago. A file a live writer
+// holds (another dispatcher on the bucket) is younger: it is being written, or uploaded
+// within the store's transfer timeout. Ages are real time, as file times are. It returns how
+// many it deleted; one already gone is fine.
+func (b *FileBucket) RemoveStaleTemp(olderThan time.Duration) (int, error) {
+	dir := b.TempDir()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, fmt.Errorf("objectstore: read %s: %w", dir, err)
+	}
+	cutoff := time.Now().Add(-olderThan)
+	n := 0
+	var errs []error
+	for _, e := range ents {
+		if !e.Type().IsRegular() || !slices.ContainsFunc(staleTempPrefixes, func(p string) bool { return strings.HasPrefix(e.Name(), p) }) {
+			continue
+		}
+		fi, err := e.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // its writer finished meanwhile
+		}
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !fi.ModTime().Before(cutoff) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+			continue
+		}
+		n++
+	}
+	if err := errors.Join(errs...); err != nil {
+		return n, fmt.Errorf("objectstore: remove stale tmp files in %s: %w", dir, err)
+	}
+	return n, nil
+}
 
 // List implements Bucket.
 func (b *FileBucket) List(ctx context.Context, prefix, startAfter string, fn func(ObjectInfo) error) error {

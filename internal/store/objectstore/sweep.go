@@ -163,6 +163,29 @@ func (s *Store) tempDir() string {
 	return os.TempDir()
 }
 
+// removeStaleTemp deletes the temp files a process killed mid-compaction or mid-upload left
+// in the bucket's own tmp dir (a file:// bucket's .tmp/, which shares the state's disk), at
+// Open: before the load and the first sweep, so a crash loop that dies in every compaction
+// doesn't pile them up. Only files older than twice the transfer timeout go: a live writer's
+// (another dispatcher on the bucket) is being written or uploaded within it. The system temp
+// dir, which other programs share, is left alone. A failure is logged at warn, never fatal.
+func (s *Store) removeStaleTemp(ctx context.Context) {
+	t, ok := s.b.(interface {
+		RemoveStaleTemp(olderThan time.Duration) (int, error)
+	})
+	if !ok {
+		return
+	}
+	olderThan := 2 * s.transferTimeout()
+	n, err := t.RemoveStaleTemp(olderThan)
+	if n > 0 {
+		s.log.InfoContext(ctx, "store: removed temp files a killed compaction or upload left", "files", n, "olderThan", olderThan.String())
+	}
+	if err != nil {
+		s.log.WarnContext(ctx, "store: removing stale temp files failed", "err", err)
+	}
+}
+
 // maintain deletes what no load needs any more, without ever letting a lagging writer
 // re-create a deleted entry (with MaxLag, which makes a writer reload when it hasn't seen the
 // log for an hour):

@@ -298,6 +298,7 @@ func Open(ctx context.Context, b Bucket, opts store.Options, options ...Option) 
 		s.id = "ins_" + randomHex(8)
 	}
 	s.mem = memory.New(opts, memory.WithCommitHook(s.commit))
+	s.removeStaleTemp(ctx)
 	if err := s.load(ctx); err != nil {
 		return nil, err
 	}
