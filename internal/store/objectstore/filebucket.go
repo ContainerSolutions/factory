@@ -185,17 +185,17 @@ func (b *FileBucket) TempDir() string { return filepath.Join(b.dir, tmpDir) }
 var staleTempPrefixes = []string{"snapshot-", "obj-"}
 
 // RemoveStaleTemp deletes the tmp files a killed process left: those named by
-// staleTempPrefixes whose modification time is more than olderThan ago. A file a live writer
-// holds (another dispatcher on the bucket) is younger: it is being written, or uploaded
-// within the store's transfer timeout. Ages are real time, as file times are. It returns how
-// many it deleted; one already gone is fine.
-func (b *FileBucket) RemoveStaleTemp(olderThan time.Duration) (int, error) {
+// staleTempPrefixes whose modification time is before cutoff. The caller computes the cutoff
+// from the store's clock, as the maintenance compares object times against it; a file a live
+// writer holds (another dispatcher on the bucket) is newer: it is being written, or uploaded
+// within the store's transfer timeout. It returns how many it deleted; one already gone is
+// fine.
+func (b *FileBucket) RemoveStaleTemp(cutoff time.Time) (int, error) {
 	dir := b.TempDir()
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return 0, fmt.Errorf("objectstore: read %s: %w", dir, err)
 	}
-	cutoff := time.Now().Add(-olderThan)
 	n := 0
 	var errs []error
 	for _, e := range ents {

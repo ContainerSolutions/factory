@@ -167,17 +167,18 @@ func (s *Store) tempDir() string {
 // in the bucket's own tmp dir (a file:// bucket's .tmp/, which shares the state's disk), at
 // Open: before the load and the first sweep, so a crash loop that dies in every compaction
 // doesn't pile them up. Only files older than twice the transfer timeout go: a live writer's
-// (another dispatcher on the bucket) is being written or uploaded within it. The system temp
-// dir, which other programs share, is left alone. A failure is logged at warn, never fatal.
+// (another dispatcher on the bucket) is being written or uploaded within it. Their ages are
+// measured against the store's clock, like the maintenance's. The system temp dir, which
+// other programs share, is left alone. A failure is logged at warn, never fatal.
 func (s *Store) removeStaleTemp(ctx context.Context) {
 	t, ok := s.b.(interface {
-		RemoveStaleTemp(olderThan time.Duration) (int, error)
+		RemoveStaleTemp(cutoff time.Time) (int, error)
 	})
 	if !ok {
 		return
 	}
 	olderThan := 2 * s.transferTimeout()
-	n, err := t.RemoveStaleTemp(olderThan)
+	n, err := t.RemoveStaleTemp(s.clk.Now().Add(-olderThan))
 	if n > 0 {
 		s.log.InfoContext(ctx, "store: removed temp files a killed compaction or upload left", "files", n, "olderThan", olderThan.String())
 	}

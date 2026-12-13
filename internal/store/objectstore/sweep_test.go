@@ -78,34 +78,49 @@ func TestSegmentRetention(t *testing.T) {
 // TestOpenRemovesStaleTemp: a process killed mid-compaction or mid-upload leaves its
 // snapshot-* and obj-* files in a file:// bucket's .tmp/; the next Open deletes those older
 // than twice the transfer timeout, and leaves younger ones (a live writer's, another
-// dispatcher's on the bucket) and files it didn't write.
+// dispatcher's on the bucket) and files it didn't write. Ages are measured against the
+// store's clock: once it moves past the threshold, the next Open deletes the formerly
+// young files too.
 func TestOpenRemovesStaleTemp(t *testing.T) {
 	b, err := NewFileBucket(filepath.Join(t.TempDir(), "bucket"))
 	must(t, err)
 	tmp := b.TempDir()
-	now := time.Now()
+	opts, clk := testOpts()
+	now := clk.Now() // epoch, not the wall clock
 	plant := func(name string, age time.Duration) {
 		t.Helper()
 		p := filepath.Join(tmp, name)
 		must(t, os.WriteFile(p, []byte("partial"), 0o600))
 		must(t, os.Chtimes(p, now.Add(-age), now.Add(-age)))
 	}
+	left := func() []string {
+		t.Helper()
+		var names []string
+		ents, err := os.ReadDir(tmp)
+		must(t, err)
+		for _, e := range ents {
+			names = append(names, e.Name())
+		}
+		return names
+	}
 	plant("snapshot-111.json.gz", time.Hour) // a killed compaction's
 	plant("obj-222", time.Hour)              // a killed CreateFrom's
 	plant("snapshot-333.json.gz", 0)         // a live compaction's
 	plant("obj-444", 5*time.Minute)          // a live upload, within the transfer timeout
 	plant("not-ours", 24*time.Hour)          // not a name the store writes
-	opts, _ := testOpts()
-	mustOpen(t, b, opts, withoutBackground())
+	s := mustOpen(t, b, opts, withoutBackground())
 
-	var left []string
-	ents, err := os.ReadDir(tmp)
-	must(t, err)
-	for _, e := range ents {
-		left = append(left, e.Name())
+	if got, want := left(), []string{"not-ours", "obj-444", "snapshot-333.json.gz"}; !slices.Equal(got, want) {
+		t.Fatalf(".tmp/ after Open = %v, want %v (only the stale snapshot-* and obj-* gone)", got, want)
 	}
-	if want := []string{"not-ours", "obj-444", "snapshot-333.json.gz"}; !slices.Equal(left, want) {
-		t.Fatalf(".tmp/ after Open = %v, want %v (only the stale snapshot-* and obj-* gone)", left, want)
+
+	// The store's clock, not the wall clock, sets the cutoff: past twice the transfer
+	// timeout from the fresh file's time, the next Open deletes both formerly young files.
+	later := 2*s.transferTimeout() + time.Minute
+	clk.Advance(later)
+	mustOpen(t, b, opts, withoutBackground())
+	if got, want := left(), []string{"not-ours"}; !slices.Equal(got, want) {
+		t.Fatalf(".tmp/ after Open with the store's clock %v later = %v, want %v (the young snapshot-* and obj-* gone once stale by the store's clock)", later, got, want)
 	}
 }
 
