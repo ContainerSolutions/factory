@@ -1,0 +1,32 @@
+lisa-addressed:
+---
+Comment (internal/store/objectstore/lock.go:327):
+**[Must-fix] CORE-TEST-001 · New behaviour without a test**
+
+`sweepLockGens` is new logic that `maintain` runs once a day: it lists `locks/`, groups by directory and deletes every generation but the newest. No test calls it or checks its outcome (`grep sweepLockGens\|lockGenerations` over the tests finds nothing; `secrets_test.go` only skips `locks/` objects). A bug here deletes a lock's newest generation (the comment in lock.go explains why that would let two holders in) or leaves generations growing.
+
+**Why:** Untested behaviour regresses silently and the next refactor removes it without anyone noticing.
+**Fix:** Add a test that leaves older generations behind (a crash between `putLockGen` and `dropLockGens`, or a failed delete), runs `Sweep` with maintenance due, and checks that only each lock's newest generation remains and that a held lock is still held (a second store's `Lock` still waits).
+
+<sub>ccf-review · 0ef47d9ad42f · rules@567886e300eb</sub>
+Replies:
+**lisa implementation guidance:** Classified: fix. Plan: add TestSweepLockGenerations in sweep_test.go: two stores on one rig; A holds 'leader' (plain dir) and leaves 'wi/7' (base64url dir, the name has a '/') released, then old generations of both are planted back (as a crash or a failed delete would leave them). The first Sweep in a process runs the maintenance; check that only each lock's newest generation remains, the maintenance log counts the deleted generations, A's held lock is still held (B's Lock times out, A's Renew succeeds), and after A's Unlock, B takes it.
+
+<!-- lisa-guidance-posted -->
+---
+Comment (internal/store/objectstore/sweep.go:122):
+**[Must-fix] A killed compaction leaves its temp snapshot in .tmp/ forever**
+
+`compact` writes the snapshot to `os.CreateTemp(s.tempDir(), "snapshot-*.json.gz")` and removes it only in a `defer`. When the process dies mid-compaction (an OOM kill, the exact case this PR is about; prod restarted 438 times in one day), the file stays in the file bucket's `.tmp/`, and nothing ever removes it: `NewFileBucket` only `MkdirAll`s `.tmp`, and neither the sweep nor `maintain` looks there. `FileBucket.CreateFrom` then copies it to a second `obj-*` temp file, so a kill during the upload leaves two. On the AWS kit the state shares an 8 GB root volume with the new 2 GB swapfile, so a crash loop during compaction fills the disk with snapshot-sized files, and then every log write fails.
+
+**Why:** The crash path this PR hardens against is the one that leaks the files, and the disk they leak onto is now shared with swap.
+**Fix:** Remove stale temp files: at `NewFileBucket` (or the first sweep), delete `.tmp/snapshot-*` and `.tmp/obj-*` older than a few minutes (a running compaction's file is younger than `transferTimeout`). Add a test that leaves one behind, reopens the store and checks it is gone.
+**Severity basis:** no rule matched; decision tree: wrong behaviour or missing companion change.
+
+<sub>ccf-review · db44fdd690e2 · rules@567886e300eb</sub>
+Replies:
+**lisa implementation guidance:** Classified: fix. Plan: add FileBucket.RemoveStaleTemp(olderThan) that deletes regular files named snapshot-* or obj-* in the bucket's .tmp/ whose mtime is older than olderThan (real time, since mtimes are real; a file already gone is fine). Store.Open calls it, through an optional bucket interface, before the load and so before any compaction, with olderThan = 2 x transferTimeout (10 min by default): a live writer's file is either being written (its mtime moves) or uploaded under transferTimeout, so another dispatcher's running compaction on a shared bucket is never touched. Runs at Open rather than in the sweep because in a crash loop the first sweep compacts before its maintenance, so a cleanup after it would never run. Logged at info when it removes files, warn when it fails; never fails Open. Test: plant a stale and a fresh snapshot-* and obj-* in .tmp/, open the store, check only the stale ones are gone.
+
+<!-- lisa-guidance-posted -->
+
+Pass 2 (review, commit 0848086): PRRT_kwDOVK0lgs7DfRhH: Store.Open removes .tmp/snapshot-* and .tmp/obj-* older than 2x transferTimeout (10 min default) via FileBucket.RemoveStaleTemp, before load; OS temp dir untouched (TestOpenRemovesStaleTemp). PRRT_kwDOVK0lgs7DfRgp: TestSweepLockGenerations covers sweepLockGens.
