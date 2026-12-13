@@ -1,0 +1,2 @@
+lisa-addressed:
+Pass 1: documented the OS temp dir (memory on Cloud Run) used by gs:// and s3:// compaction in store.md.
