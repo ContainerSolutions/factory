@@ -21,14 +21,15 @@ import (
 	"github.com/ContainerSolutions/factory/internal/store/storetest"
 )
 
-// stored returns the log entries and snapshots (gunzipped) in the bucket: the bytes the store
-// writes about objects (transcript blobs are agent output, not store objects).
+// stored returns the log entries, snapshots (gunzipped) and lock generations in the bucket:
+// the bytes the store writes about objects (transcript blobs are agent output, not store
+// objects).
 func stored(t *testing.T, b *objectstore.FakeBucket) map[string][]byte {
 	t.Helper()
 	out := map[string][]byte{}
 	for name, data := range b.Objects() {
 		switch {
-		case strings.HasPrefix(name, "log/"):
+		case strings.HasPrefix(name, "log/"), strings.HasPrefix(name, "locks/"):
 			out[name] = data
 		case strings.HasPrefix(name, "snapshots/"):
 			zr, err := gzip.NewReader(bytes.NewReader(data))
@@ -61,6 +62,9 @@ func kindsIn(t *testing.T, files map[string][]byte) map[string]bool {
 				kinds[o.Kind] = true
 			}
 			continue
+		}
+		if strings.HasPrefix(name, "locks/") {
+			continue // a lock generation: no kind, but audited for tokens
 		}
 		line, _, err := journal.DecodeLine(data)
 		if err != nil {
@@ -149,7 +153,7 @@ func TestSecretsFixture(t *testing.T) {
 	files := stored(t, b)
 	kinds := kindsIn(t, files)
 	for k := range storeaudit.KindAudit {
-		if !kinds[k] {
+		if !kinds[k] && k != objectstore.KindStoreLock { // older releases' lock records: nothing writes them now
 			t.Errorf("audited kind %s never reached the bucket: add a real-shaped one to storeaudit.Fixtures", k)
 		}
 	}

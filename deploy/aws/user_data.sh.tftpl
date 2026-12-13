@@ -5,6 +5,26 @@
 # here or in the scripts it writes: factory-run handles the secrets.
 set -euo pipefail
 
+# Swap: 2 GB in /swapfile, so a burst of memory slows the box down instead of OOM-killing the
+# dispatcher (a t4g.micro has 1 GB, and the dispatcher, Docker, Caddy and the SSM agent share
+# it). A low swappiness keeps it for bursts: the kernel swaps only under pressure. Idempotent:
+# a rerun keeps the file, turns it on and adds the fstab line once.
+if [ ! -f /swapfile ]; then
+  dd if=/dev/zero of=/swapfile.new bs=1M count=2048 status=none
+  chmod 0600 /swapfile.new
+  mkswap /swapfile.new >/dev/null
+  mv /swapfile.new /swapfile
+fi
+chmod 0600 /swapfile
+if ! swapon --show=NAME --noheadings | grep -qx /swapfile; then
+  swapon /swapfile
+fi
+if ! grep -q '^/swapfile ' /etc/fstab; then
+  echo '/swapfile none swap defaults 0 0' >> /etc/fstab
+fi
+echo 'vm.swappiness = 10' > /etc/sysctl.d/90-factory-swap.conf
+sysctl -q -p /etc/sysctl.d/90-factory-swap.conf
+
 # The Elastic IP is attached a few seconds after the instance starts, and there is no route out
 # until then: retry.
 for attempt in $(seq 1 30); do
@@ -71,15 +91,22 @@ fi
 image="$(param /factory/prod/image)"
 args="$(param /factory/prod/args)"
 
+# Memory (README §9, Memory): the container may use 768 MiB of RAM and as much again of swap.
+# Past that, the kernel OOM-kills the dispatcher inside its own cgroup: Docker sees the
+# container exit (137) and the unit restarts it, and nothing else on the box is killed. --init
+# runs tini as PID 1: it reaps the git and ssh processes serve runs, and exits with serve.
+# GOMEMLIMIT is the Go runtime's soft limit, about 80% of the RAM it may use: the GC works
+# harder as the heap nears it, well before the kernel steps in.
 # $args is word-split on purpose: it is several flags in one parameter, none with a space.
 # Globbing is off so a * in it stays a *.
 set -f
 # shellcheck disable=SC2086
-exec docker run --rm --name factory --network host \
+exec docker run --rm --init --name factory --network host \
+  --memory 768m --memory-swap 1536m \
   --log-driver awslogs --log-opt awslogs-region=${region} \
   --log-opt awslogs-group=${log_group} --log-opt awslogs-stream=factory \
   -v /var/lib/factory:/var/lib/factory \
-  -e AWS_REGION=${region} "$${env_args[@]}" \
+  -e AWS_REGION=${region} -e GOMEMLIMIT=600MiB "$${env_args[@]}" \
   "$image" serve --addr 127.0.0.1:8800 --ops-addr 127.0.0.1:9090 \
   --public-url https://${domain} --state-url ${state_url} \
   --log-format json $args

@@ -248,8 +248,9 @@ func bumpCounter(ctx context.Context, s *Store, name string) error {
 	return s.Update(ctx, &c)
 }
 
-// TestUnlockFails: an Unlock whose write fails is logged at warn; the record stays until it
-// expires, then anyone takes the lock and the sweeper deletes the dead record.
+// TestUnlockFails: an Unlock whose write fails is logged at warn; the lock's generation stays
+// until it expires, then anyone takes the lock, and the sweep's maintenance deletes the
+// generations that aren't a lock's newest.
 func TestUnlockFails(t *testing.T) {
 	r := newRig()
 	var logs bytes.Buffer
@@ -273,23 +274,27 @@ func TestUnlockFails(t *testing.T) {
 	_, err = s.Lock(short, "wi/1", time.Minute)
 	cancel()
 	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Lock before the dead record expires = %v, want a deadline", err)
+		t.Fatalf("Lock before the dead generation expires = %v, want a deadline", err)
 	}
 	r.clk.Advance(time.Minute)
-	res, err := s.Sweep(ctx)
-	must(t, err)
-	if res.Objects[KindStoreLock] != 1 {
-		t.Fatalf("sweep = %v, want the dead lock record", res.Objects)
-	}
-	var locks []StoreLock
-	_, err = s.List(ctx, KindStoreLock, store.ListOptions{}, &locks)
-	must(t, err)
-	if len(locks) != 0 {
-		t.Fatalf("lock records after the sweep: %v", locks)
-	}
 	u2, err := s.Lock(ctx, "wi/1", time.Minute)
 	must(t, err)
 	u2.Unlock()
+	gens := r.b.Names(lockDir("wi/1"))
+	if len(gens) != 1 || gens[0] != lockGenName(lockDir("wi/1"), 3) {
+		t.Fatalf("generations after a takeover and an unlock = %v, want only the release (3)", gens)
+	}
+
+	// A generation a failed delete left behind goes at the next maintenance; the newest stays.
+	r.b.SetObject(lockGenName(lockDir("wi/1"), 1), []byte(`{"lock":"wi/1","holder":"ins_dead","token":"t"}`))
+	_, err = s.Sweep(ctx) // the first sweep in a process runs the maintenance
+	must(t, err)
+	if gens := r.b.Names(lockPrefix); len(gens) != 1 || gens[0] != lockGenName(lockDir("wi/1"), 3) {
+		t.Fatalf("generations after the maintenance = %v, want only the newest", gens)
+	}
+	if strings.Contains(logs.String(), "level=ERROR") {
+		t.Fatalf("errors logged: %s", logs.String())
+	}
 }
 
 // TestSyncErrors: GET and LIST errors during a sync fail it, and the store doesn't write blind:

@@ -1,9 +1,11 @@
 package objectstore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -165,6 +167,30 @@ func (b *FakeBucket) Get(ctx context.Context, name string) ([]byte, error) {
 		return nil, fmt.Errorf("%s: %w", name, ErrNotExist)
 	}
 	return slices.Clone(o.data), nil
+}
+
+// Open implements Bucket, as a Get (the fault hook sees FakeGet).
+func (b *FakeBucket) Open(ctx context.Context, name string) (io.ReadCloser, error) {
+	data, err := b.Get(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	return io.NopCloser(bytes.NewReader(data)), nil
+}
+
+// CreateFrom implements Bucket, as a Create (the fault hook sees FakeCreate).
+func (b *FakeBucket) CreateFrom(ctx context.Context, name string, r io.ReadSeeker, size int64) error {
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("create %s: rewind: %w", name, err)
+	}
+	data, err := io.ReadAll(io.LimitReader(r, size))
+	if err != nil {
+		return fmt.Errorf("create %s: %w", name, err)
+	}
+	if int64(len(data)) != size {
+		return fmt.Errorf("create %s: read %d bytes of %d", name, len(data), size)
+	}
+	return b.Create(ctx, name, data)
 }
 
 // Create implements Bucket.

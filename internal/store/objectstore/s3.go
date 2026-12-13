@@ -153,11 +153,26 @@ func (b *S3Bucket) Get(ctx context.Context, name string) ([]byte, error) {
 	return data, nil
 }
 
+// Open implements Bucket: the GetObject's body, streamed.
+func (b *S3Bucket) Open(ctx context.Context, name string) (io.ReadCloser, error) {
+	out, err := b.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &b.loc.bucket, Key: aws.String(b.loc.prefix + name)})
+	if err != nil {
+		return nil, b.err(ctx, "get", name, err)
+	}
+	return out.Body, nil
+}
+
 // Create implements Bucket: PutObject with If-None-Match: *.
 func (b *S3Bucket) Create(ctx context.Context, name string, data []byte) error {
+	return b.CreateFrom(ctx, name, bytes.NewReader(data), int64(len(data)))
+}
+
+// CreateFrom implements Bucket: PutObject with If-None-Match: *, the body read from r (the
+// SDK seeks it back to retry).
+func (b *S3Bucket) CreateFrom(ctx context.Context, name string, r io.ReadSeeker, size int64) error {
 	wait := s3ConflictBackoff
 	for attempt := 0; ; attempt++ {
-		err := b.putIfAbsent(ctx, name, data)
+		err := b.putIfAbsent(ctx, name, r, size)
 		if err == nil || attempt == s3ConflictRetries || !isS3Conflict(err) {
 			if err != nil {
 				return b.err(ctx, "create", name, err)
@@ -175,16 +190,19 @@ func (b *S3Bucket) Create(ctx context.Context, name string, data []byte) error {
 	}
 }
 
-// putIfAbsent sends one PutObject with If-None-Match: *.
-func (b *S3Bucket) putIfAbsent(ctx context.Context, name string, data []byte) error {
+// putIfAbsent sends one PutObject with If-None-Match: *, from the start of r.
+func (b *S3Bucket) putIfAbsent(ctx context.Context, name string, r io.ReadSeeker, size int64) error {
 	if name == "" {
 		return errors.New("empty object name")
+	}
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("rewind the body: %w", err)
 	}
 	in := &s3.PutObjectInput{
 		Bucket:        &b.loc.bucket,
 		Key:           aws.String(b.loc.prefix + name),
-		Body:          bytes.NewReader(data),
-		ContentLength: aws.Int64(int64(len(data))),
+		Body:          r,
+		ContentLength: aws.Int64(size),
 		ContentType:   aws.String("application/octet-stream"),
 		IfNoneMatch:   aws.String("*"),
 	}

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"maps"
 	"os"
@@ -127,11 +126,7 @@ func readOnce(dir string, opts store.Options, cfg config, types map[string]refle
 		if snapFI, err = snap.Stat(); err != nil {
 			return nil, false, fmt.Errorf("filestore: stat snapshot: %w", err)
 		}
-		data, err := io.ReadAll(snap)
-		if err != nil {
-			return nil, false, fmt.Errorf("filestore: read snapshot: %w", err)
-		}
-		if snapV, err = s.parseSnapshot(data, state); err != nil {
+		if snapV, err = s.parseSnapshot(snap, state); err != nil {
 			return nil, false, err
 		}
 	}

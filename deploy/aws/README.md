@@ -23,7 +23,7 @@ deployment copies the directory and edits the values.
 | `state.tf` | the state URL the instance runs on, and the old state bucket and its settings (§10). |
 | `iam.tf` | the instance role and the read-only role. |
 | `instance.tf` | the instance, its security group, Elastic IP, log group and the non-secret parameters (the image digests and `serve`'s flags). |
-| `user_data.sh.tftpl` | the boot script: Docker, `factory-run`, `caddy-run`, the Caddyfile and the two systemd units. |
+| `user_data.sh.tftpl` | the boot script: swap, Docker, `factory-run`, `caddy-run`, the Caddyfile and the two systemd units. |
 | `dns.tf`, `monitoring.tf`, `outputs.tf` | the A and CAA records in the existing zone, the alarm and its SNS topic, the outputs. |
 | `backend.hcl.example` | the backend settings for OpenTofu's own state (§3). |
 | `tests/` | `tofu test` with a mocked provider (§11). |
@@ -175,6 +175,50 @@ it. `serve`'s flags are `aws_ssm_parameter.args`; restart `factory`.
 started, but a webhook sent while it was down fails and GitHub doesn't retry it. After an upgrade,
 redeliver anything from that window from the App's delivery log (App settings → Advanced → Recent
 Deliveries → Redeliver).
+
+**Memory.** A t4g.micro has 1 GB, shared by the dispatcher, Docker, Caddy and the SSM agent.
+The boot script keeps the dispatcher inside it:
+
+- **Swap.** A 2 GB swapfile, `/swapfile` (0600, in `/etc/fstab`), on before the units start, with
+  `vm.swappiness = 10` (`/etc/sysctl.d/90-factory-swap.conf`): the kernel swaps only under
+  pressure, so a burst slows the box down instead of killing the dispatcher. It takes 2 GB of
+  the 8 GB root volume.
+- **A memory limit.** The `factory` container may use 768 MiB of RAM and as much again of swap
+  (`--memory 768m --memory-swap 1536m`), and `GOMEMLIMIT=600MiB` is the Go runtime's soft limit
+  inside it: the GC works harder as the heap nears it. Past the container's limit the kernel
+  OOM-kills the dispatcher in its own cgroup and nothing else: the container exits, and the unit
+  restarts it 5 seconds later. `--init` runs tini as PID 1, so the container ends with `serve`.
+  The log shows the limit at start (`memory limit`, `source` `GOMEMLIMIT`). Without
+  `GOMEMLIMIT`, `serve` sets 75% of its cgroup's limit, or of the host's memory.
+- **24 hours of history.** `serve` runs with `--retention 24h`: runs (with their transcripts),
+  events, effects, budget counters and finished tasks older than a day are deleted by the
+  sweeper, which runs at start and then every 10 minutes (a finished task a day after it
+  finished). Work items, unfinished tasks, agents and approvals are kept. `factory state` and the
+  UI show only the last day's runs.
+
+The state holds no Event's raw webhook (only the facts rules match), and no lock: locks are
+create-only files under `/var/lib/factory/state/locks/`, beside the log rather than in it, so a
+start doesn't replay them. Several dispatchers on one bucket stay safe with them (only one
+creates each generation of a lock); the kit runs one. A state written before this change loads
+as it is: its lock records are skipped and its payloads dropped.
+
+The dispatcher's metrics (`curl -s 127.0.0.1:9090/metrics` in a shell on the box) say whether the
+state stays small: `factory_store_log_entries_past_snapshot` is what every start replays (it
+drops to 0 when a sweep compacts, which it does once the log is 1000 entries past the newest
+snapshot), `factory_store_last_compaction_timestamp_seconds` is when the newest snapshot was
+written, and `factory_store_compaction_failures_total` counts the
+compactions and maintenance runs that failed. A failed compaction is also logged at `ERROR`, with
+the step and how far the log is past the snapshot:
+
+```bash
+aws logs tail /factory/prod --since 1d --log-stream-names factory --filter-pattern '{ $.level = "ERROR" }'
+```
+
+**Applying the memory change (once).** It changes the boot script, so the apply replaces the
+instance (`user_data_replace_on_change`, as for a new image below). The new instance starts with
+**empty state**: carrying the old state over would bring back what ran it out of memory. After
+the apply, enroll the agents again (§8), and redeliver the GitHub webhooks sent from the apply
+until the new instance is ready (as above).
 
 **A shell on the box.** There is no SSH: use Session Manager.
 

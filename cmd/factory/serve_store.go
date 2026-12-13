@@ -45,8 +45,9 @@ func internalKinds() map[string]store.Object {
 		controllers.KindTaskPrompt:       &controllers.TaskPrompt{},
 		controllers.KindKillSwitch:       &controllers.KillSwitch{},
 		controllers.KindLinkObservations: &controllers.LinkObservations{},
-		// The object store's own: its lock records and transcript index (store.md §Object
-		// store). The file store registers them too, and never writes them.
+		// The object store's own: its transcript index, and the lock records older releases
+		// wrote, still decoded so their log entries load (store.md §Object store). The file
+		// store registers them too, and never writes them.
 		objectstore.KindStoreLock:      &objectstore.StoreLock{},
 		objectstore.KindTranscriptBlob: &objectstore.TranscriptBlob{},
 	}

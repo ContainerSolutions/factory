@@ -80,7 +80,11 @@ type Record struct {
 func (s *Store) Snapshot() ([]Record, uint64) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var out []Record
+	n := 0
+	for _, byName := range s.objects {
+		n += len(byName)
+	}
+	out := make([]Record, 0, n)
 	for _, byName := range s.objects {
 		for _, rec := range byName {
 			out = append(out, Record{
@@ -131,12 +135,17 @@ func restoreRecord(r Record, version uint64) (*record, error) {
 	if r.Version == 0 || r.Version > version {
 		return nil, fmt.Errorf("version %d outside 1..%d", r.Version, version)
 	}
+	// State written before Events lost their payload sheds it here (store/payload.go).
+	data, err := store.StripEventPayload(r.Key.Kind, r.Data)
+	if err != nil {
+		return nil, err
+	}
 	v := reflect.New(r.Type)
 	obj, ok := v.Interface().(store.Object)
 	if !ok {
 		return nil, fmt.Errorf("*%s is not a store.Object", r.Type)
 	}
-	if err := json.Unmarshal(r.Data, obj); err != nil {
+	if err := json.Unmarshal(data, obj); err != nil {
 		return nil, fmt.Errorf("decode: %w", err)
 	}
 	if k := store.KeyOf(obj); k != r.Key {
@@ -148,7 +157,7 @@ func restoreRecord(r Record, version uint64) (*record, error) {
 	return &record{
 		key:       r.Key,
 		typ:       r.Type,
-		data:      r.Data,
+		data:      data,
 		rv:        r.Version,
 		created:   r.Created,
 		updated:   r.Updated,

@@ -7,18 +7,19 @@ import (
 	"github.com/ContainerSolutions/factory/internal/store"
 )
 
-// The object store's own internal kinds. They are written through the log like any other
-// object, so every dispatcher on the bucket sees them. Neither holds a secret.
+// The object store's own internal kinds. Neither holds a secret.
 const (
-	// KindStoreLock is a held lock (store.Store's Lock), named after the lock.
+	// KindStoreLock is a lock record older releases wrote through the log. Locks live outside
+	// the log now (lock.go): a load and a sync skip these records and entries, so an old log
+	// loads as it is, and nothing writes them. The kind stays registered (and in the schema
+	// golden) for the logs that still hold them.
 	KindStoreLock = "StoreLock"
 	// KindTranscriptBlob indexes one transcript blob (or environment log), named after it.
 	KindTranscriptBlob = "TranscriptBlob"
 )
 
-// StoreLock is a lock held across dispatchers: who holds it until when, on the holder's
-// store clock. Lock creates it, or takes it over with a compare-and-swap once it has expired;
-// Renew updates it; Unlock deletes it at the version its holder last wrote.
+// StoreLock is an older release's lock record: who held it until when, on the holder's store
+// clock. Nothing writes it any more (KindStoreLock).
 type StoreLock struct {
 	v1alpha1.TypeMeta
 	Metadata v1alpha1.ObjectMeta `json:"metadata"`

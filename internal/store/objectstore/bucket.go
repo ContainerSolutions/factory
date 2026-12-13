@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"slices"
 	"strings"
@@ -23,6 +24,13 @@ type Bucket interface {
 	// If-None-Match: *, O_EXCL). ErrExists when it is taken. An error other than ErrExists
 	// leaves the outcome unknown: the object may have been created.
 	Create(ctx context.Context, name string, data []byte) error
+	// Open is Get as a stream, for an object too large to hold (a snapshot): the caller reads
+	// it and closes it. ErrNotExist when there is none.
+	Open(ctx context.Context, name string) (io.ReadCloser, error)
+	// CreateFrom is Create with the object's size bytes read from the start of r, which it
+	// rewinds first and may rewind and read again (a retried upload), so a large object (a
+	// snapshot written to a temp file) is never held in memory.
+	CreateFrom(ctx context.Context, name string, r io.ReadSeeker, size int64) error
 	// List calls fn with the objects whose names start with prefix and sort after startAfter
 	// (all of them when it is ""), in name order. An error from fn stops the listing and is
 	// returned.

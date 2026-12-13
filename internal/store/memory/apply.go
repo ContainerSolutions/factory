@@ -78,9 +78,26 @@ func (s *Store) Apply(c Change, typ reflect.Type) (applied bool, err error) {
 	return false, fmt.Errorf("memory: apply %s: unknown op %q", c.Key, c.Op)
 }
 
+// Skip advances the store's version to version, which must be the next one, without changing
+// anything: a change committed elsewhere that this store doesn't keep (an object store drops
+// the lock records older releases wrote to its log). Watchers see nothing. A version at or
+// below the store's is skipped already (applied is false); one above the next is an error.
+func (s *Store) Skip(version uint64) (applied bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if version <= s.rv {
+		return false, nil
+	}
+	if version != s.rv+1 {
+		return false, fmt.Errorf("memory: skip version %d at version %d: a change is missing", version, s.rv)
+	}
+	s.rv = version
+	return true, nil
+}
+
 // DeleteAt deletes the object at k only if its resourceVersion is version: ErrConflict when it
-// has changed since, ErrNotFound when there is none. A lock's holder releases its lock record
-// this way, so it never removes a record someone else took over. It goes through the hook as
+// has changed since, ErrNotFound when there is none. The object store drops a transcript
+// record this way, so it never removes one a re-put replaced. It goes through the hook as
 // Delete does.
 func (s *Store) DeleteAt(ctx context.Context, k store.Key, version uint64) error {
 	if err := ctx.Err(); err != nil {

@@ -1,8 +1,10 @@
 package filestore
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -22,23 +24,25 @@ const (
 type snapshotObject = journal.SnapshotObject
 
 // readSnapshot loads snapshot.json into state and returns its version (0 when there is none).
+// It streams the file: only the objects are kept, never its text.
 func (s *Store) readSnapshot(state journal.State) (uint64, error) {
 	path := filepath.Join(s.dir, snapshotFile)
-	data, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, nil
 	}
 	if err != nil {
 		return 0, fmt.Errorf("filestore: read snapshot: %w", err)
 	}
-	return s.parseSnapshot(data, state)
+	defer f.Close() //nolint:errcheck // read-only
+	return s.parseSnapshot(f, state)
 }
 
-// parseSnapshot loads the snapshot's bytes into state and returns its version.
-func (s *Store) parseSnapshot(data []byte, state journal.State) (uint64, error) {
+// parseSnapshot loads the snapshot read from r into state and returns its version.
+func (s *Store) parseSnapshot(r io.Reader, state journal.State) (uint64, error) {
 	path := filepath.Join(s.dir, snapshotFile)
 	s.haveSnapshot = true
-	version, _, err := journal.ParseSnapshot(data, s.types, state)
+	_, version, err := journal.ReadSnapshot(bufio.NewReaderSize(r, 64<<10), s.types, state, nil)
 	var fe *journal.FormatError
 	switch {
 	case errors.As(err, &fe):

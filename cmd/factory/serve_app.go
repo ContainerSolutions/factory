@@ -526,7 +526,7 @@ func runServe(ctx context.Context, cfg serveConfig, d serveDeps, log *slog.Logge
 }
 
 // leaderSweeps is the leader's sweep: the store's own (retention, and the object store's
-// compaction, lock records and transcript orphans), then the records nothing else ages out:
+// compaction, old lock generations and transcript orphans), then the records nothing else ages out:
 // used login states past their expiry and resync baselines whose work item is gone. A
 // failing step doesn't stop the others; their errors are joined.
 type leaderSweeps struct {

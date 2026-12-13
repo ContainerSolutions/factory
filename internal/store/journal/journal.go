@@ -114,16 +114,23 @@ func (st State) Apply(types map[string]reflect.Type, jl Line, v uint64) error {
 	}
 	old := st[k]
 	switch jl.Op {
-	case memory.OpCreate:
-		if old != nil {
-			return fmt.Errorf("create %s: it exists", k)
+	case memory.OpCreate, memory.OpUpdate:
+		// A line written before Events lost their payload sheds it here (store/payload.go).
+		data, err := store.StripEventPayload(k.Kind, jl.Obj)
+		if err != nil {
+			return fmt.Errorf("%s %s: %w", jl.Op, k, err)
 		}
-		st[k] = &Entry{V: v, Created: jl.At, Updated: jl.At, Data: jl.Obj}
-	case memory.OpUpdate:
+		if jl.Op == memory.OpCreate {
+			if old != nil {
+				return fmt.Errorf("create %s: it exists", k)
+			}
+			st[k] = &Entry{V: v, Created: jl.At, Updated: jl.At, Data: data}
+			return nil
+		}
 		if old == nil {
 			return fmt.Errorf("update %s: it doesn't exist", k)
 		}
-		st[k] = &Entry{V: v, Created: old.Created, Updated: jl.At, Data: jl.Obj}
+		st[k] = &Entry{V: v, Created: old.Created, Updated: jl.At, Data: data}
 	case memory.OpDelete:
 		if old == nil {
 			return fmt.Errorf("delete %s: it doesn't exist", k)

@@ -1,10 +1,12 @@
 package objectstore
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -104,8 +106,32 @@ func (b *FileBucket) Get(ctx context.Context, name string) ([]byte, error) {
 	return data, nil
 }
 
+// Open implements Bucket.
+func (b *FileBucket) Open(ctx context.Context, name string) (io.ReadCloser, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	p, err := b.path(name)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", name, ErrNotExist)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("objectstore: open %s: %w", name, err)
+	}
+	return f, nil
+}
+
 // Create implements Bucket.
 func (b *FileBucket) Create(ctx context.Context, name string, data []byte) error {
+	return b.CreateFrom(ctx, name, bytes.NewReader(data), int64(len(data)))
+}
+
+// CreateFrom implements Bucket: the bytes are copied to a tmp file, never held.
+func (b *FileBucket) CreateFrom(ctx context.Context, name string, r io.ReadSeeker, size int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -122,8 +148,15 @@ func (b *FileBucket) Create(ctx context.Context, name string, data []byte) error
 	}
 	tmp := f.Name()
 	defer os.Remove(tmp) //nolint:errcheck // the linked name keeps the data
-	if _, err := f.Write(data); err != nil {
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close()
+		return fmt.Errorf("objectstore: write %s: rewind: %w", name, err)
+	}
+	if n, err := io.Copy(f, io.LimitReader(r, size)); err != nil || n != size {
+		_ = f.Close()
+		if err == nil {
+			err = fmt.Errorf("read %d bytes of %d", n, size)
+		}
 		return fmt.Errorf("objectstore: write %s: %w", name, err)
 	}
 	if err := f.Sync(); err != nil {
@@ -141,6 +174,10 @@ func (b *FileBucket) Create(ctx context.Context, name string, data []byte) error
 	}
 	return syncDir(filepath.Dir(p))
 }
+
+// TempDir is where the store writes a snapshot before it creates it: the bucket's own tmp
+// dir, on the same disk as the state (store.md §Compaction).
+func (b *FileBucket) TempDir() string { return filepath.Join(b.dir, tmpDir) }
 
 // List implements Bucket.
 func (b *FileBucket) List(ctx context.Context, prefix, startAfter string, fn func(ObjectInfo) error) error {

@@ -1,8 +1,10 @@
 package objectstore
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -71,6 +73,28 @@ func testBucket(t *testing.T, b Bucket) {
 		t.Fatalf("List's fn error = %v", err)
 	}
 	must(t, b.List(ctx, "nothing/", "", func(o ObjectInfo) error { t.Fatalf("listed %s", o.Name); return nil }))
+
+	// Snapshots stream: Open reads one, CreateFrom uploads one from a file (rewound first,
+	// create-only), over more than one GCS chunk.
+	if _, err := b.Open(ctx, "snapshots/big"); !errors.Is(err, ErrNotExist) {
+		t.Fatalf("Open of nothing = %v", err)
+	}
+	big := bytes.Repeat([]byte("0123456789abcdef"), gcsStreamChunk/16+1)
+	body := bytes.NewReader(big)
+	_, _ = body.Seek(0, io.SeekEnd) // as a just-written temp file is
+	must(t, b.CreateFrom(ctx, "snapshots/big", body, int64(len(big))))
+	if err := b.CreateFrom(ctx, "snapshots/big", bytes.NewReader([]byte("two")), 3); !errors.Is(err, ErrExists) {
+		t.Fatalf("second CreateFrom = %v, want ErrExists", err)
+	}
+	rc, err := b.Open(ctx, "snapshots/big")
+	must(t, err)
+	got, err := io.ReadAll(rc)
+	must(t, err)
+	must(t, rc.Close())
+	if !bytes.Equal(got, big) {
+		t.Fatalf("Open read %d bytes, want the %d CreateFrom uploaded", len(got), len(big))
+	}
+	must(t, b.Delete(ctx, "snapshots/big"))
 	must(t, b.Delete(ctx, "log/1"))
 	if err := b.Delete(ctx, "log/1"); !errors.Is(err, ErrNotExist) {
 		t.Fatalf("second Delete = %v", err)

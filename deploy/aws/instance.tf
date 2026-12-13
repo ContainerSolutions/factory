@@ -74,10 +74,11 @@ resource "aws_ssm_parameter" "caddy_image" {
 }
 
 # serve's flags beyond those factory-run sets. It word-splits them: no value may hold a space.
+# --retention 24h keeps the state small enough for the instance's 1 GB (README §9, Memory).
 resource "aws_ssm_parameter" "args" {
   name           = "/factory/prod/args"
   type           = "String"
-  insecure_value = "--catalog-repo https://github.com/compliance-framework/factory-catalog --catalog-app-id 5343156 --catalog-app-key-ref ccf-factory-app/private-key --retention 2160h"
+  insecure_value = "--catalog-repo https://github.com/compliance-framework/factory-catalog --catalog-app-id 5343156 --catalog-app-key-ref ccf-factory-app/private-key --retention 24h"
 }
 
 resource "aws_instance" "factory" {

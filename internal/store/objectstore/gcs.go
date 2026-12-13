@@ -212,6 +212,52 @@ func (b *GCSBucket) Get(ctx context.Context, name string) ([]byte, error) {
 	return data, nil
 }
 
+// Open implements Bucket: the object's reader, streamed.
+func (b *GCSBucket) Open(ctx context.Context, name string) (io.ReadCloser, error) {
+	r, err := b.bucket.Object(b.loc.prefix + name).NewReader(ctx)
+	if err != nil {
+		return nil, b.notFound(ctx, "get", name, err)
+	}
+	b.proven()
+	return r, nil
+}
+
+// gcsStreamChunk is the chunk CreateFrom uploads at a time: the SDK buffers one chunk to retry
+// it, so a large object costs this much memory, not its size.
+const gcsStreamChunk = 16 << 20
+
+// CreateFrom implements Bucket: an upload with ifGenerationMatch=0, in chunks of at most
+// gcsStreamChunk, each of which the SDK retries (an object under one chunk is one multipart
+// request, as Create's).
+func (b *GCSBucket) CreateFrom(ctx context.Context, name string, r io.ReadSeeker, size int64) error {
+	if name == "" {
+		return errors.New("gs: create: empty object name")
+	}
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("gs: create %s: rewind the body: %w", name, err)
+	}
+	obj := b.bucket.Object(b.loc.prefix + name).If(storage.Conditions{DoesNotExist: true})
+	wctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	w := obj.NewWriter(wctx)
+	w.ChunkSize = int(min(size+1, gcsStreamChunk))
+	w.ContentType = "application/octet-stream"
+	if _, err := io.Copy(w, io.LimitReader(r, size)); err != nil {
+		cancel()
+		_ = w.Close()
+		return b.err(ctx, "create", name, err)
+	}
+	if err := w.Close(); err != nil {
+		err = b.err(ctx, "create", name, err)
+		if errors.Is(err, ErrExists) {
+			b.proven()
+		}
+		return err
+	}
+	b.proven()
+	return nil
+}
+
 // Create implements Bucket: an upload with ifGenerationMatch=0.
 func (b *GCSBucket) Create(ctx context.Context, name string, data []byte) error {
 	if name == "" {

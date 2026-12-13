@@ -1,13 +1,10 @@
 package objectstore
 
 import (
-	"bytes"
 	"cmp"
-	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"time"
@@ -326,27 +323,4 @@ func (s *Store) scanOrphans(ctx context.Context, now time.Time) (int, error) {
 		n++
 	}
 	return n, nil
-}
-
-// gzipBytes compresses data.
-func gzipBytes(data []byte) ([]byte, error) {
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	if _, err := zw.Write(data); err != nil {
-		return nil, err
-	}
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-// gunzip decompresses data.
-func gunzip(data []byte) ([]byte, error) {
-	zr, err := gzip.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	defer zr.Close() //nolint:errcheck // read-only
-	return io.ReadAll(zr)
 }
