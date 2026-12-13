@@ -1,0 +1,11 @@
+lisa-addressed:
+---
+Comment (internal/store/objectstore/filebucket.go:198):
+**[Should-fix] FACTORY-CLOCK-001 · Wall clock used in a logic package**
+
+`RemoveStaleTemp` decides what to delete from `time.Now().Add(-olderThan)`, but `objectstore` already runs on the store's `clock.Clock`. The sweep's maintenance (`sweep.go:44`, `:147`) compares the same `FileBucket` mod times (`ObjectInfo.Updated`) against `s.clk.Now()`, so the two cleanups use different clocks for the same files, and a fake-clock test can't control this cutoff.
+
+**Why:** Leases, debounces, rate limits, token refresh and timeouts are tested with `clock.Fake`. A direct call to the wall clock makes those tests slow or flaky and leaves time-dependent branches untested.
+**Fix:** Have the bucket take the cutoff instead of the age, as `RemoveStaleTemp(cutoff time.Time)`, and pass `s.clk.Now().Add(-2 * s.transferTimeout())` from `Store.removeStaleTemp`. Plant the test's mod times relative to the store's clock (`epoch`).
+
+<sub>ccf-review · 1fee80c8aacb · rules@567886e300eb</sub>
