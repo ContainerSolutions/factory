@@ -1,11 +1,15 @@
 package objectstore
 
 import (
+	"bufio"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
+	"time"
 
 	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
 	"github.com/ContainerSolutions/factory/internal/store"
@@ -193,22 +197,26 @@ func (s *Store) applyEntry(name string, v uint64, data []byte) error {
 	if err != nil {
 		return err
 	}
-	typ := s.types[line.Kind]
-	if typ == nil {
-		return fmt.Errorf("%w: %s: %w", ErrCorrupt, name, journal.UnknownKind(line.Kind))
-	}
-	if line.Op == memory.OpDelete {
-		typ = nil
-	}
-	if _, err := s.mem.Apply(line.Change(v), typ); err != nil {
-		return fmt.Errorf("%w: %s: %w", ErrCorrupt, name, err)
+	if line.Kind == KindStoreLock {
+		// An older release's lock record: locks live outside the log now (lock.go).
+		if _, err := s.mem.Skip(v); err != nil {
+			return fmt.Errorf("%w: %s: %w", ErrCorrupt, name, err)
+		}
+	} else {
+		typ := s.types[line.Kind]
+		if typ == nil {
+			return fmt.Errorf("%w: %s: %w", ErrCorrupt, name, journal.UnknownKind(line.Kind))
+		}
+		if line.Op == memory.OpDelete {
+			typ = nil
+		}
+		if _, err := s.mem.Apply(line.Change(v), typ); err != nil {
+			return fmt.Errorf("%w: %s: %w", ErrCorrupt, name, err)
+		}
 	}
 	s.mu.Lock()
 	s.maxSchema = max(s.maxSchema, line.Schema)
 	s.mu.Unlock()
-	if line.Kind == KindStoreLock {
-		s.wakeLocks()
-	}
 	return nil
 }
 
@@ -315,52 +323,63 @@ type loadedEntry struct {
 	data []byte
 }
 
-// readLog lists the log after version after and reads every entry listed, in parallel. It
-// returns them in version order. An entry listed and then gone is errMoved.
-func (s *Store) readLog(ctx context.Context, after uint64) ([]loadedEntry, error) {
-	var entries []loadedEntry
-	rctx, cancel := context.WithTimeout(ctx, 4*s.cfg.requestTimeout)
+// eachLogEntry lists the log after version after and calls fn with every entry listed, in
+// version order. Entries are read logBatch at a time (loadParallel of them at once) and each
+// batch is handed over before the next is read, so a long log is never held in memory. An
+// entry listed and then gone is errMoved; an error from fn stops the walk and is returned.
+func (s *Store) eachLogEntry(ctx context.Context, after uint64, fn func(loadedEntry) error) error {
+	var versions []uint64
+	rctx, cancel := context.WithTimeout(ctx, s.transferTimeout())
 	err := s.b.List(rctx, logPrefix, logName(after), func(o ObjectInfo) error {
 		v, ok := versionOf(o.Name, logPrefix, logSuffix)
 		if !ok {
 			s.log.Warn("store: ignoring an unexpected object in log/", "object", o.Name)
 			return nil
 		}
-		entries = append(entries, loadedEntry{v: v, name: o.Name})
+		versions = append(versions, v)
 		return nil
 	})
 	cancel()
 	if err != nil {
-		return nil, fmt.Errorf("list log/: %w", err)
+		return fmt.Errorf("list log/: %w", err)
 	}
-	errs := make([]error, len(entries))
-	sem := make(chan struct{}, loadParallel)
-	var wg sync.WaitGroup
-	for i := range entries {
-		sem <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			rctx, cancel := s.requestCtx(ctx)
-			data, err := s.b.Get(rctx, entries[i].name)
-			cancel()
-			switch {
-			case errors.Is(err, ErrNotExist):
-				errs[i] = fmt.Errorf("%s: %w", entries[i].name, errMoved)
-			case err != nil:
-				errs[i] = fmt.Errorf("read %s: %w", entries[i].name, err)
-			default:
-				entries[i].data = data
-			}
-		})
-	}
-	wg.Wait()
-	if err := errors.Join(errs...); err != nil {
-		if errors.Is(err, errMoved) {
-			return nil, errMoved
+	for start := 0; start < len(versions); start += logBatch {
+		batch := make([]loadedEntry, min(logBatch, len(versions)-start))
+		errs := make([]error, len(batch))
+		sem := make(chan struct{}, loadParallel)
+		var wg sync.WaitGroup
+		for i := range batch {
+			batch[i] = loadedEntry{v: versions[start+i], name: logName(versions[start+i])}
+			sem <- struct{}{}
+			wg.Go(func() {
+				defer func() { <-sem }()
+				rctx, cancel := s.requestCtx(ctx)
+				data, err := s.b.Get(rctx, batch[i].name)
+				cancel()
+				switch {
+				case errors.Is(err, ErrNotExist):
+					errs[i] = fmt.Errorf("%s: %w", batch[i].name, errMoved)
+				case err != nil:
+					errs[i] = fmt.Errorf("read %s: %w", batch[i].name, err)
+				default:
+					batch[i].data = data
+				}
+			})
 		}
-		return nil, err
+		wg.Wait()
+		if err := errors.Join(errs...); err != nil {
+			if errors.Is(err, errMoved) {
+				return errMoved
+			}
+			return err
+		}
+		for _, e := range batch {
+			if err := fn(e); err != nil {
+				return err
+			}
+		}
 	}
-	return entries, nil
+	return nil
 }
 
 // image is the state read from the bucket: the newest snapshot and the log above it.
@@ -368,6 +387,7 @@ type image struct {
 	state      journal.State
 	version    uint64
 	snapV      uint64
+	snapAt     time.Time // when the snapshot was written, on the bucket's clock
 	logEntries int
 	maxSchema  int
 	// readOnly is set when the log holds an entry past ReadableSchema: the image stops before
@@ -378,50 +398,43 @@ type image struct {
 	entries []LogEntry
 }
 
-// readImage reads the newest snapshot and the log above it. A snapshot or entry deleted
-// while it reads (a compaction and retention meanwhile) is errMoved.
+// readImage reads the newest snapshot and the log above it, streaming both: it holds the
+// objects, never the snapshot's text or the whole log. Lock records (StoreLock, written by
+// older releases) are dropped. A snapshot or entry deleted while it reads (a compaction and
+// retention meanwhile) is errMoved.
 func (s *Store) readImage(ctx context.Context) (*image, error) {
 	img := &image{state: journal.State{}}
-	snapV, err := s.newestSnapshot(ctx)
+	snap, err := s.newestSnapshot(ctx)
 	if err != nil {
 		return nil, err
 	}
+	snapV, _ := versionOf(snap.Name, snapshotPrefix, snapshotSuffix)
 	if snapV > 0 {
 		if err := s.readSnapshot(ctx, snapV, img); err != nil {
 			return nil, err
 		}
-	}
-	entries, err := s.readLog(ctx, snapV)
-	if err != nil {
-		return nil, err
-	}
-	if len(entries) == 0 {
-		// An empty tail can also mean a compaction and retention deleted the entries after
-		// snapV since snapshots/ was listed: settling at snapV would re-create them.
-		newest, err := s.newestSnapshot(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if newest > snapV {
-			return nil, fmt.Errorf("%w: snapshot %d appeared while the log after %d was empty", errMoved, newest, snapV)
-		}
+		img.snapAt = snap.Updated
 	}
 	img.version, img.snapV = snapV, snapV
-	for _, e := range entries {
+	listed := 0
+	err = s.eachLogEntry(ctx, snapV, func(e loadedEntry) error {
+		listed++
 		if e.v != img.version+1 {
 			// Entries deleted under a newer snapshot since snapshots/ was listed, or a gap.
-			return nil, fmt.Errorf("%w: the log goes from version %d to %d", errMoved, img.version, e.v)
+			return fmt.Errorf("%w: the log goes from version %d to %d", errMoved, img.version, e.v)
 		}
 		line, err := s.decodeEntry(e.name, e.v, e.data)
 		if errors.Is(err, store.ErrReadOnly) {
 			img.readOnly = err
-			break
+			return errStop
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
-		if err := img.state.Apply(s.types, line, e.v); err != nil {
-			return nil, fmt.Errorf("%w: %s: %w", ErrCorrupt, e.name, err)
+		if line.Kind != KindStoreLock { // older releases' lock records: lock.go
+			if err := img.state.Apply(s.types, line, e.v); err != nil {
+				return fmt.Errorf("%w: %s: %w", ErrCorrupt, e.name, err)
+			}
 		}
 		img.version = e.v
 		img.logEntries++
@@ -429,61 +442,112 @@ func (s *Store) readImage(ctx context.Context) (*image, error) {
 			img.entries = append(img.entries, LogEntry{Version: e.v, At: line.At, Op: line.Op, Kind: line.Kind, Name: line.Name, Obj: line.Obj})
 		}
 		img.maxSchema = max(img.maxSchema, line.Schema)
+		return nil
+	})
+	if err != nil && !errors.Is(err, errStop) {
+		return nil, err
+	}
+	if listed == 0 {
+		// An empty tail can also mean a compaction and retention deleted the entries after
+		// snapV since snapshots/ was listed: settling at snapV would re-create them.
+		newest, err := s.newestSnapshot(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if v, _ := versionOf(newest.Name, snapshotPrefix, snapshotSuffix); v > snapV {
+			return nil, fmt.Errorf("%w: snapshot %d appeared while the log after %d was empty", errMoved, v, snapV)
+		}
 	}
 	return img, nil
 }
 
-// newestSnapshot lists snapshots/ and returns the newest version (0 when there is none).
-func (s *Store) newestSnapshot(ctx context.Context) (uint64, error) {
-	var newest uint64
+// newestSnapshot lists snapshots/ and returns the newest (a zero ObjectInfo when there is
+// none).
+func (s *Store) newestSnapshot(ctx context.Context) (ObjectInfo, error) {
+	var newest ObjectInfo
+	var newestV uint64
 	rctx, cancel := context.WithTimeout(ctx, 4*s.cfg.requestTimeout)
 	defer cancel()
 	err := s.b.List(rctx, snapshotPrefix, "", func(o ObjectInfo) error {
-		if v, ok := versionOf(o.Name, snapshotPrefix, snapshotSuffix); ok {
-			newest = max(newest, v)
+		if v, ok := versionOf(o.Name, snapshotPrefix, snapshotSuffix); ok && v > newestV {
+			newest, newestV = o, v
 		}
 		return nil
 	})
 	if err != nil {
-		return 0, fmt.Errorf("list snapshots/: %w", err)
+		return ObjectInfo{}, fmt.Errorf("list snapshots/: %w", err)
 	}
 	return newest, nil
 }
 
-// readSnapshot reads the snapshot at version v into img. One written by a newer schema than
-// this release reads is ErrSchema.
+// readSnapshot streams the snapshot at version v into img: gunzipped and parsed as it is read,
+// never held whole. One written by a newer schema than this release reads is ErrSchema, before
+// any object is read. Lock records (older releases') are dropped.
 func (s *Store) readSnapshot(ctx context.Context, v uint64, img *image) error {
 	name := snapshotName(v)
-	rctx, cancel := context.WithTimeout(ctx, 4*s.cfg.requestTimeout)
-	data, err := s.b.Get(rctx, name)
-	cancel()
+	rctx, cancel := context.WithTimeout(ctx, s.transferTimeout())
+	defer cancel()
+	rc, err := s.b.Open(rctx, name)
 	if errors.Is(err, ErrNotExist) {
 		return fmt.Errorf("%s: %w", name, errMoved)
 	}
 	if err != nil {
 		return fmt.Errorf("read %s: %w", name, err)
 	}
-	data, err = gunzip(data)
+	defer func() { _ = rc.Close() }()
+	src := &readErr{r: bufio.NewReaderSize(rc, 64<<10)}
+	zr, err := gzip.NewReader(src)
 	if err != nil {
+		if src.err != nil {
+			return fmt.Errorf("read %s: %w", name, src.err)
+		}
 		return fmt.Errorf("%w: %s: %w", ErrCorrupt, name, err)
 	}
-	hdr, err := journal.ReadHeader(data)
-	if err != nil {
+	defer func() { _ = zr.Close() }()
+	hdr, version, err := journal.ReadSnapshot(zr, s.types, img.state, func(hdr journal.Header) error {
+		if hdr.Schema > s.cfg.readable {
+			return fmt.Errorf("objectstore: %w: %s was written with schema %d and this release reads up to schema %d: deploy a release that reads schema %d",
+				ErrSchema, name, hdr.Schema, s.cfg.readable, hdr.Schema)
+		}
+		return nil
+	})
+	switch {
+	case src.err != nil:
+		return fmt.Errorf("read %s: %w", name, src.err)
+	case errors.Is(err, ErrSchema):
+		return err
+	case err != nil:
 		return fmt.Errorf("%w: %s: %w", ErrCorrupt, name, err)
-	}
-	if hdr.Schema > s.cfg.readable {
-		return fmt.Errorf("objectstore: %w: %s was written with schema %d and this release reads up to schema %d: deploy a release that reads schema %d",
-			ErrSchema, name, hdr.Schema, s.cfg.readable, hdr.Schema)
-	}
-	version, schema, err := journal.ParseSnapshot(data, s.types, img.state)
-	if err != nil {
-		return fmt.Errorf("%w: %s: %w", ErrCorrupt, name, err)
-	}
-	if version != v {
+	case version != v:
 		return fmt.Errorf("%w: %s holds version %d", ErrCorrupt, name, version)
 	}
-	img.maxSchema = max(img.maxSchema, schema)
+	for k := range img.state {
+		if k.Kind == KindStoreLock {
+			delete(img.state, k)
+		}
+	}
+	img.maxSchema = max(img.maxSchema, hdr.Schema)
 	return nil
+}
+
+// readErr keeps the first error reading r returned (EOF aside), so a snapshot cut short by the
+// bucket isn't reported as corrupt.
+type readErr struct {
+	r   io.Reader
+	err error
+}
+
+func (r *readErr) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) && r.err == nil {
+		r.err = err
+	}
+	return n, err
+}
+
+// transferTimeout bounds reading or writing a whole snapshot, and listing the whole log.
+func (s *Store) transferTimeout() time.Duration {
+	return max(4*s.cfg.requestTimeout, snapshotTransfer)
 }
 
 // load is the cold start: the newest snapshot, then the log above it, restored into memory.
@@ -502,6 +566,7 @@ func (s *Store) load(ctx context.Context) error {
 	defer s.mu.Unlock()
 	s.syncGen, s.okGen, s.lastOK, s.synced = 1, 1, start, true
 	s.snapV, s.maxSchema, s.readOnly = img.snapV, img.maxSchema, img.readOnly
+	s.lastCompaction = img.snapAt
 	s.loaded = LoadInfo{
 		Writer: s.id, Version: img.version, Objects: counts, Snapshot: img.snapV, LogEntries: img.logEntries,
 		Transcripts: counts[KindTranscriptBlob], ReadOnly: img.readOnly != nil,
@@ -531,31 +596,37 @@ func (s *Store) readImageRetrying(ctx context.Context) (*image, error) {
 // caller holds syncMu.
 func (s *Store) reload(ctx context.Context) error {
 	rv := s.mem.Version()
-	entries, err := s.readLog(ctx, rv)
-	if err != nil && !errors.Is(err, errMoved) {
+	gap := false
+	listed := 0
+	err := s.eachLogEntry(ctx, rv, func(e loadedEntry) error {
+		listed++
+		cur := s.mem.Version()
+		if e.v <= cur {
+			return nil
+		}
+		if e.v != cur+1 {
+			gap = true
+			return errStop
+		}
+		return s.applyEntry(e.name, e.v, e.data)
+	})
+	switch {
+	case errors.Is(err, errStop):
+	case errors.Is(err, errMoved):
+		gap = true
+	case err != nil:
 		return err
 	}
-	gap := errors.Is(err, errMoved) || (len(entries) > 0 && entries[0].v != rv+1)
-	if !gap && len(entries) == 0 {
-		snapV, err := s.newestSnapshot(ctx)
+	if !gap && listed == 0 {
+		snap, err := s.newestSnapshot(ctx)
 		if err != nil {
 			return err
 		}
+		snapV, _ := versionOf(snap.Name, snapshotPrefix, snapshotSuffix)
 		gap = snapV > rv
 	}
 	if gap {
-		return s.replaceFromSnapshot(ctx, rv)
-	}
-	for _, e := range entries {
-		if e.v != s.mem.Version()+1 {
-			if e.v <= s.mem.Version() {
-				continue
-			}
-			return s.replaceFromSnapshot(ctx, rv)
-		}
-		if err := s.applyEntry(e.name, e.v, e.data); err != nil {
-			return err
-		}
+		return s.replaceFromSnapshot(ctx, s.mem.Version())
 	}
 	return s.probe(ctx) // entries created after the listing
 }
@@ -578,7 +649,6 @@ func (s *Store) replaceFromSnapshot(ctx context.Context, rv uint64) error {
 	s.snapV = max(s.snapV, img.snapV)
 	s.maxSchema = max(s.maxSchema, img.maxSchema)
 	s.mu.Unlock()
-	s.wakeLocks()
 	if img.readOnly != nil {
 		s.mu.Lock()
 		if s.readOnly == nil {

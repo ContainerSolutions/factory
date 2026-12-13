@@ -1,15 +1,18 @@
 package objectstore
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ContainerSolutions/factory/internal/store/journal"
 )
@@ -104,8 +107,32 @@ func (b *FileBucket) Get(ctx context.Context, name string) ([]byte, error) {
 	return data, nil
 }
 
+// Open implements Bucket.
+func (b *FileBucket) Open(ctx context.Context, name string) (io.ReadCloser, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	p, err := b.path(name)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", name, ErrNotExist)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("objectstore: open %s: %w", name, err)
+	}
+	return f, nil
+}
+
 // Create implements Bucket.
 func (b *FileBucket) Create(ctx context.Context, name string, data []byte) error {
+	return b.CreateFrom(ctx, name, bytes.NewReader(data), int64(len(data)))
+}
+
+// CreateFrom implements Bucket: the bytes are copied to a tmp file, never held.
+func (b *FileBucket) CreateFrom(ctx context.Context, name string, r io.ReadSeeker, size int64) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -122,8 +149,15 @@ func (b *FileBucket) Create(ctx context.Context, name string, data []byte) error
 	}
 	tmp := f.Name()
 	defer os.Remove(tmp) //nolint:errcheck // the linked name keeps the data
-	if _, err := f.Write(data); err != nil {
+	if _, err := r.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close()
+		return fmt.Errorf("objectstore: write %s: rewind: %w", name, err)
+	}
+	if n, err := io.Copy(f, io.LimitReader(r, size)); err != nil || n != size {
+		_ = f.Close()
+		if err == nil {
+			err = fmt.Errorf("read %d bytes of %d", n, size)
+		}
 		return fmt.Errorf("objectstore: write %s: %w", name, err)
 	}
 	if err := f.Sync(); err != nil {
@@ -140,6 +174,55 @@ func (b *FileBucket) Create(ctx context.Context, name string, data []byte) error
 		return fmt.Errorf("objectstore: create %s: %w", name, err)
 	}
 	return syncDir(filepath.Dir(p))
+}
+
+// TempDir is where the store writes a snapshot before it creates it: the bucket's own tmp
+// dir, on the same disk as the state (store.md §Compaction).
+func (b *FileBucket) TempDir() string { return filepath.Join(b.dir, tmpDir) }
+
+// staleTempPrefixes name the tmp files a process killed mid-write leaves behind: a
+// compaction's snapshot (Store.compact) and CreateFrom's copy of an object.
+var staleTempPrefixes = []string{"snapshot-", "obj-"}
+
+// RemoveStaleTemp deletes the tmp files a killed process left: those named by
+// staleTempPrefixes whose modification time is before cutoff. The caller computes the cutoff
+// from the store's clock, as the maintenance compares object times against it; a file a live
+// writer holds (another dispatcher on the bucket) is newer: it is being written, or uploaded
+// within the store's transfer timeout. It returns how many it deleted; one already gone is
+// fine.
+func (b *FileBucket) RemoveStaleTemp(cutoff time.Time) (int, error) {
+	dir := b.TempDir()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, fmt.Errorf("objectstore: read %s: %w", dir, err)
+	}
+	n := 0
+	var errs []error
+	for _, e := range ents {
+		if !e.Type().IsRegular() || !slices.ContainsFunc(staleTempPrefixes, func(p string) bool { return strings.HasPrefix(e.Name(), p) }) {
+			continue
+		}
+		fi, err := e.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // its writer finished meanwhile
+		}
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !fi.ModTime().Before(cutoff) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+			continue
+		}
+		n++
+	}
+	if err := errors.Join(errs...); err != nil {
+		return n, fmt.Errorf("objectstore: remove stale tmp files in %s: %w", dir, err)
+	}
+	return n, nil
 }
 
 // List implements Bucket.

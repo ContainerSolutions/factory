@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -68,5 +69,68 @@ func TestWorkItemForSyncsOnAnEmptyLookup(t *testing.T) {
 	var all []*v1alpha1.WorkItem
 	if _, err := sb.List(ctx, v1alpha1.KindWorkItem, store.ListOptions{}, &all); err != nil || len(all) != 1 {
 		t.Fatalf("work items = %d (%v), want 1", len(all), err)
+	}
+}
+
+// countingSweeper counts the sweeps of the store it wraps.
+type countingSweeper struct {
+	store.Sweeper
+	n atomic.Int32
+}
+
+func (c *countingSweeper) Sweep(ctx context.Context) (store.SweepResult, error) {
+	c.n.Add(1)
+	return c.Sweeper.Sweep(ctx)
+}
+
+// TestLeaderAfterADeadInstance: a dispatcher restarted while the dead instance's leader lock
+// is unexpired takes the lock once it expires, and its sweeper runs at once (on Dec 11 2026
+// the AWS kit's last start never led, and wrote nothing for a day). Locks live outside the
+// log, so the dead instance's lock holds the new one off for its lease and no longer.
+func TestLeaderAfterADeadInstance(t *testing.T) {
+	ctx := context.Background()
+	clk := clock.NewFake(t0)
+	b := objectstore.NewFakeBucket(clk)
+	open := func(id string) *objectstore.Store {
+		s, err := objectstore.Open(ctx, b, store.Options{Clock: clk, Logger: discardLogger()},
+			objectstore.WithWriterID(id), objectstore.WithSyncInterval(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = s.Close() })
+		return s
+	}
+	dead := open("ins_dead")
+	if _, err := dead.Lock(ctx, LeaderLock, DefaultLeaderTTL); err != nil { // never released
+		t.Fatal(err)
+	}
+	clk.Advance(time.Minute) // it died a minute later
+
+	restarted := open("ins_new")
+	leader := NewLeader(restarted, LeaderOptions{TTL: DefaultLeaderTTL, Renew: DefaultLeaderRenew, Try: 30 * time.Millisecond, Clock: clk, Logger: discardLogger()})
+	leader.step(ctx)
+	if leader.Held() {
+		t.Fatal("the restarted instance leads while the dead one's lease runs")
+	}
+	sweeps := &countingSweeper{Sweeper: restarted}
+	loops, stop := context.WithCancel(ctx)
+	defer stop()
+	go leader.While(loops, "sweeper", func(ctx context.Context) error {
+		store.RunSweeper(ctx, sweeps, time.Hour, discardLogger())
+		return nil
+	})
+
+	clk.Advance(2 * time.Minute) // the dead lease ends
+	leader.step(ctx)
+	if !leader.Held() {
+		t.Fatal("the restarted instance doesn't lead once the dead one's lease ended")
+	}
+	deadline := time.After(5 * time.Second)
+	for sweeps.n.Load() == 0 {
+		select {
+		case <-deadline:
+			t.Fatal("the new leader's sweeper didn't sweep")
+		case <-time.After(time.Millisecond):
+		}
 	}
 }

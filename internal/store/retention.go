@@ -52,8 +52,10 @@ func Expired(r Retention, created, updated, now time.Time, retention time.Durati
 	return false
 }
 
-// RunSweeper calls s.Sweep every interval (DefaultSweepInterval when 0) until ctx ends. Errors
-// are logged, not returned: the next tick tries again.
+// RunSweeper calls s.Sweep at once and then every interval (DefaultSweepInterval when 0) until
+// ctx ends. The first sweep doesn't wait: a dispatcher restarted before an interval passed
+// (one crash-looping, or a leader that just took over) still sweeps and compacts. Errors are
+// logged at error, not returned: the next tick tries again.
 func RunSweeper(ctx context.Context, s Sweeper, interval time.Duration, log *slog.Logger) {
 	if interval <= 0 {
 		interval = DefaultSweepInterval
@@ -61,6 +63,12 @@ func RunSweeper(ctx context.Context, s Sweeper, interval time.Duration, log *slo
 	if log == nil {
 		log = slog.Default()
 	}
+	sweep := func() {
+		if _, err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
+			log.ErrorContext(ctx, "store: sweep failed", "err", err)
+		}
+	}
+	sweep()
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
@@ -68,9 +76,26 @@ func RunSweeper(ctx context.Context, s Sweeper, interval time.Duration, log *slo
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if _, err := s.Sweep(ctx); err != nil && ctx.Err() == nil {
-				log.ErrorContext(ctx, "store: sweep failed", "err", err)
-			}
+			sweep()
 		}
 	}
+}
+
+// CompactionReporter is a store that keeps a log above its snapshots and compacts it (the
+// object store). /metrics reports it, so an alarm can watch compaction keep the state small.
+type CompactionReporter interface {
+	Compaction() CompactionStatus
+}
+
+// CompactionStatus is a CompactionReporter's state.
+type CompactionStatus struct {
+	// LogEntriesPastSnapshot is how many log entries are past the newest snapshot: what every
+	// start replays. It grows when compaction fails.
+	LogEntriesPastSnapshot uint64
+	// Snapshot is the newest snapshot's version (0 when there is none).
+	Snapshot uint64
+	// LastCompaction is when the newest snapshot was written (zero when there is none).
+	LastCompaction time.Time
+	// Failures counts the compactions and maintenance runs that failed in this process.
+	Failures uint64
 }

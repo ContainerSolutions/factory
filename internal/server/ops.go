@@ -112,6 +112,20 @@ func (s *Server) metrics(c echo.Context) error {
 	gauge("factory_ready", "1 when the catalog and the store are loaded, the store has synced within its maximum lag and still writes (/readyz).")
 	fmt.Fprintf(&b, "factory_ready %d\n", ready)
 
+	if cr, ok := s.d.Store.(store.CompactionReporter); ok {
+		st := cr.Compaction()
+		gauge("factory_store_log_entries_past_snapshot", "Log entries past the newest snapshot: what every start replays. It grows while compaction fails (alarm on it).")
+		fmt.Fprintf(&b, "factory_store_log_entries_past_snapshot %d\n", st.LogEntriesPastSnapshot)
+		gauge("factory_store_last_compaction_timestamp_seconds", "When the newest snapshot was written, in Unix seconds (0 when there is none).")
+		last := int64(0)
+		if !st.LastCompaction.IsZero() {
+			last = st.LastCompaction.Unix()
+		}
+		fmt.Fprintf(&b, "factory_store_last_compaction_timestamp_seconds %d\n", last)
+		counter("factory_store_compaction_failures_total", "Compactions and maintenance runs (log and snapshot retention, orphan transcripts, old lock generations) that failed since this process started.")
+		fmt.Fprintf(&b, "factory_store_compaction_failures_total %d\n", st.Failures)
+	}
+
 	counter("factory_controller_panics_total", "Reconcile calls that panicked, by controller.")
 	for _, ctrl := range s.opts.Controllers {
 		fmt.Fprintf(&b, "factory_controller_panics_total{controller=%q} %d\n", ctrl.Name(), ctrl.Panics())

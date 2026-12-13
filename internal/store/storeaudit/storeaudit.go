@@ -71,7 +71,7 @@ var KindAudit = map[string]string{
 	controllers.KindTaskPrompt:       "the rendered prompt: catalog templates and untrusted provider text; no credential is templated into prompts",
 	controllers.KindKillSwitch:       "a pause scope, target, actor and time",
 	controllers.KindLinkObservations: "a work item's links (provider/ref) and the SHA-256 digests of their last observations; no provider text",
-	objectstore.KindStoreLock:        "a lock's name, the holding store's instance id, a random per-hold id and an expiry; no credential",
+	objectstore.KindStoreLock:        "an older release's lock record (no longer written): a lock's name, the holding store's instance id, a random per-hold id and an expiry; no credential",
 	objectstore.KindTranscriptBlob:   "a transcript blob's run name, random blob id, size and put time; the blob itself is agent output, kept beside the log",
 }
 
@@ -187,8 +187,8 @@ func Delivery(id string) *controllers.Delivery {
 }
 
 // Fixtures returns one real-shaped object of every kind the dispatcher stores, except the
-// object store's own (StoreLock and TranscriptBlob), which it writes itself: a Lock and a
-// PutTranscript make them.
+// object store's own: TranscriptBlob, which a PutTranscript makes, and StoreLock, which older
+// releases wrote for a Lock (now a generation under locks/, which the secrets tests scan too).
 func Fixtures() []store.Object {
 	costUSD := 0.42
 	return []store.Object{

@@ -177,6 +177,28 @@ func TestRunSweeper(t *testing.T) {
 	<-done
 }
 
+// TestRunSweeperSweepsAtOnce: the first sweep doesn't wait an interval, so a dispatcher that
+// restarts more often than the interval still sweeps.
+func TestRunSweeperSweepsAtOnce(t *testing.T) {
+	var s countingSweeper
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		RunSweeper(ctx, &s, time.Hour, slog.New(slog.DiscardHandler))
+		close(done)
+	}()
+	deadline := time.After(5 * time.Second)
+	for s.n.Load() < 1 {
+		select {
+		case <-deadline:
+			t.Fatal("no sweep before the first interval")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	cancel()
+	<-done
+}
+
 func TestErrorFormat(t *testing.T) {
 	for _, tc := range []struct {
 		err  *Error

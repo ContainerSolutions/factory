@@ -443,6 +443,7 @@ func runServeCommand(ctx context.Context, args []string, _, stderr io.Writer) in
 	for _, w := range warnings {
 		log.Warn(w)
 	}
+	applyMemoryLimit(os.Getenv, log)
 	if err := runServe(ctx, cfg, serveDeps{Getenv: os.Getenv}, log); err != nil {
 		log.Error("factory serve failed", "err", err)
 		return 1

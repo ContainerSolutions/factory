@@ -322,7 +322,7 @@ func (s *Store) newRecord(op string, k store.Key, obj store.Object, rv uint64, c
 	oldRV, oldCreated := store.ResourceVersion(obj), store.CreatedAt(obj)
 	store.SetResourceVersion(obj, store.FormatVersion(rv))
 	store.SetCreatedAt(obj, created)
-	data, err := json.Marshal(obj)
+	data, err := json.Marshal(store.WithoutEventPayload(obj)) // never kept: store/payload.go
 	if err != nil {
 		store.SetResourceVersion(obj, oldRV)
 		store.SetCreatedAt(obj, oldCreated)

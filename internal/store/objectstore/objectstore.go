@@ -8,11 +8,14 @@
 //	  log/00000000000000001043.json            one change: P2's journal line, the writer and its schema
 //	  snapshots/00000000000000001000.json.gz   the whole store at version 1000 (P2's snapshot, gzip'd)
 //	  transcripts/<run>.jsonl.gz               one blob per transcript or environment log (P2's naming)
+//	  locks/<lock>/00000000000000000007.json   a lock's generations, outside the log (lock.go)
 //
 // Reads are served from memory, which syncs (reads the log from its version + 1 until an entry
 // is missing) before a read older than the sync interval, on a Get that finds nothing, after a
-// lost race, and in the background. Locks are StoreLock records and transcript sizes are
-// TranscriptBlob records, both written through the log.
+// lost race, and in the background. Transcript sizes are TranscriptBlob records, written
+// through the log; locks are create-only objects beside it, never in it. Snapshots and the log
+// are streamed, never held whole: a load keeps the objects, a compaction writes the snapshot
+// through gzip to a temp file and uploads that.
 //
 // Design: proposal P3, "The dispatcher keeps its state in object storage", and
 // design/workstreams/dispatcher-runtime/LLD/store.md §Object store.
@@ -77,6 +80,11 @@ const (
 	loadParallel = 16
 	// closeTimeout bounds Close's final compaction.
 	closeTimeout = time.Minute
+	// logBatch is how many log entries a load or a reload holds at once.
+	logBatch = 256
+	// snapshotTransfer bounds reading or writing a whole snapshot, and listing the whole log
+	// (a store far behind its snapshot lists tens of thousands of entries).
+	snapshotTransfer = 5 * time.Minute
 )
 
 // Errors (test with errors.Is).
@@ -118,8 +126,8 @@ type config struct {
 
 // WithKind registers the Go type of kind, a stored kind outside v1alpha1 (the internal Lease,
 // Session, Delivery and the like), as filestore.WithKind does: syncs and loads need each
-// kind's type, and a write of a kind without one is ErrInvalid. StoreLock and TranscriptBlob
-// are always registered.
+// kind's type, and a write of a kind without one is ErrInvalid. StoreLock (older releases'
+// lock records, which a load drops) and TranscriptBlob are always registered.
 func WithKind(kind string, proto store.Object) Option {
 	return func(c *config) { c.kinds[kind] = proto }
 }
@@ -224,8 +232,13 @@ type Store struct {
 	snapV       uint64    // the newest snapshot this store knows of
 	closed      bool
 	lastMaint   time.Time // the last log retention and orphan scan (zero: the first sweep runs one)
-	lockWake    chan struct{}
-	loaded      LoadInfo
+	// lastCompaction is when the newest snapshot this store knows of was written (the bucket's
+	// time for the one it loaded, the store's clock for its own); compactFailures counts the
+	// compactions and maintenance runs that failed. Both are for /metrics (Compaction).
+	lastCompaction  time.Time
+	compactFailures uint64
+	lockWake        chan struct{}
+	loaded          LoadInfo
 
 	// tmu serialises this store's transcript puts (the cap is read, then written).
 	tmu sync.Mutex
@@ -238,12 +251,13 @@ type Store struct {
 }
 
 var (
-	_ store.Store            = (*Store)(nil)
-	_ store.Sweeper          = (*Store)(nil)
-	_ store.TranscriptStore  = (*Store)(nil)
-	_ store.Syncer           = (*Store)(nil)
-	_ store.UnchangedDeleter = (*Store)(nil)
-	_ io.Closer              = (*Store)(nil)
+	_ store.Store              = (*Store)(nil)
+	_ store.CompactionReporter = (*Store)(nil)
+	_ store.Sweeper            = (*Store)(nil)
+	_ store.TranscriptStore    = (*Store)(nil)
+	_ store.Syncer             = (*Store)(nil)
+	_ store.UnchangedDeleter   = (*Store)(nil)
+	_ io.Closer                = (*Store)(nil)
 )
 
 // Open loads the state from b (the newest snapshot, then the log above it) and returns the
@@ -284,6 +298,7 @@ func Open(ctx context.Context, b Bucket, opts store.Options, options ...Option) 
 		s.id = "ins_" + randomHex(8)
 	}
 	s.mem = memory.New(opts, memory.WithCommitHook(s.commit))
+	s.removeStaleTemp(ctx)
 	if err := s.load(ctx); err != nil {
 		return nil, err
 	}
@@ -304,6 +319,22 @@ func (s *Store) Loaded() LoadInfo {
 	li := s.loaded
 	li.Objects = maps.Clone(li.Objects)
 	return li
+}
+
+// Compaction implements store.CompactionReporter: how far the log is past the newest snapshot
+// this store knows of, when that snapshot was written, and how many compactions and
+// maintenance runs failed in this process.
+func (s *Store) Compaction() store.CompactionStatus {
+	v := s.mem.Version()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	past := uint64(0)
+	if v > s.snapV {
+		past = v - s.snapV
+	}
+	return store.CompactionStatus{
+		LogEntriesPastSnapshot: past, Snapshot: s.snapV, LastCompaction: s.lastCompaction, Failures: s.compactFailures,
+	}
 }
 
 // Ready says whether the store can serve: nil once its first sync (the load) has succeeded,
@@ -567,7 +598,7 @@ func (s *Store) requestCtx(ctx context.Context) (context.Context, context.Cancel
 	return context.WithTimeout(ctx, s.cfg.requestTimeout)
 }
 
-// wakeLocks wakes the Locks waiting for a lock record to change.
+// wakeLocks wakes the Locks waiting in this store: one of its holders released a lock.
 func (s *Store) wakeLocks() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

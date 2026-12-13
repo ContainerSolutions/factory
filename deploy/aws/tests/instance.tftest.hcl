@@ -236,6 +236,26 @@ run "user_data_runs_the_containers_and_holds_no_secret" {
   }
 
   assert {
+    condition = alltrue([
+      for s in [
+        "docker run --rm --init --name factory",
+        "--memory 768m --memory-swap 1536m",
+        "-e GOMEMLIMIT=600MiB",
+        "mkswap /swapfile.new",
+        "swapon /swapfile",
+        "/swapfile none swap defaults 0 0",
+        "vm.swappiness = 10",
+      ] : strcontains(aws_instance.factory.user_data, s)
+    ]) && strcontains(aws_ssm_parameter.args.insecure_value, "--retention 24h")
+    error_message = "the dispatcher runs with swap, a memory limit, tini as PID 1 and a 24h retention"
+  }
+
+  assert {
+    condition     = strcontains(aws_instance.factory.user_data, "swapon /swapfile") && strcontains(aws_instance.factory.user_data, "systemctl enable --now factory caddy") && index(split("\n", aws_instance.factory.user_data), "  swapon /swapfile") < index(split("\n", aws_instance.factory.user_data), "systemctl enable --now factory caddy")
+    error_message = "swap is on before the units start"
+  }
+
+  assert {
     condition = !anytrue([
       for s in ["PRIVATE KEY", "FACTORY_SESSION_KEY=", "set -x"] : strcontains(aws_instance.factory.user_data, s)
     ])

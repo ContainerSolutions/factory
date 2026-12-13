@@ -255,6 +255,32 @@ func TestTwoStoresLocks(t *testing.T) {
 	ub.Unlock()
 }
 
+// TestTwoStoresLockSeesTheLastHolder: a store that takes a lock sees every write the last
+// holder made under it, with no sync of its own (locks are outside the log, so taking one
+// syncs).
+func TestTwoStoresLockSeesTheLastHolder(t *testing.T) {
+	r := newRig()
+	a, b := r.open(t, "A"), r.open(t, "B")
+	ctx := t.Context()
+	var runs []*v1alpha1.Run
+	_, err := b.List(ctx, v1alpha1.KindRun, store.ListOptions{}, &runs) // B is current, then idle
+	must(t, err)
+
+	ua, err := a.Lock(ctx, "wi/1", time.Minute)
+	must(t, err)
+	must(t, a.Create(ctx, newRun("r1")))
+	ua.Unlock()
+
+	ub, err := b.Lock(ctx, "wi/1", time.Minute)
+	must(t, err)
+	defer ub.Unlock()
+	_, err = b.List(ctx, v1alpha1.KindRun, store.ListOptions{}, &runs)
+	must(t, err)
+	if len(runs) != 1 {
+		t.Fatalf("B lists %d runs after taking the lock, want A's one", len(runs))
+	}
+}
+
 // TestTwoStoresSyncFindsLinked: an object linked on A is found by B's lookup once B syncs
 // (store.SyncIfSupported), as the intake filter and workItemFor do before acting on an empty
 // answer; and a Get on B finds it without one.

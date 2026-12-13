@@ -1,10 +1,13 @@
 package objectstore
 
 import (
-	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"slices"
 	"time"
 
 	"github.com/ContainerSolutions/factory/internal/store"
@@ -14,14 +17,15 @@ import (
 // errStop ends a listing early.
 var errStop = errors.New("stop")
 
-// Sweep implements store.Sweeper. It deletes, through the log:
-//   - the objects past retention (store.RetentionOf), as memory's sweep does;
-//   - the expired lock records (a crashed holder, or an Unlock that failed);
-//   - the transcript blobs whose putAt is past retention, with their records.
+// Sweep implements store.Sweeper. It deletes, through the log, the objects past retention
+// (store.RetentionOf), as memory's sweep does, and the transcript blobs whose putAt is past
+// retention, with their records.
 //
 // Then it compacts when the log is CompactEvery entries past the newest snapshot, and at its
 // first run and once a day after it deletes the log entries and snapshots past the segment
-// retention and the orphan transcript blobs. The leader runs it (store.RunSweeper).
+// retention, the orphan transcript blobs and the old lock generations. A failure of either is
+// logged at error, saying which step failed and how far the log is past the snapshot, counted
+// for /metrics (Compaction), and returned. The leader runs it (store.RunSweeper).
 func (s *Store) Sweep(ctx context.Context) (store.SweepResult, error) {
 	res := store.SweepResult{Objects: map[string]int{}}
 	if err := ctx.Err(); err != nil {
@@ -38,13 +42,6 @@ func (s *Store) Sweep(ctx context.Context) (store.SweepResult, error) {
 		return res, err
 	}
 	now := s.clk.Now()
-	n, err := s.sweepLocks(ctx, now)
-	if n > 0 {
-		res.Objects[KindStoreLock] += n
-	}
-	if err != nil {
-		return res, store.Errorf("sweep", store.Key{Kind: KindStoreLock}, err, "")
-	}
 	if res.Transcripts, err = s.sweepTranscripts(ctx, now); err != nil {
 		return res, store.Errorf("sweep", store.Key{Kind: KindTranscriptBlob}, err, "")
 	}
@@ -55,7 +52,7 @@ func (s *Store) Sweep(ctx context.Context) (store.SweepResult, error) {
 	// the result of what was swept.
 	var errs []error
 	if err := s.maybeCompact(ctx); err != nil {
-		errs = append(errs, fmt.Errorf("compaction: %w", err))
+		errs = append(errs, s.failed(ctx, "compaction", err))
 	}
 	s.mu.Lock()
 	due := now.Sub(s.lastMaint) >= maintenanceEvery
@@ -65,7 +62,7 @@ func (s *Store) Sweep(ctx context.Context) (store.SweepResult, error) {
 	s.mu.Unlock()
 	if due {
 		if err := s.maintain(ctx, now); err != nil {
-			errs = append(errs, fmt.Errorf("log retention and orphan scan: %w", err))
+			errs = append(errs, s.failed(ctx, "log retention, orphan scan and lock cleanup", err))
 			s.mu.Lock()
 			s.lastMaint = time.Time{} // try again at the next sweep
 			s.mu.Unlock()
@@ -77,8 +74,23 @@ func (s *Store) Sweep(ctx context.Context) (store.SweepResult, error) {
 	return res, nil
 }
 
+// failed logs a failed compaction or maintenance step at error, with how far the log is past
+// the newest snapshot (what every start replays), counts it, and returns err naming the step.
+func (s *Store) failed(ctx context.Context, step string, err error) error {
+	st := s.Compaction()
+	s.mu.Lock()
+	s.compactFailures++
+	s.mu.Unlock()
+	if ctx.Err() == nil {
+		s.log.ErrorContext(ctx, "store: "+step+" failed; the log keeps growing until it works",
+			"step", step, "err", err, "logEntriesPastSnapshot", st.LogEntriesPastSnapshot,
+			"snapshot", st.Snapshot, "compactEvery", s.cfg.compactEvery)
+	}
+	return fmt.Errorf("%s (the log is %d entries past snapshot %d): %w", step, st.LogEntriesPastSnapshot, st.Snapshot, err)
+}
+
 // maybeCompact compacts when the log is CompactEvery entries past the newest snapshot this
-// store knows of.
+// store knows of. A store far behind compacts at its current version in one go.
 func (s *Store) maybeCompact(ctx context.Context) error {
 	s.mu.Lock()
 	snapV := s.snapV
@@ -91,6 +103,12 @@ func (s *Store) maybeCompact(ctx context.Context) error {
 
 // compact writes snapshots/<V>.json.gz from memory at version V, create-only: a snapshot is
 // never overwritten, and another dispatcher's compaction at the same version is as good.
+//
+// It streams: the records are memory's own (shared, not copied), each object's JSON goes
+// through gzip to a temp file (the file bucket's tmp dir, or the system's), and the file is
+// uploaded from disk. The extra memory is the record list and the encoders' buffers, never
+// the snapshot's size (TestCompactionMemory): buffering it whole is what OOM-killed the AWS
+// kit's dispatcher once its state passed 100 MB.
 func (s *Store) compact(ctx context.Context) error {
 	recs, v := s.mem.Snapshot()
 	s.mu.Lock()
@@ -99,26 +117,74 @@ func (s *Store) compact(ctx context.Context) error {
 	if v == 0 || v <= snapV {
 		return nil
 	}
-	var buf bytes.Buffer
-	if err := journal.WriteSnapshot(&buf, recs, v, schema); err != nil {
-		return err
-	}
-	data, err := gzipBytes(buf.Bytes())
-	if err != nil {
-		return fmt.Errorf("compress the snapshot: %w", err)
-	}
+	slices.SortFunc(recs, journal.CompareRecords) // ours: WriteSnapshot needn't copy them
 	name := snapshotName(v)
-	rctx, cancel := context.WithTimeout(ctx, 4*s.cfg.requestTimeout)
-	err = s.b.Create(rctx, name, data)
+	f, err := os.CreateTemp(s.tempDir(), "snapshot-*.json.gz")
+	if err != nil {
+		return fmt.Errorf("create a temp file for %s: %w", name, err)
+	}
+	defer func() {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+	}()
+	zw := gzip.NewWriter(f)
+	if err := journal.WriteSnapshot(zw, recs, v, schema); err != nil {
+		return fmt.Errorf("write %s to %s: %w", name, f.Name(), err)
+	}
+	if err := zw.Close(); err != nil {
+		return fmt.Errorf("compress %s to %s: %w", name, f.Name(), err)
+	}
+	size, err := f.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return fmt.Errorf("size of %s: %w", f.Name(), err)
+	}
+	rctx, cancel := context.WithTimeout(ctx, s.transferTimeout())
+	err = s.b.CreateFrom(rctx, name, f, size)
 	cancel()
 	if err != nil && !errors.Is(err, ErrExists) {
 		return fmt.Errorf("create %s: %w", name, err)
 	}
+	now := s.clk.Now()
 	s.mu.Lock()
-	s.snapV = max(s.snapV, v)
+	if v > s.snapV {
+		s.snapV, s.lastCompaction = v, now
+	}
 	s.mu.Unlock()
-	s.log.Debug("store: compacted", "snapshot", name, "objects", len(recs))
+	s.log.Info("store: compacted", "snapshot", name, "objects", len(recs), "bytes", size)
 	return nil
+}
+
+// tempDir is where a compaction writes the snapshot before it uploads it: the bucket's own
+// tmp dir when it has one (a file:// bucket: same disk, never a tmpfs), else the system's.
+func (s *Store) tempDir() string {
+	if t, ok := s.b.(interface{ TempDir() string }); ok {
+		return t.TempDir()
+	}
+	return os.TempDir()
+}
+
+// removeStaleTemp deletes the temp files a process killed mid-compaction or mid-upload left
+// in the bucket's own tmp dir (a file:// bucket's .tmp/, which shares the state's disk), at
+// Open: before the load and the first sweep, so a crash loop that dies in every compaction
+// doesn't pile them up. Only files older than twice the transfer timeout go: a live writer's
+// (another dispatcher on the bucket) is being written or uploaded within it. Their ages are
+// measured against the store's clock, like the maintenance's. The system temp dir, which
+// other programs share, is left alone. A failure is logged at warn, never fatal.
+func (s *Store) removeStaleTemp(ctx context.Context) {
+	t, ok := s.b.(interface {
+		RemoveStaleTemp(cutoff time.Time) (int, error)
+	})
+	if !ok {
+		return
+	}
+	olderThan := 2 * s.transferTimeout()
+	n, err := t.RemoveStaleTemp(s.clk.Now().Add(-olderThan))
+	if n > 0 {
+		s.log.InfoContext(ctx, "store: removed temp files a killed compaction or upload left", "files", n, "olderThan", olderThan.String())
+	}
+	if err != nil {
+		s.log.WarnContext(ctx, "store: removing stale temp files failed", "err", err)
+	}
 }
 
 // maintain deletes what no load needs any more, without ever letting a lagging writer
@@ -128,7 +194,8 @@ func (s *Store) compact(ctx context.Context) error {
 //     retention;
 //   - a snapshot only when it isn't one of the newest two and is older than the segment
 //     retention;
-//   - a transcript blob that has had no record for a day.
+//   - a transcript blob that has had no record for a day;
+//   - a lock generation that isn't its lock's newest.
 //
 // Ages are the bucket's object times against the store's clock. There are no bucket lifecycle
 // rules: an age-based rule could delete entries no snapshot covers yet.
@@ -163,7 +230,7 @@ func (s *Store) maintain(ctx context.Context, now time.Time) error {
 			snapshots++
 		}
 		var old []string
-		rctx, cancel := context.WithTimeout(ctx, 4*s.cfg.requestTimeout)
+		rctx, cancel := context.WithTimeout(ctx, s.transferTimeout())
 		err := s.b.List(rctx, logPrefix, "", func(o ObjectInfo) error {
 			v, ok := versionOf(o.Name, logPrefix, logSuffix)
 			if !ok {
@@ -191,9 +258,13 @@ func (s *Store) maintain(ctx context.Context, now time.Time) error {
 	if err != nil {
 		errs = append(errs, err)
 	}
-	if snapshots+entries+orphans > 0 {
-		s.log.InfoContext(ctx, "store: deleted old log entries, snapshots and orphan transcripts",
-			"logEntries", entries, "snapshots", snapshots, "orphanTranscripts", orphans,
+	gens, err := s.sweepLockGens(ctx)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	if snapshots+entries+orphans+gens > 0 {
+		s.log.InfoContext(ctx, "store: deleted old log entries, snapshots, orphan transcripts and lock generations",
+			"logEntries", entries, "snapshots", snapshots, "orphanTranscripts", orphans, "lockGenerations", gens,
 			"segmentRetention", s.cfg.segmentRetention.String())
 	}
 	return errors.Join(errs...)

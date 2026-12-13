@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ var crudTests = []test{
 	{name: "UpdateKeepsCreatedAt", run: testUpdateKeepsCreatedAt},
 	{name: "UpdateMissing", run: testUpdateMissing},
 	{name: "UnversionedKind", run: testUnversionedKind},
+	{name: "EventPayloadNotKept", run: testEventPayloadNotKept},
 	{name: "Delete", run: testDelete},
 	{name: "DeleteIfUnchanged", run: testDeleteIfUnchanged},
 	{name: "Invalid", run: testInvalid},
@@ -290,4 +292,59 @@ func v(t *testing.T, rv string) uint64 {
 		t.Fatalf("resourceVersion %q is not a decimal counter: %v", rv, err)
 	}
 	return n
+}
+
+// testEventPayloadNotKept: an Event's data.raw (the provider payload) is never kept: Get, List
+// and Watch return the Event without it, after a Create and after an Update, and the caller's
+// object is left as it was (store/payload.go).
+func testEventPayloadNotKept(t *testing.T, h *harness) {
+	w, err := h.s.Watch(h.ctx, v1alpha1.KindEvent, store.WatchOptions{})
+	if err != nil {
+		t.Fatalf("Watch: %v", err)
+	}
+	defer w.Stop()
+	raw := json.RawMessage(`{"action":"opened","issue":{"number":4,"body":"a long body"}}`)
+	in := newEvent("e1")
+	in.Data.Raw = raw
+	h.mustCreate(t, in)
+	if string(in.Data.Raw) != string(raw) {
+		t.Fatalf("Create changed the caller's payload to %s", in.Data.Raw)
+	}
+	noPayload := func(where string, ev *v1alpha1.Event) {
+		t.Helper()
+		if ev.Data.Raw != nil {
+			t.Fatalf("%s: data.raw = %s, want none", where, ev.Data.Raw)
+		}
+		if ev.ID != "e1" || ev.Data.Provider != "github-public" {
+			t.Fatalf("%s: %+v, want the event without its payload", where, ev)
+		}
+	}
+	var got v1alpha1.Event
+	if err := h.s.Get(h.ctx, store.Key{Kind: v1alpha1.KindEvent, Name: "e1"}, &got); err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	noPayload("Get", &got)
+	var list []*v1alpha1.Event
+	if _, err := h.s.List(h.ctx, v1alpha1.KindEvent, store.ListOptions{}, &list); err != nil || len(list) != 1 {
+		t.Fatalf("List = %d, %v", len(list), err)
+	}
+	noPayload("List", list[0])
+	select {
+	case ev := <-w.Events():
+		noPayload("Watch", ev.Object.(*v1alpha1.Event))
+	case <-time.After(waitTimeout):
+		t.Fatal("no watch event")
+	}
+
+	got.Data.Raw = raw
+	got.Subject = "compliance-framework/docs#4"
+	h.mustUpdate(t, &got)
+	var again v1alpha1.Event
+	if err := h.s.Get(h.ctx, store.Key{Kind: v1alpha1.KindEvent, Name: "e1"}, &again); err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	noPayload("Get after Update", &again)
+	if again.Subject != "compliance-framework/docs#4" {
+		t.Fatalf("Update lost the subject: %+v", again)
+	}
 }

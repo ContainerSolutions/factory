@@ -186,6 +186,15 @@ func TestServeSharedState(t *testing.T) {
 	}
 	finishLogin(t, a.public, state, stateCookie, http.StatusBadRequest)
 
+	// C is done: it never led while A did. It stops before A, so B is the one to take over
+	// (locks are outside the log, so a lagging instance contends for them as any other).
+	if err := lagging.stop(); err != nil {
+		t.Fatalf("C's shutdown: %v", err)
+	}
+	if strings.Contains(lagging.logs.String(), leaderLog) {
+		t.Error("C led while A did")
+	}
+
 	// 4. A change on GitHub while A leads (A resyncs hourly). A stops and B takes over; B's
 	// first resync compares with the baselines A stored.
 	eventuallyT(t, "A's resync baselines stored", func() bool {
@@ -207,13 +216,8 @@ func TestServeSharedState(t *testing.T) {
 	eventuallyT(t, "B's first resync to report the change", func() bool {
 		return strings.Contains(b.logs.String(), `"msg":"work item resynced"`)
 	})
-	for _, s := range []*served{b, lagging} {
-		if err := s.stop(); err != nil {
-			t.Fatalf("shutdown: %v", err)
-		}
-	}
-	if strings.Contains(lagging.logs.String(), leaderLog) {
-		t.Error("C led while A or B did")
+	if err := b.stop(); err != nil {
+		t.Fatalf("B's shutdown: %v", err)
 	}
 }
 

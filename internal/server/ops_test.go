@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ContainerSolutions/factory/internal/apiclient"
 	"github.com/ContainerSolutions/factory/internal/controllers"
@@ -45,6 +46,14 @@ type readinessStore struct {
 }
 
 func (r *readinessStore) Ready() error { return r.err }
+
+// compactingStore is a store that reports its compaction, as the object store does.
+type compactingStore struct {
+	store.Store
+	st store.CompactionStatus
+}
+
+func (c *compactingStore) Compaction() store.CompactionStatus { return c.st }
 
 func TestOps(t *testing.T) {
 	e := newEnv(t, func(o *Options) {
@@ -113,6 +122,26 @@ func TestOps(t *testing.T) {
 			t.Errorf("metrics miss %q:\n%s", want, body)
 		}
 	}
+
+	if strings.Contains(body, "factory_store_log_entries_past_snapshot") {
+		t.Errorf("compaction metrics for a store that doesn't compact a log:\n%s", body)
+	}
+	// A store that compacts a log (the object store) reports how far behind it is, so an
+	// alarm can watch compaction.
+	e.srv.d.Store = &compactingStore{Store: e.st, st: store.CompactionStatus{
+		LogEntriesPastSnapshot: 90_000, Snapshot: 110_016, LastCompaction: time.Unix(1796624160, 0), Failures: 3,
+	}}
+	_, body, _ = get(t, ops, "/metrics")
+	for _, want := range []string{
+		"# TYPE factory_store_log_entries_past_snapshot gauge", "factory_store_log_entries_past_snapshot 90000",
+		"factory_store_last_compaction_timestamp_seconds 1796624160",
+		"# TYPE factory_store_compaction_failures_total counter", "factory_store_compaction_failures_total 3",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("metrics miss %q:\n%s", want, body)
+		}
+	}
+	e.srv.d.Store = e.st
 
 	// The ops routes are not on the public handler, nor the API on the ops handler.
 	for _, p := range []string{"/healthz", "/readyz", "/metrics"} {
