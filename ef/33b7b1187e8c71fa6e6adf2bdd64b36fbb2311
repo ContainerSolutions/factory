@@ -1,0 +1,79 @@
+lisa-design:
+Design decisions (fx/dispatcher-memory: keep the dispatcher's memory bounded)
+
+1. Event data.raw is DROPPED, not moved to a blob. Nothing reads it back: rules match
+   data.facts, the UI types it as unknown and never renders it, the CLI never prints it, and a
+   redelivery goes through the provider. Only the GitHub normaliser sets it. A blob per Event
+   would add a create and a delete per webhook to keep bytes no one uses. Stripped at every
+   memory encode (newRecord) and restore (restoreRecord: Restore/Apply/Replace), in
+   journal.State.Apply and when reading snapshots, so filestore, objectstore and older states
+   all load without it. storetest CRUD/EventPayloadNotKept states the rule once.
+   Not changed here: the contract comment on EventData.Raw (internal/apis/v1alpha1,
+   api/openapi.yaml, schemas/) still describes it as kept; AGENTS.md puts contract changes in
+   their own PR.
+
+2. Locks: create-only generations in the bucket (locks/<lock>/<20-digit gen>.json), outside
+   the log. Chosen over "refuse a second writer" because P3's shared bucket depends on several
+   dispatchers holding locks on one bucket (TestServeSharedState, the controllers' and
+   scheduler's two-store tests); a first-writer guard would break those and P3's design.
+   Conditional create gives one winner per generation, as the log gives one winner per
+   version. The newest generation is never deleted (a lister that saw an older one would then
+   create a generation someone else holds); older ones are deleted by the next writer and by
+   the sweep's maintenance. Known cost: one small file per lock name stays (bounded by work
+   items, which are kept anyway, plus the leader lock). Same store.Store.Lock API and TTL
+   semantics; storetest's lock tests pass on all backends. Old StoreLock log entries advance
+   the version with no change (memory.Skip); snapshot StoreLock records are dropped. StoreLock
+   stays a registered kind so old entries decode.
+
+3. Memory limit: 75% of the cgroup limit (v2 memory.max, else v1 memory.limit_in_bytes below
+   2^62), else of /proc/meminfo MemTotal; nothing when neither is readable (non-Linux).
+   GOMEMLIMIT wins (the runtime already applied it; we log it). 75%: the limit is soft, and a
+   quarter is left for what the Go runtime doesn't count and can't hold back (page cache charged
+   to the container's cgroup, git/ssh children, other processes on a host without a cgroup
+   limit). 90% would OOM before GC catches up on a 1 GB host; 50% collects needlessly. No
+   golang.org/x/sys dependency. The AWS kit sets GOMEMLIMIT=600MiB inside --memory 768m
+   --memory-swap 1536m (t4g.micro ~910 MiB usable minus dockerd, containerd, caddy, SSM agent
+   ~250 MB; 600 MiB is ~78% of the container's RAM).
+
+4. "Container Up with no processes". The image's ENTRYPOINT is ["factory"], so factory serve
+   is already PID 1 and a kill of PID 1 tears down the PID namespace. Reproduced locally
+   (Docker 29.8.1, cgroup v2): (a) a cgroup OOM of PID 1 (docker run --memory 48m) exits the
+   container at once with 137; (b) an OOM kill of a child while PID 1 lives leaves the container
+   "Up" with only the survivor in docker top. The prod shape (Up, no processes) means PID 1 died
+   but Docker never recorded the exit. Most likely cause: the kit set no container memory limit
+   and had no swap, so the kills were *global* OOM kills on a thrashing 1 GB host, where
+   dockerd/containerd/shim (oom_score_adj -500/-499) stall or lose the task-exit event;
+   `docker run --rm` (the unit's main process) then waits forever and Restart=always never
+   fires. Not reproduced on AL2023 itself (no access to the instance, by instruction).
+   Mitigation: --memory/--memory-swap make the OOM kill happen in the container's own cgroup
+   (the clean path (a)), swap stops the thrashing, GOMEMLIMIT keeps the heap under it, --init
+   (tini) reaps git/ssh children and exits with serve.
+
+5. RunSweeper sweeps once at start, then every interval: the crash-looping dispatcher never
+   lived 10 minutes, so its log only grew.
+
+6. Streaming: compaction writes journal.WriteSnapshot -> gzip -> temp file -> Bucket.CreateFrom
+   (create-only upload from a rewound ReadSeeker; GCS in 16 MiB retried chunks, S3 PutObject
+   with the file as body). Loading reads Bucket.Open -> gzip -> journal.ReadSnapshot one object
+   at a time, the log 256 entries per batch. Snapshot transfers get max(4x request timeout,
+   5 min). TestCompactionMemory: TotalAlloc during Compact < snapshot size / 4.
+
+7. Loud failures: compaction/maintenance failures log ERROR with step, logEntriesPastSnapshot,
+   snapshot and compactEvery; Compaction() (store.CompactionReporter) feeds /metrics:
+   factory_store_log_entries_past_snapshot, factory_store_last_compaction_timestamp_seconds,
+   factory_store_compaction_failures_total.
+
+8. Taking an object-store lock syncs the store afterwards: with locks in the log, taking one
+   brought the holder up to the last holder's writes for free; with locks in locks/ it doesn't,
+   so Lock syncs (a sync that starts after the release was seen covers every write made under
+   the lock). TestTwoStoresLockSeesTheLastHolder fails without it. A lagging instance (long
+   sync interval) now contends for locks like any other; TestServeSharedState stops C before
+   A's handover so B is the one that takes over.
+
+9. Mixed releases: an older release locks through the log, this one through locks/, so during
+   an overlapping deploy they don't exclude each other (two leaders possible). State stays
+   correct (CAS/create), provider calls fall back on idempotency markers. Documented in
+   store.md; the AWS kit replaces the instance, so no overlap there.
+
+10. Not changed: Retention table defaults in store.md (90 days, --retention); only the AWS kit
+    runs 24h.
