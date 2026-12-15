@@ -1,0 +1,6 @@
+lisa-design:
+- The harness rows stay in the existing AgentHarnesses table (one more column, "Use today"), in offer order: the order is the dispatcher's preference.
+- USD shows only with a maxUSDPerDay cap or a spend; the plan share only when there is one or a cap is set.
+
+lisa-selfreview:
+- pass 1 (PR4 web): npm run reviewable green (gen:api:check, format, lint, 685 unit tests, build); untrusted text rendered as text only (no v-html); types from schema.d.ts. No findings.
