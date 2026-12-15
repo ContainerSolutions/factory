@@ -265,7 +265,30 @@ type TaskRunSpec struct {
 	// environment.versions (component name -> version). The workspace runtime exports each as
 	// FACTORY_VERSION_<COMPONENT>, so a Redispatch re-resolves explicitly.
 	Versions map[string]string `json:"versions,omitzero"`
+	// Guidance is direction from the maintainers for this run (a redispatch's), appended to
+	// the prompt. A redispatch never carries the old task's guidance over.
+	Guidance *TaskGuidance `json:"guidance,omitzero"`
 }
+
+// MaxGuidanceBytes caps a task's guidance text and the redispatch command's args.guidance.
+const MaxGuidanceBytes = 32 << 10
+
+// TaskGuidance is a task's guidance: where it came from, who gave it and the text.
+type TaskGuidance struct {
+	// Source is command (the redispatch command: the Factory UI or API) or rule (a
+	// redispatch action, e.g. the maintainers' discussion when needs-human was removed).
+	Source string `json:"source" jsonschema:"enum=command,enum=rule"`
+	// By is the login of who gave it, when one person did.
+	By string `json:"by,omitzero"`
+	// Text is the guidance, markdown, at most MaxGuidanceBytes.
+	Text string `json:"text" jsonschema:"maxLength=32768"`
+}
+
+// Guidance sources.
+const (
+	GuidanceCommand = "command"
+	GuidanceRule    = "rule"
+)
 
 // TaskSpecRef is the TaskSpec a task was made from, by name and digest.
 type TaskSpecRef struct {
@@ -374,6 +397,14 @@ type RunStatus struct {
 	// TaskSpec environment's scripts' output, redacted).
 	EnvironmentLogRef string `json:"environmentLogRef,omitzero"`
 	Usage             *Usage `json:"usage,omitzero"`
+	// Questions are the questions the run posted with question.ask, in order (run.questions).
+	Questions []QuestionRef `json:"questions,omitzero"`
+}
+
+// QuestionRef is one question a run posted: the comment's URL and when it was posted.
+type QuestionRef struct {
+	URL string    `json:"url"`
+	At  time.Time `json:"at"`
 }
 
 // RunEnd is how a run ended.

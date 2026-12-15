@@ -37,10 +37,14 @@ const (
 	OpThreadReply          EffectOp = "thread.reply"
 	OpThreadResolve        EffectOp = "thread.resolve"
 	OpCIRerun              EffectOp = "ci.rerun"
+	OpQuestionAsk          EffectOp = "question.ask"
 	OpPushBranch           EffectOp = "push-branch"
 	OpStackPush            EffectOp = "stack.push"
 	OpStackRebase          EffectOp = "stack.rebase"
 )
+
+// MaxQuestionBytes caps question.ask's question (markdown).
+const MaxQuestionBytes = 8 << 10
 
 var effectOps = []struct {
 	Op   EffectOp
@@ -64,6 +68,7 @@ var effectOps = []struct {
 	{OpThreadReply, SideAPI},
 	{OpThreadResolve, SideAPI},
 	{OpCIRerun, SideAPI},
+	{OpQuestionAsk, SideAPI},
 	{OpPushBranch, SideGit},
 	{OpStackPush, SideGit},
 	{OpStackRebase, SideGit},

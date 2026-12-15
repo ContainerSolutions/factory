@@ -298,10 +298,13 @@ type Action struct {
 	Cancel          *CancelAction `json:"cancel,omitzero"`
 	Link            *LinkAction   `json:"link,omitzero"`
 	Effect          *EffectAction `json:"effect,omitzero"`
+	// Redispatch compiles one of the work item's finished tasks again as a new Pending task,
+	// with optional guidance for the model (the redispatch command's path).
+	Redispatch *RedispatchAction `json:"redispatch,omitzero"`
 }
 
 // ActionTypes are the member names of Action, in order.
-var ActionTypes = []string{"dispatch", "set", "notify", "requestApproval", "cancel", "link", "effect"}
+var ActionTypes = []string{"dispatch", "set", "notify", "requestApproval", "cancel", "link", "effect", "redispatch"}
 
 // Type returns the name of the member that is set, or "" when none is.
 func (a *Action) Type() string {
@@ -316,7 +319,7 @@ func (a *Action) members() []string {
 	var set []string
 	for i, ok := range []bool{
 		a.Dispatch != nil, a.Set != nil, a.Notify != nil, a.RequestApproval != nil,
-		a.Cancel != nil, a.Link != nil, a.Effect != nil,
+		a.Cancel != nil, a.Link != nil, a.Effect != nil, a.Redispatch != nil,
 	} {
 		if ok {
 			set = append(set, ActionTypes[i])
@@ -435,6 +438,18 @@ type CancelAction struct {
 type LinkAction struct {
 	// From is CEL giving the object ref.
 	From string `json:"from"`
+}
+
+// RedispatchAction redispatches one of the rule's work item's tasks, as the redispatch command
+// does, with optional guidance.
+type RedispatchAction struct {
+	// Task is the id of the task to redispatch: a literal id or "=CEL" giving one, e.g.
+	// "=item.state.escalatedTask".
+	Task string `json:"task" jsonschema:"minLength=1"`
+	// Guidance is optional direction for the model: "=CEL" giving a string, or a list of
+	// comments in event.comments' shape (DiscussionComment), which the dispatcher renders as
+	// the discussion; any other string is the text itself.
+	Guidance string `json:"guidance,omitzero"`
 }
 
 // EffectAction is a direct, no-LLM provider effect: the op, an optional target and the

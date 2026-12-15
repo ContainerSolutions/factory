@@ -28,5 +28,5 @@ const (
 	SchemaVersion = 1
 	// ReadableSchema is the newest schema this release reads without losing data: SchemaVersion
 	// or SchemaVersion+1.
-	ReadableSchema = 1
+	ReadableSchema = 2
 )

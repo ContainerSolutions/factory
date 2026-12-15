@@ -65,7 +65,7 @@ func TestView(t *testing.T) {
 func TestViewPastReadableSchema(t *testing.T) {
 	ctx := t.Context()
 	r := newRig()
-	s := r.open(t, "ins_new", withSchema(store.SchemaVersion+1, store.ReadableSchema+1))
+	s := r.open(t, "ins_new", withSchema(store.ReadableSchema+1, store.ReadableSchema+1))
 	must(t, s.Create(ctx, newRun("run_1")))
 	v, err := Read(ctx, r.b, r.opts)
 	if err != nil {

@@ -4,7 +4,7 @@
 # internal/store/schema.go). Changes join it until a release that reads it ships; then it
 # is frozen until SchemaVersion catches up. To rewrite this file:
 #   go test ./cmd/factory -run TestStoredSchema -update
-readableSchema 1
+readableSchema 2
 Agent .apiVersion string
 Agent .kind string
 Agent .metadata object
@@ -371,6 +371,10 @@ Run .status.progress[].data map
 Run .status.progress[].data{} any
 Run .status.progress[].kind string
 Run .status.progress[].message string
+Run .status.questions list
+Run .status.questions[] object
+Run .status.questions[].at time.Time
+Run .status.questions[].url string
 Run .status.result object
 Run .status.result.artifacts list
 Run .status.result.artifacts[] object
@@ -494,6 +498,10 @@ Task .spec.environment.up string
 Task .spec.environment.versions object
 Task .spec.environment.versions.from string
 Task .spec.environment.versions.input string
+Task .spec.guidance object
+Task .spec.guidance.by string
+Task .spec.guidance.source string
+Task .spec.guidance.text string
 Task .spec.harness object
 Task .spec.harness.request object
 Task .spec.harness.request.config object

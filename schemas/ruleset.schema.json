@@ -25,6 +25,9 @@
         },
         "effect": {
           "$ref": "#/$defs/EffectAction"
+        },
+        "redispatch": {
+          "$ref": "#/$defs/RedispatchAction"
         }
       },
       "additionalProperties": false,
@@ -259,6 +262,7 @@
         "thread.reply",
         "thread.resolve",
         "ci.rerun",
+        "question.ask",
         "push-branch",
         "stack.push",
         "stack.rebase"
@@ -272,6 +276,7 @@
         "issue.labeled",
         "issue.closed",
         "issue.reopened",
+        "issue.unlabeled",
         "pr.opened",
         "pr.updated",
         "pr.ready_for_review",
@@ -281,6 +286,7 @@
         "pr.merged",
         "pr.closed",
         "pr.reopened",
+        "pr.unlabeled",
         "release.published",
         "deploy.succeeded",
         "deploy.failed",
@@ -474,6 +480,22 @@
       "type": "object",
       "required": [
         "name"
+      ]
+    },
+    "RedispatchAction": {
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1
+        },
+        "guidance": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "task"
       ]
     },
     "Requires": {

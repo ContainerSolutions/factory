@@ -56,6 +56,7 @@ const (
 	ActionIntentTypeEffect      ActionIntentType = "effect"
 	ActionIntentTypeLink        ActionIntentType = "link"
 	ActionIntentTypeNotify      ActionIntentType = "notify"
+	ActionIntentTypeRedispatch  ActionIntentType = "redispatch"
 	ActionIntentTypeSet         ActionIntentType = "set"
 	ActionIntentTypeUnsupported ActionIntentType = "unsupported"
 )
@@ -74,6 +75,8 @@ func (e ActionIntentType) Valid() bool {
 	case ActionIntentTypeLink:
 		return true
 	case ActionIntentTypeNotify:
+		return true
+	case ActionIntentTypeRedispatch:
 		return true
 	case ActionIntentTypeSet:
 		return true
@@ -504,7 +507,7 @@ type CloseWorkItemRequestReason string
 
 // Command An operator command (api-server.md §Commands).
 type Command struct {
-	// Args `{harness}` for redispatch; `{event}` for dispatch.
+	// Args `{harness, guidance}` for redispatch; `{event}` for dispatch.
 	Args *CommandArgs `json:"args,omitempty"`
 
 	// Target `{scope, name}` for pause/resume; `{task}` for cancel/redispatch.
@@ -522,10 +525,13 @@ type CommandAccepted struct {
 	Type  string  `json:"type"`
 }
 
-// CommandArgs `{harness}` for redispatch; `{event}` for dispatch.
+// CommandArgs `{harness, guidance}` for redispatch; `{event}` for dispatch.
 type CommandArgs struct {
 	// Event Event is a normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
 	Event *Event `json:"event,omitempty"`
+
+	// Guidance Redispatch only: direction for the model in this run (markdown, at most 32 KiB), kept as the new task's `spec.guidance` (source `command`, by the actor) and appended to its prompt. A redispatch never carries the old task's guidance over.
+	Guidance *string `json:"guidance,omitempty"`
 
 	// Harness HarnessRequest asks for a harness and config.
 	Harness *HarnessRequest `json:"harness,omitempty"`
@@ -1040,6 +1046,9 @@ type ProviderView struct {
 	Provider Provider `json:"provider"`
 }
 
+// QuestionRef QuestionRef is one question a run posted: the comment's URL and when it was posted.
+type QuestionRef = v1alpha1.QuestionRef
+
 // Queue Queue holds tasks until a pool's agents take them.
 type Queue = v1alpha1.Queue
 
@@ -1074,6 +1083,9 @@ type RailVerdict = v1alpha1.RailVerdict
 
 // ReadyCheck ReadyCheck is how the runtime waits for an environment.
 type ReadyCheck = v1alpha1.ReadyCheck
+
+// RedispatchAction RedispatchAction redispatches one of the rule's work item's tasks, as the redispatch command does, with optional guidance.
+type RedispatchAction = v1alpha1.RedispatchAction
 
 // RegisterAgentRequest The agent's pool, host and offer. The credentials travel in the security headers.
 type RegisterAgentRequest struct {
@@ -1209,6 +1221,9 @@ type TaskContext struct {
 
 // TaskCredentials TaskCredentials are the credentials a task gets.
 type TaskCredentials = v1alpha1.TaskCredentials
+
+// TaskGuidance TaskGuidance is a task's guidance: where it came from, who gave it and the text.
+type TaskGuidance = v1alpha1.TaskGuidance
 
 // TaskHarness TaskHarness is the requested harness and, once leased, the resolved one (null until then).
 type TaskHarness = v1alpha1.TaskHarness

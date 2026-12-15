@@ -153,3 +153,28 @@ func TestHostSchemaMatchesGo(t *testing.T) {
 		t.Errorf("%d hosts: schema accepts", len(hosts))
 	}
 }
+
+func TestTaskGuidanceSize(t *testing.T) {
+	tests := []struct {
+		name     string
+		guidance *TaskGuidance
+		ok       bool
+	}{
+		{"none", nil, true},
+		{"at the cap", &TaskGuidance{Source: GuidanceCommand, Text: strings.Repeat("a", MaxGuidanceBytes)}, true},
+		{"over the cap", &TaskGuidance{Source: GuidanceRule, Text: strings.Repeat("a", MaxGuidanceBytes+1)}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			task := &Task{Spec: TaskRunSpec{Guidance: tt.guidance}}
+			err := task.Validate()
+			if (err == nil) != tt.ok {
+				t.Fatalf("Validate() = %v, want ok=%v", err, tt.ok)
+			}
+			var ve *ValidationError
+			if err != nil && (!errors.As(err, &ve) || ve.Field != "spec.guidance.text") {
+				t.Errorf("Validate() = %v, want a ValidationError on spec.guidance.text", err)
+			}
+		})
+	}
+}
