@@ -1137,6 +1137,8 @@ export interface components {
              * @description With `throttled`, when the harness's limit resets.
              */
             until?: string;
+            /** @description With `throttled`, the harness whose limit was hit: only that harness is throttled, and the agent goes `Throttled` once every harness it offers is. Without it, the whole agent is throttled. */
+            harness?: string;
             message?: string;
         };
         /** @description One fetched context item, labelled with its trust. */
@@ -1574,6 +1576,13 @@ export interface components {
             lastHeartbeat?: string;
             running?: string[];
             today?: components["schemas"]["AgentUsage"];
+            /**
+             * @description Harnesses is each offered harness's state, by name: its throttle and its use against
+             *     its quota.
+             */
+            harnesses?: {
+                [key: string]: components["schemas"]["HarnessStatus"];
+            };
         };
         /** @description AgentUsage is the agent's usage today, checked against its lending. */
         AgentUsage: {
@@ -1930,12 +1939,22 @@ export interface components {
              */
             defaultModel?: string;
             reasoningEffort?: string[];
+            quota?: components["schemas"]["HarnessQuota"];
         };
         /** @description HarnessPolicy is a TaskSpec's harness constraints and default request. */
         HarnessPolicy: {
             /** @description Allowed are constraints: nothing outside them runs for this task spec. */
             allowed?: components["schemas"]["HarnessConstraint"][];
             default?: components["schemas"]["HarnessRequest"];
+        };
+        /** @description HarnessQuota caps one harness of one agent. */
+        HarnessQuota: {
+            maxRunsPerDay?: number;
+            maxTokensPerDay?: number;
+            /** @description MaxUSDPerDay counts costUSD, else estimatedCostUSD. */
+            maxUSDPerDay?: number;
+            /** @description MaxWeeklyPlanShare is the factory's share (0–1) of the plan's seven-day window. */
+            maxWeeklyPlanShare?: number;
         };
         /** @description HarnessRequest asks for a harness and config. */
         HarnessRequest: {
@@ -1950,6 +1969,19 @@ export interface components {
             auth?: string;
             model?: string;
             reasoningEffort?: string;
+        };
+        /** @description HarnessStatus is one harness of an agent: throttled (null unless its plan limit is hit), today's use (UTC day) and the factory's share of the plan's current window. */
+        HarnessStatus: {
+            /** Format: date-time */
+            throttledUntil: string | null;
+            today: components["schemas"]["HarnessUsage"];
+            planShare?: components["schemas"]["PlanShare"];
+        };
+        /** @description HarnessUsage is a harness's use today. */
+        HarnessUsage: {
+            runs: number;
+            tokens: number;
+            usd: number;
         };
         /** @description InlineRule is a Rule without its TypeMeta, embedded in a RuleSet. */
         InlineRule: {
@@ -2073,6 +2105,27 @@ export interface components {
             schema?: string;
             outcomes?: string[];
         };
+        /** @description PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt moved later). */
+        PlanShare: {
+            window: components["schemas"]["PlanWindow"];
+            share: number;
+            highest: number;
+            /** Format: date-time */
+            resetsAt: string;
+        };
+        /** @description PlanUsage is one window's utilisation (0–1) at the run's first and last readings. */
+        PlanUsage: {
+            window: components["schemas"]["PlanWindow"];
+            first: number;
+            last: number;
+            /** Format: date-time */
+            resetsAt: string;
+        };
+        /**
+         * @description PlanWindow is a plan's rate-limit window.
+         * @enum {string}
+         */
+        PlanWindow: "five_hour" | "seven_day";
         /** @description Pool is who takes tasks out of queues and how capacity scales. */
         Pool: {
             /** @enum {string} */
@@ -2252,6 +2305,12 @@ export interface components {
             auth?: string;
             effectiveConfig: components["schemas"]["EffectiveConfig"];
             usage: components["schemas"]["Usage"];
+            /**
+             * @description PlanUsage is the plan's utilisation the harness reported during the run, per window,
+             *     when it reports one: the dispatcher sums last − first of seven_day into the agent's
+             *     weekly plan share.
+             */
+            planUsage?: components["schemas"]["PlanUsage"][];
         };
         /** @description ResyncPolicy says how often the provider's objects are re-observed. */
         ResyncPolicy: {
@@ -2586,6 +2645,7 @@ export interface components {
             turns?: number;
             wallClock?: components["schemas"]["Duration"];
             costUSD: number | null;
+            estimatedCostUSD?: number;
         };
         /** @description VersionSource is where an environment's component versions come from. */
         VersionSource: {

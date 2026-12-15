@@ -39,6 +39,38 @@
         "model"
       ]
     },
+    "PlanUsage": {
+      "properties": {
+        "window": {
+          "$ref": "#/$defs/PlanWindow"
+        },
+        "first": {
+          "type": "number"
+        },
+        "last": {
+          "type": "number"
+        },
+        "resetsAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "window",
+        "first",
+        "last",
+        "resetsAt"
+      ]
+    },
+    "PlanWindow": {
+      "type": "string",
+      "enum": [
+        "five_hour",
+        "seven_day"
+      ]
+    },
     "ResultHarness": {
       "properties": {
         "name": {
@@ -55,6 +87,12 @@
         },
         "usage": {
           "$ref": "#/$defs/Usage"
+        },
+        "planUsage": {
+          "items": {
+            "$ref": "#/$defs/PlanUsage"
+          },
+          "type": "array"
         }
       },
       "additionalProperties": false,
@@ -107,6 +145,9 @@
               "type": "null"
             }
           ]
+        },
+        "estimatedCostUSD": {
+          "type": "number"
         }
       },
       "additionalProperties": false,
