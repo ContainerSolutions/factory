@@ -4,3 +4,6 @@ lisa-design:
 - Lease.spec.harness records the resolved harness so heartbeats and the complete top-up charge it.
 - The plan share lives on Agent.status.harnesses[h].planShare (no counter kind): reset when the reading's resetsAt differs; counted as 0 once resetsAt has passed.
 - A throttled abandon naming a harness the agent doesn't offer throttles the whole agent (as without one). Re-registering keeps harness throttles (they are the plan's).
+
+lisa-selfreview:
+- pass 1 (PR2 scheduler): golangci-lint S1016 x2 (struct literal instead of conversion to HarnessUsage) fixed before commit; remaining lint findings (lease.go SA4009, test errchecks) are on untouched code. No other findings.
