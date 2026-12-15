@@ -27,6 +27,7 @@
         "thread.reply",
         "thread.resolve",
         "ci.rerun",
+        "question.ask",
         "push-branch",
         "stack.push",
         "stack.rebase"

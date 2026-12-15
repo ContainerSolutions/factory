@@ -32,8 +32,8 @@ func TestEventVocabulary(t *testing.T) {
 			t.Errorf("%s: Known() = false", et)
 		}
 	}
-	if len(seen) != 30 {
-		t.Errorf("vocabulary has %d types, contracts.md lists 30", len(seen))
+	if len(seen) != 32 {
+		t.Errorf("vocabulary has %d types, contracts.md lists 32", len(seen))
 	}
 
 	tests := []struct {
@@ -105,7 +105,7 @@ func TestEffectOpSide(t *testing.T) {
 			git++
 		}
 	}
-	if n := len(EffectOps()); n != 21 || git != 3 {
-		t.Errorf("%d ops (%d git), contracts.md lists 21 (3 git)", n, git)
+	if n := len(EffectOps()); n != 22 || git != 3 {
+		t.Errorf("%d ops (%d git), contracts.md lists 22 (3 git)", n, git)
 	}
 }

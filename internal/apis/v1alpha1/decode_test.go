@@ -224,6 +224,7 @@ func TestActionType(t *testing.T) {
 		{"cancel", Action{Cancel: &CancelAction{}}, "cancel", true},
 		{"link", Action{Link: &LinkAction{}}, "link", true},
 		{"effect", Action{Effect: &EffectAction{Op: OpClose}}, "effect", true},
+		{"redispatch", Action{Redispatch: &RedispatchAction{Task: "=item.state.escalatedTask"}}, "redispatch", true},
 		{"none", Action{}, "", false},
 		{"two", Action{Cancel: &CancelAction{}, Effect: &EffectAction{}}, "", false},
 	}

@@ -186,6 +186,9 @@ func (t *Task) Validate() error {
 	if err := t.Spec.Limits.Validate(); err != nil {
 		return prefixField("spec.limits", err)
 	}
+	if g := t.Spec.Guidance; g != nil && len(g.Text) > MaxGuidanceBytes {
+		return &ValidationError{Field: "spec.guidance.text", Message: fmt.Sprintf("guidance is %d bytes, at most %d", len(g.Text), MaxGuidanceBytes)}
+	}
 	return nil
 }
 

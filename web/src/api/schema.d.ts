@@ -703,7 +703,7 @@ export interface paths {
         /**
          * Run an operator command
          * @description `pause`/`resume` take `target: {scope, name}`; `cancel` takes `target: {task}`;
-         *     `redispatch` takes `target: {task}` and optional `args: {harness}`; `dispatch` takes
+         *     `redispatch` takes `target: {task}` and optional `args: {harness, guidance}`; `dispatch` takes
          *     `args: {event}`; `resync-catalog` takes nothing. A UI session must belong to the
          *     `maintainers` Group; the CLI token is a full admin. The command becomes a
          *     `factory.command.*` event or an injected event.
@@ -1454,9 +1454,11 @@ export interface components {
             name?: string;
             task?: string;
         };
-        /** @description `{harness}` for redispatch; `{event}` for dispatch. */
+        /** @description `{harness, guidance}` for redispatch; `{event}` for dispatch. */
         CommandArgs: {
             harness?: components["schemas"]["HarnessRequest"];
+            /** @description Redispatch only: direction for the model in this run (markdown, at most 32 KiB), kept as the new task's `spec.guidance` (source `command`, by the actor) and appended to its prompt. A redispatch never carries the old task's guidance over. */
+            guidance?: string;
             event?: components["schemas"]["Event"];
         };
         /** @description A replay's outcome. */
@@ -1514,6 +1516,7 @@ export interface components {
             cancel?: components["schemas"]["CancelAction"];
             link?: components["schemas"]["LinkAction"];
             effect?: components["schemas"]["EffectAction"];
+            redispatch?: components["schemas"]["RedispatchAction"];
         };
         /** @description Actor is who caused an event. */
         Actor: {
@@ -1714,7 +1717,7 @@ export interface components {
          * @description EffectOp is a provider effect, as named in TaskSpec effects.allow and the effect action.
          * @enum {string}
          */
-        EffectOp: "comment" | "pr.comment" | "label.add" | "label.remove" | "create-issue" | "sub-issue.add" | "close" | "link-duplicate" | "pr.open" | "pr.update" | "pr.retarget" | "pr.merge" | "review.comment" | "review.request-changes" | "review.approve" | "thread.reply" | "thread.resolve" | "ci.rerun" | "push-branch" | "stack.push" | "stack.rebase";
+        EffectOp: "comment" | "pr.comment" | "label.add" | "label.remove" | "create-issue" | "sub-issue.add" | "close" | "link-duplicate" | "pr.open" | "pr.update" | "pr.retarget" | "pr.merge" | "review.comment" | "review.request-changes" | "review.approve" | "thread.reply" | "thread.resolve" | "ci.rerun" | "question.ask" | "push-branch" | "stack.push" | "stack.rebase";
         /** @description EffectResult is the outcome of an effect. */
         EffectResult: {
             url?: string;
@@ -1827,7 +1830,7 @@ export interface components {
          * @description EventType is a normalised event type.
          * @enum {string}
          */
-        EventType: "issue.opened" | "issue.commented" | "issue.labeled" | "issue.closed" | "issue.reopened" | "pr.opened" | "pr.updated" | "pr.ready_for_review" | "pr.labeled" | "pr.review.submitted" | "pr.checks.completed" | "pr.merged" | "pr.closed" | "pr.reopened" | "release.published" | "deploy.succeeded" | "deploy.failed" | "message.posted" | "message.mention" | "factory.run.completed" | "factory.run.failed" | "factory.approval.granted" | "factory.approval.denied" | "factory.approval.expired" | "factory.schedule.tick" | "factory.workitem.resynced" | "factory.command.pause" | "factory.command.resume" | "factory.command.redispatch" | "factory.command.cancel";
+        EventType: "issue.opened" | "issue.commented" | "issue.labeled" | "issue.closed" | "issue.reopened" | "issue.unlabeled" | "pr.opened" | "pr.updated" | "pr.ready_for_review" | "pr.labeled" | "pr.review.submitted" | "pr.checks.completed" | "pr.merged" | "pr.closed" | "pr.reopened" | "pr.unlabeled" | "release.published" | "deploy.succeeded" | "deploy.failed" | "message.posted" | "message.mention" | "factory.run.completed" | "factory.run.failed" | "factory.approval.granted" | "factory.approval.denied" | "factory.approval.expired" | "factory.schedule.tick" | "factory.workitem.resynced" | "factory.command.pause" | "factory.command.resume" | "factory.command.redispatch" | "factory.command.cancel";
         /** @description ExprOr holds either an expression string or a typed value. */
         ExprOrHarnessRequest: string | {
             name: string;
@@ -2155,6 +2158,12 @@ export interface components {
             trust?: components["schemas"]["TrustRule"][];
             resync?: components["schemas"]["ResyncPolicy"];
         };
+        /** @description QuestionRef is one question a run posted: the comment's URL and when it was posted. */
+        QuestionRef: {
+            url: string;
+            /** Format: date-time */
+            at: string;
+        };
         /** @description Queue holds tasks until a pool's agents take them. */
         Queue: {
             /** @enum {string} */
@@ -2190,6 +2199,20 @@ export interface components {
             /** @description HTTP URLs that must each answer 2xx or 3xx; at most 10, http or https. */
             http?: string[];
             timeout?: components["schemas"]["Duration"];
+        };
+        /** @description RedispatchAction redispatches one of the rule's work item's tasks, as the redispatch command does, with optional guidance. */
+        RedispatchAction: {
+            /**
+             * @description Task is the id of the task to redispatch: a literal id or "=CEL" giving one, e.g.
+             *     "=item.state.escalatedTask".
+             */
+            task: string;
+            /**
+             * @description Guidance is optional direction for the model: "=CEL" giving a string, or a list of
+             *     comments in event.comments' shape (DiscussionComment), which the dispatcher renders as
+             *     the discussion; any other string is the text itself.
+             */
+            guidance?: string;
         };
         /** @description RepoMount is one repo in the workspace. */
         RepoMount: {
@@ -2345,6 +2368,8 @@ export interface components {
              */
             environmentLogRef?: string;
             usage?: components["schemas"]["Usage"];
+            /** @description Questions are the questions the run posted with question.ask, in order (run.questions). */
+            questions?: components["schemas"]["QuestionRef"][];
         };
         /** @description Scaling bounds an ephemeral pool's size. */
         Scaling: {
@@ -2407,6 +2432,19 @@ export interface components {
             git?: components["schemas"]["GitCredentialSpec"];
             llm?: string;
         };
+        /** @description TaskGuidance is a task's guidance: where it came from, who gave it and the text. */
+        TaskGuidance: {
+            /**
+             * @description Source is command (the redispatch command: the Factory UI or API) or rule (a
+             *     redispatch action, e.g. the maintainers' discussion when needs-human was removed).
+             * @enum {string}
+             */
+            source: "command" | "rule";
+            /** @description By is the login of who gave it, when one person did. */
+            by?: string;
+            /** @description Text is the guidance, markdown, at most MaxGuidanceBytes. */
+            text: string;
+        };
         /** @description TaskHarness is the requested harness and, once leased, the resolved one (null until then). */
         TaskHarness: {
             request?: components["schemas"]["HarnessRequest"];
@@ -2457,6 +2495,7 @@ export interface components {
             versions?: {
                 [key: string]: string;
             };
+            guidance?: components["schemas"]["TaskGuidance"];
         };
         /** @description TaskSpec is what and how for one role, with no triggers or transitions. */
         TaskSpec: {

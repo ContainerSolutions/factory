@@ -1157,7 +1157,7 @@ paths:
       summary: Run an operator command
       description: |
         `pause`/`resume` take `target: {scope, name}`; `cancel` takes `target: {task}`;
-        `redispatch` takes `target: {task}` and optional `args: {harness}`; `dispatch` takes
+        `redispatch` takes `target: {task}` and optional `args: {harness, guidance}`; `dispatch` takes
         `args: {event}`; `resync-catalog` takes nothing. A UI session must belong to the
         `maintainers` Group; the CLI token is a full admin. The command becomes a
         `factory.command.*` event or an injected event.
@@ -2602,10 +2602,17 @@ components:
           type: string
     CommandArgs:
       type: object
-      description: '`{harness}` for redispatch; `{event}` for dispatch.'
+      description: '`{harness, guidance}` for redispatch; `{event}` for dispatch.'
       properties:
         harness:
           $ref: '#/components/schemas/HarnessRequest'
+        guidance:
+          type: string
+          maxLength: 32768
+          description: >-
+            Redispatch only: direction for the model in this run (markdown, at most 32 KiB), kept
+            as the new task's `spec.guidance` (source `command`, by the actor) and appended to its
+            prompt. A redispatch never carries the old task's guidance over.
         event:
           $ref: '#/components/schemas/Event'
     ReplayResult:
@@ -2714,6 +2721,8 @@ components:
           $ref: '#/components/schemas/LinkAction'
         effect:
           $ref: '#/components/schemas/EffectAction'
+        redispatch:
+          $ref: '#/components/schemas/RedispatchAction'
       additionalProperties: false
     Actor:
       x-go-type: v1alpha1.Actor
@@ -3219,6 +3228,7 @@ components:
         - thread.reply
         - thread.resolve
         - ci.rerun
+        - question.ask
         - push-branch
         - stack.push
         - stack.rebase
@@ -3454,6 +3464,7 @@ components:
         - issue.labeled
         - issue.closed
         - issue.reopened
+        - issue.unlabeled
         - pr.opened
         - pr.updated
         - pr.ready_for_review
@@ -3463,6 +3474,7 @@ components:
         - pr.merged
         - pr.closed
         - pr.reopened
+        - pr.unlabeled
         - release.published
         - deploy.succeeded
         - deploy.failed
@@ -4290,6 +4302,22 @@ components:
         resync:
           $ref: '#/components/schemas/ResyncPolicy'
       additionalProperties: false
+    QuestionRef:
+      x-go-type: v1alpha1.QuestionRef
+      x-go-type-import:
+        path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
+      description: 'QuestionRef is one question a run posted: the comment''s URL and when it was posted.'
+      type: object
+      required:
+        - url
+        - at
+      properties:
+        url:
+          type: string
+        at:
+          type: string
+          format: date-time
+      additionalProperties: false
     Queue:
       x-go-type: v1alpha1.Queue
       x-go-type-import:
@@ -4374,6 +4402,28 @@ components:
           minItems: 1
         timeout:
           $ref: '#/components/schemas/Duration'
+      additionalProperties: false
+    RedispatchAction:
+      x-go-type: v1alpha1.RedispatchAction
+      x-go-type-import:
+        path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
+      description: RedispatchAction redispatches one of the rule's work item's tasks, as the redispatch command does, with optional guidance.
+      type: object
+      required:
+        - task
+      properties:
+        task:
+          description: |-
+            Task is the id of the task to redispatch: a literal id or "=CEL" giving one, e.g.
+            "=item.state.escalatedTask".
+          type: string
+          minLength: 1
+        guidance:
+          description: |-
+            Guidance is optional direction for the model: "=CEL" giving a string, or a list of
+            comments in event.comments' shape (DiscussionComment), which the dispatcher renders as
+            the discussion; any other string is the text itself.
+          type: string
       additionalProperties: false
     RepoMount:
       x-go-type: v1alpha1.RepoMount
@@ -4728,6 +4778,11 @@ components:
           type: string
         usage:
           $ref: '#/components/schemas/Usage'
+        questions:
+          description: Questions are the questions the run posted with question.ask, in order (run.questions).
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestionRef'
       additionalProperties: false
     Scaling:
       x-go-type: v1alpha1.Scaling
@@ -4896,6 +4951,32 @@ components:
         llm:
           type: string
       additionalProperties: false
+    TaskGuidance:
+      x-go-type: v1alpha1.TaskGuidance
+      x-go-type-import:
+        path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
+      description: 'TaskGuidance is a task''s guidance: where it came from, who gave it and the text.'
+      type: object
+      required:
+        - source
+        - text
+      properties:
+        source:
+          description: |-
+            Source is command (the redispatch command: the Factory UI or API) or rule (a
+            redispatch action, e.g. the maintainers' discussion when needs-human was removed).
+          type: string
+          enum:
+            - command
+            - rule
+        by:
+          description: By is the login of who gave it, when one person did.
+          type: string
+        text:
+          description: Text is the guidance, markdown, at most MaxGuidanceBytes.
+          type: string
+          maxLength: 32768
+      additionalProperties: false
     TaskHarness:
       x-go-type: v1alpha1.TaskHarness
       x-go-type-import:
@@ -5010,6 +5091,8 @@ components:
             type: string
             minLength: 1
             maxLength: 128
+        guidance:
+          $ref: '#/components/schemas/TaskGuidance'
       additionalProperties: false
     TaskSpec:
       x-go-type: v1alpha1.TaskSpec

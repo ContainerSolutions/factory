@@ -2,6 +2,7 @@ package v1alpha1
 
 import (
 	"strings"
+	"time"
 
 	"github.com/invopop/jsonschema"
 )
@@ -16,6 +17,7 @@ const (
 	EventIssueLabeled   EventType = "issue.labeled"
 	EventIssueClosed    EventType = "issue.closed"
 	EventIssueReopened  EventType = "issue.reopened"
+	EventIssueUnlabeled EventType = "issue.unlabeled"
 
 	EventPROpened          EventType = "pr.opened"
 	EventPRUpdated         EventType = "pr.updated"
@@ -26,6 +28,7 @@ const (
 	EventPRMerged          EventType = "pr.merged"
 	EventPRClosed          EventType = "pr.closed"
 	EventPRReopened        EventType = "pr.reopened"
+	EventPRUnlabeled       EventType = "pr.unlabeled"
 
 	EventReleasePublished EventType = "release.published"
 
@@ -64,6 +67,7 @@ var eventVocabulary = []struct {
 	{EventIssueLabeled, []ProviderType{ProviderTypeGitHub}},
 	{EventIssueClosed, []ProviderType{ProviderTypeGitHub}},
 	{EventIssueReopened, []ProviderType{ProviderTypeGitHub}},
+	{EventIssueUnlabeled, []ProviderType{ProviderTypeGitHub}},
 	{EventPROpened, []ProviderType{ProviderTypeGitHub}},
 	{EventPRUpdated, []ProviderType{ProviderTypeGitHub}},
 	{EventPRReadyForReview, []ProviderType{ProviderTypeGitHub}},
@@ -73,6 +77,7 @@ var eventVocabulary = []struct {
 	{EventPRMerged, []ProviderType{ProviderTypeGitHub}},
 	{EventPRClosed, []ProviderType{ProviderTypeGitHub}},
 	{EventPRReopened, []ProviderType{ProviderTypeGitHub}},
+	{EventPRUnlabeled, []ProviderType{ProviderTypeGitHub}},
 	{EventReleasePublished, []ProviderType{ProviderTypeGitHub}},
 	{EventDeploySucceeded, []ProviderType{ProviderTypeGitHub}},
 	{EventDeployFailed, []ProviderType{ProviderTypeGitHub}},
@@ -139,4 +144,25 @@ func (EventType) JSONSchema() *jsonschema.Schema {
 		enum[i] = string(e.Type)
 	}
 	return &jsonschema.Schema{Type: "string", Enum: enum}
+}
+
+// MaxDiscussionBytes caps the total body size of an unlabeled event's comments
+// (event.comments): the provider drops the oldest comments first and sets event.truncated.
+const MaxDiscussionBytes = 32 << 10
+
+// DiscussionComment is one entry of event.comments on issue.unlabeled and pr.unlabeled: an
+// issue-conversation comment by a member or maintainer, posted on the object after the label
+// was last added. The provider writes the list oldest first, as plain JSON values (facts are
+// free-form), in this shape.
+type DiscussionComment struct {
+	Author    CommentAuthor `json:"author"`
+	CreatedAt time.Time     `json:"createdAt"`
+	Body      string        `json:"body"`
+	URL       string        `json:"url"`
+}
+
+// CommentAuthor is a DiscussionComment's author: the provider login and its trust tier.
+type CommentAuthor struct {
+	Login string `json:"login"`
+	Tier  string `json:"tier"`
 }
