@@ -2561,7 +2561,7 @@ components:
       properties:
         type:
           type: string
-          enum: [dispatch, set, notify, cancel, link, effect, debounce, unsupported]
+          enum: [dispatch, set, notify, cancel, link, effect, redispatch, debounce, unsupported]
     EvaluationRail:
       type: object
       description: >-

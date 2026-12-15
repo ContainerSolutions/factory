@@ -1430,7 +1430,7 @@ export interface components {
         /** @description A materialised action; the fields besides `type` depend on it. */
         ActionIntent: {
             /** @enum {string} */
-            type: "dispatch" | "set" | "notify" | "cancel" | "link" | "effect" | "debounce" | "unsupported";
+            type: "dispatch" | "set" | "notify" | "cancel" | "link" | "effect" | "redispatch" | "debounce" | "unsupported";
         } & {
             [key: string]: unknown;
         };

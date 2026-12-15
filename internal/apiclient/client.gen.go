@@ -57,6 +57,7 @@ const (
 	ActionIntentTypeEffect      ActionIntentType = "effect"
 	ActionIntentTypeLink        ActionIntentType = "link"
 	ActionIntentTypeNotify      ActionIntentType = "notify"
+	ActionIntentTypeRedispatch  ActionIntentType = "redispatch"
 	ActionIntentTypeSet         ActionIntentType = "set"
 	ActionIntentTypeUnsupported ActionIntentType = "unsupported"
 )
@@ -75,6 +76,8 @@ func (e ActionIntentType) Valid() bool {
 	case ActionIntentTypeLink:
 		return true
 	case ActionIntentTypeNotify:
+		return true
+	case ActionIntentTypeRedispatch:
 		return true
 	case ActionIntentTypeSet:
 		return true
