@@ -365,7 +365,16 @@ func (w *wsRun) execute(ctx context.Context) runner.Outcome {
 		return w.stepFailed(ctx, "gateway", err)
 	}
 	defer gw.close()
-	if err := d.Put(ctx, w.name, bundle, BundleDir); err != nil {
+	// Every Result the run ends with once the gateway has started (a failed or overrun run's
+	// too) gets the host's usage: the run used the plan whatever the VM reported.
+	out := w.runVM(ctx, bundle, proxy)
+	hostUsage(out.Result, h.Resolved, gw.g.PlanUsage(), gw.g.ThreadCostUSD(), w.r.clk.Now())
+	return out
+}
+
+// runVM puts the bundle in the started workspace, runs the agent there and collects its outcome.
+func (w *wsRun) runVM(ctx context.Context, bundle, proxy string) runner.Outcome {
+	if err := w.r.o.Driver.Put(ctx, w.name, bundle, BundleDir); err != nil {
 		return w.stepFailed(ctx, "put", err)
 	}
 	remaining := w.deadline.Sub(w.r.clk.Now()).Truncate(time.Second)
@@ -380,9 +389,7 @@ func (w *wsRun) execute(ctx context.Context) runner.Outcome {
 		return w.failed(runner.ReasonLimit, errOverrun)
 	}
 	// An outcome sent before the backstop stands, as after the down budget.
-	out := w.collect(ctx, execErr)
-	hostPlanUsage(out.Result, h.Resolved, gw.g.PlanUsage(), w.r.clk.Now())
-	return out
+	return w.collect(ctx, execErr)
 }
 
 // maxPlanUtil bounds a plan reading's first and last (0–1, with headroom for a plan used past
@@ -398,16 +405,23 @@ var planWindowLen = map[v1alpha1.PlanWindow]time.Duration{
 // planSkew is the clock skew allowed between the host and the plan's reset times.
 const planSkew = time.Minute
 
-// hostPlanUsage sets the Result's plan usage to what the host trusts, since the VM reports it
-// unchecked and the dispatcher stops offering a harness whose share is over its cap until
-// resetsAt. For a harness whose plan readings come from the gateway's chatgpt.com responses
-// (codex, and opencode on a ChatGPT login) only the gateway's readings count; otherwise the
-// gateway's reading of a window wins over the VM's. A reading's first and last are kept in
-// [0, maxPlanUtil], and one with an unknown window or a resetsAt further ahead than its
-// window's length is dropped.
-func hostPlanUsage(res *v1alpha1.Result, h *v1alpha1.HarnessResolved, gw []v1alpha1.PlanUsage, now time.Time) {
-	if res == nil || res.Harness == nil {
+// hostUsage sets what the host trusts of the Result's harness usage (gateway.md, "Plan
+// readings"): the VM reports it unchecked, and the dispatcher stops offering a harness over its
+// quota. Plan usage: only the gateway's for a harness whose readings come from it (gatewayPlan),
+// else the gateway's window wins over the VM's; first and last are kept in [0, maxPlanUtil], and
+// a reading with an unknown window or a reset past its window's length is dropped. Codex's
+// estimatedCostUSD is the gateway's thread cost (nil without one). A Result without a harness
+// block gets one when the gateway has readings.
+func hostUsage(res *v1alpha1.Result, h *v1alpha1.HarnessResolved, gw []v1alpha1.PlanUsage, threadCost *float64, now time.Time) {
+	if res == nil || h == nil {
 		return
+	}
+	codex := h.Name == config.HarnessCodex
+	if res.Harness == nil {
+		if len(gw) == 0 && (!codex || threadCost == nil) {
+			return
+		}
+		res.Harness = &v1alpha1.ResultHarness{Name: h.Name, Auth: h.Auth}
 	}
 	vm := res.Harness.PlanUsage
 	if gatewayPlan(h) {
@@ -423,14 +437,14 @@ func hostPlanUsage(res *v1alpha1.Result, h *v1alpha1.HarnessResolved, gw []v1alp
 		out = append(out, p)
 	}
 	res.Harness.PlanUsage = out
+	if codex {
+		res.Harness.Usage.EstimatedCostUSD = threadCost
+	}
 }
 
 // gatewayPlan reports whether harness h's plan readings come from the gateway: codex, and
 // opencode on a ChatGPT login (auth subscription).
 func gatewayPlan(h *v1alpha1.HarnessResolved) bool {
-	if h == nil {
-		return false
-	}
 	return h.Name == config.HarnessCodex || h.Name == config.HarnessOpenCode && h.Auth == "subscription"
 }
 
