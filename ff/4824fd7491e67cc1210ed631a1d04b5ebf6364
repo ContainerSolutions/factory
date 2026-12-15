@@ -5,3 +5,6 @@ lisa-design:
 - The prompt line for rule guidance names the removed label only for *.unlabeled events (Recompile's GuidanceLabel); otherwise it just says the maintainers' discussion on <object>.
 - question.ask is applied as the provider's `comment` op (reusing its marker/idempotency path); it counts as a comment for the Effector's rate limits; run.questions dedupes by URL and isn't written once the run ended.
 - ActionIntent's API enum gained `redispatch` in HL-1 (fixed bottom-up), so the dry-run API can show the intent.
+
+lisa-selfreview:
+pass 1: fixed before commit: the guidance line named any event's `label` fact (e.g. on issue.labeled); now only for *.unlabeled. Made the "still active" test deterministic (the new Pending task) instead of a conditional skip. Tests (race) for controllers/server/rules/cmd/effector and lint on new code pass. Approve.
