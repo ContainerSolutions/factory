@@ -172,11 +172,13 @@ const usd = new Intl.NumberFormat('en-US', {
 });
 
 /** One harness's use against its quota, as text parts: today's runs, tokens and USD, and the
- * plan share of the week when there is one ("no plan data" with a cap and none). Each is `of` its cap when the quota sets one; USD
- * shows only with a cap or a spend. */
+ * plan share of the current week when there is one ("no plan data" with a cap and none). A
+ * share whose window reset by `now` is none, as the dispatcher counts it. Each is `of` its
+ * cap when the quota sets one; USD shows only with a cap or a spend. */
 export function harnessUse(
   status: Schemas['HarnessStatus'] | undefined,
   quota: Schemas['HarnessQuota'] | undefined,
+  now: Date,
 ): string[] {
   const today = status?.today;
   const parts = [
@@ -189,7 +191,11 @@ export function harnessUse(
   } else if (spent > 0) {
     parts.push(usd.format(spent));
   }
-  const share = status?.planShare;
+  const reset = time(status?.planShare?.resetsAt);
+  const share =
+    reset !== undefined && reset > now.getTime()
+      ? status?.planShare
+      : undefined;
   const cap = quota?.maxWeeklyPlanShare;
   if (share) {
     const used = percent(share.share);
@@ -197,7 +203,8 @@ export function harnessUse(
       `${typeof cap === 'number' ? `${used} of ${percent(cap)}` : used} of the weekly plan`,
     );
   } else if (typeof cap === 'number') {
-    // The harness reported no plan usage yet (or none on its login): the cap doesn't move.
+    // No plan usage this window (none yet, none on its login, or the window reset): the cap
+    // doesn't move.
     parts.push(`no plan data (cap ${percent(cap)} of the week)`);
   }
   return parts;

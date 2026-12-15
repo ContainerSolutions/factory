@@ -126,6 +126,7 @@ const laptop: Agent = {
         planShare: {
           window: 'seven_day',
           share: 0.04,
+          highest: 0.31,
           resetsAt: '2026-10-23T08:00:00Z',
         },
       },

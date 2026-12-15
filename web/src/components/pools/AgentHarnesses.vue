@@ -88,7 +88,9 @@ const throttle = (name: string) =>
               >
             </p>
             <p class="text-xs">
-              {{ harnessUse(status?.[offer.name], offer.quota).join(' · ') }}
+              {{
+                harnessUse(status?.[offer.name], offer.quota, now).join(' · ')
+              }}
             </p>
           </td>
         </tr>
