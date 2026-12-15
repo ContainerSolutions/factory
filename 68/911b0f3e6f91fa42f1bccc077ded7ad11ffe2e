@@ -1,0 +1,6 @@
+lisa-design:
+- Pin only: no adapter, parser or gateway code changes. The codex source diff (rust-v0.163.0..rust-v0.177.4) shows no break in what the factory depends on (exec flags, --json events, auth.json, refresh, chatgpt paths/cookies/plan headers, MCP approve mode, CODEX_HOME layout, thread_usage).
+- The gateway's refresh body stays three fields: codex 0.177.4's added refresh_reason is optional and diagnostic only.
+- Base rebuild needs no stored hash: scriptSHA256/contextSHA256 are computed from the embedded base.sh, so host init rebuilds; vm_test.go's digest pins move with base.sh.
+- Historical "read from rust-v0.163.0" provenance notes stay; only statements naming 0.163.0 as the current pin changed.
+- model_not_in_accessible_catalog fix is UNVERIFIED: gpt-6.3-astra has minimal_client_version 0.177.0 in the bundled catalog and codex sends its version (models client_version, User-Agent, x-codex-turn-metadata); the gateway forwards all of it unchanged.
