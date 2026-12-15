@@ -19,6 +19,8 @@ export const PENDING_REASONS: Readonly<Record<string, string>> = {
     "No agent's lending covers it: the queue, RuleSet or harness, the hours, or the daily runs or tokens.",
   'no-capable-agent':
     'No agent in the pool offers the labels or a harness and model the task can run with.',
+  'harness-unavailable':
+    'The harness the task can run on is throttled or over its quota on every agent that offers it.',
   'anti-affinity':
     'Only the agent that authored the PR could take this review; it waits for another agent.',
   'agent-lost':
@@ -113,11 +115,21 @@ export function heartbeatOf(
  * The agent's throttle window: `throttled` until a time still ahead, `passed` when that time has
  * gone (the scheduler counts the agent as Ready again), `none` without one.
  */
-export function throttleOf(
-  agent: Agent,
+export function throttleOf(agent: Agent, now: Date): Throttle {
+  return throttleUntil(agent.status?.throttledUntil, now);
+}
+
+export interface Throttle {
+  state: 'none' | 'throttled' | 'passed';
+  until?: string;
+  in?: string;
+}
+
+/** A throttle window ending at `until` (an agent's or one of its harnesses'). */
+export function throttleUntil(
+  until: string | null | undefined,
   now: Date,
-): { state: 'none' | 'throttled' | 'passed'; until?: string; in?: string } {
-  const until = agent.status?.throttledUntil ?? undefined;
+): Throttle {
   const t = time(until);
   if (!until || t === undefined) return { state: 'none' };
   const left = t - now.getTime();
@@ -152,6 +164,56 @@ export function formatCount(n: number): string {
 export function ofCap(used: number | undefined, cap: number | undefined) {
   const u = formatCount(used ?? 0);
   return typeof cap === 'number' ? `${u} of ${formatCount(cap)}` : u;
+}
+
+const usd = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+});
+
+/** One harness's use against its quota, as text parts: today's runs, tokens and USD, and the
+ * plan share of the current week when there is one ("no plan data" with a cap and none). A
+ * share whose window reset by `now` is none, as the dispatcher counts it. Each is `of` its
+ * cap when the quota sets one; USD shows only with a cap or a spend. */
+export function harnessUse(
+  status: Schemas['HarnessStatus'] | undefined,
+  quota: Schemas['HarnessQuota'] | undefined,
+  now: Date,
+): string[] {
+  const today = status?.today;
+  const parts = [
+    `${ofCap(today?.runs, quota?.maxRunsPerDay)} runs`,
+    `${ofCap(today?.tokens, quota?.maxTokensPerDay)} tokens`,
+  ];
+  const spent = today?.usd ?? 0;
+  if (typeof quota?.maxUSDPerDay === 'number') {
+    parts.push(`${usd.format(spent)} of ${usd.format(quota.maxUSDPerDay)}`);
+  } else if (spent > 0) {
+    parts.push(usd.format(spent));
+  }
+  const reset = time(status?.planShare?.resetsAt);
+  const share =
+    reset !== undefined && reset > now.getTime()
+      ? status?.planShare
+      : undefined;
+  const cap = quota?.maxWeeklyPlanShare;
+  if (share) {
+    const used = percent(share.share);
+    parts.push(
+      `${typeof cap === 'number' ? `${used} of ${percent(cap)}` : used} of the weekly plan`,
+    );
+  } else if (typeof cap === 'number') {
+    // No plan usage this window (none yet, none on its login, or the window reset): the cap
+    // doesn't move.
+    parts.push(`no plan data (cap ${percent(cap)} of the week)`);
+  }
+  return parts;
+}
+
+/** A share (0–1) as a percentage: `4%`, `0.5%`. */
+export function percent(share: number): string {
+  const p = share * 100;
+  return `${Number.isInteger(p) || p >= 10 ? Math.round(p) : p.toFixed(1)}%`;
 }
 
 /** A queue's daily budget, e.g. `80 runs, $20.00 a day`; empty when it has none. */

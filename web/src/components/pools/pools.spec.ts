@@ -7,6 +7,7 @@ import {
   budgetText,
   capacityOf,
   formatSpan,
+  harnessUse,
   heartbeatOf,
   leasePolicy,
   ofCap,
@@ -43,6 +44,7 @@ describe('reasonText', () => {
     'agent-throttled',
     'lending',
     'no-capable-agent',
+    'harness-unavailable',
     'anti-affinity',
     'agent-lost',
     'git-credential',
@@ -54,6 +56,98 @@ describe('reasonText', () => {
     expect(reasonText('something-new')).toBeUndefined();
     expect(reasonText(undefined)).toBeUndefined();
     expect(reasonText('toString')).toBeUndefined();
+  });
+});
+
+describe('harnessUse', () => {
+  // The window resets at the second reset row's resetsAt exactly: no data from then.
+  const now = new Date('2026-10-20T12:00:00Z');
+  it.each([
+    ['no status, no quota', undefined, undefined, ['0 runs', '0 tokens']],
+    [
+      'a spend without a cap',
+      { throttledUntil: null, today: { runs: 2, tokens: 1500, usd: 1.5 } },
+      undefined,
+      ['2 runs', '1,500 tokens', '$1.50'],
+    ],
+    [
+      'every cap',
+      {
+        throttledUntil: null,
+        today: { runs: 2, tokens: 1500, usd: 0 },
+        planShare: {
+          window: 'seven_day' as const,
+          share: 0.005,
+          highest: 0.3,
+          resetsAt: '2026-10-23T08:00:00Z',
+        },
+      },
+      {
+        maxRunsPerDay: 10,
+        maxTokensPerDay: 10_000,
+        maxUSDPerDay: 10,
+        maxWeeklyPlanShare: 0.1,
+      },
+      [
+        '2 of 10 runs',
+        '1,500 of 10,000 tokens',
+        '$0.00 of $10.00',
+        '0.5% of 10% of the weekly plan',
+      ],
+    ],
+    [
+      'a plan cap without data',
+      { throttledUntil: null, today: { runs: 0, tokens: 0, usd: 0 } },
+      { maxWeeklyPlanShare: 0.1 },
+      ['0 runs', '0 tokens', 'no plan data (cap 10% of the week)'],
+    ],
+    [
+      'a plan share without a cap',
+      {
+        throttledUntil: null,
+        today: { runs: 0, tokens: 0, usd: 0 },
+        planShare: {
+          window: 'seven_day' as const,
+          share: 0.12,
+          highest: 0.4,
+          resetsAt: '2026-10-23T08:00:00Z',
+        },
+      },
+      undefined,
+      ['0 runs', '0 tokens', '12% of the weekly plan'],
+    ],
+    [
+      'a plan share from a window that reset, with a cap',
+      {
+        throttledUntil: null,
+        today: { runs: 0, tokens: 0, usd: 0 },
+        planShare: {
+          window: 'seven_day' as const,
+          share: 0.12,
+          highest: 0.4,
+          resetsAt: '2026-10-19T08:00:00Z',
+        },
+      },
+      { maxWeeklyPlanShare: 0.1 },
+      ['0 runs', '0 tokens', 'no plan data (cap 10% of the week)'],
+    ],
+    [
+      'a plan share from a window that reset, without a cap',
+      {
+        throttledUntil: null,
+        today: { runs: 0, tokens: 0, usd: 0 },
+        planShare: {
+          window: 'seven_day' as const,
+          share: 0.12,
+          highest: 0.4,
+          resetsAt: '2026-10-20T12:00:00Z',
+        },
+      },
+      undefined,
+      ['0 runs', '0 tokens'],
+    ],
+  ])('%s', (_, status, quota, want) => {
+    expect(harnessUse(status, quota, now)).toEqual(want);
   });
 });
 
