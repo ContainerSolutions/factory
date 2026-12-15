@@ -293,10 +293,10 @@ describe('RunView', () => {
 });
 
 describe('RunView controls', () => {
-  async function mountAs(id: string, me: Schemas['Me']) {
+  async function mountAs(id: string, me: Schemas['Me'], query = '') {
     const es = fakeEventSources();
     const { wrapper } = await mountWithApp(RunView, {
-      path: `/runs/${id}`,
+      path: `/runs/${id}${query}`,
       props: { id },
       me,
       attachTo: document.body,
@@ -334,6 +334,16 @@ describe('RunView controls', () => {
     expect(bodies).toEqual([
       { type: 'redispatch', target: { task: exampleTask.metadata.id } },
     ]);
+  });
+
+  it('opens the re-dispatch form from the ?redispatch=1 link', async () => {
+    await mountAs(EXAMPLE, maintainer, '?redispatch=1');
+    await flushPromises();
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('Re-dispatch this task?');
+    expect(
+      dialog?.querySelector('[data-testid="redispatch-guidance"]'),
+    ).not.toBeNull();
   });
 
   it('shows a reader no controls', async () => {

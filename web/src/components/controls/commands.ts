@@ -21,19 +21,24 @@ export function cancelCommand(task: string): Command {
   return { type: 'cancel', target: { task } };
 }
 
-/** Another run of a finished task, on another harness (and model) when `harness` is given. */
+/**
+ * Another run of a finished task, on another harness (and model) when `harness` is given, with
+ * the maintainer's guidance for it when `guidance` isn't blank.
+ */
 export function redispatchCommand(
   task: string,
   harness?: { name: string; model?: string },
+  guidance?: string,
 ): Command {
   const command: Command = { type: 'redispatch', target: { task } };
+  const args: NonNullable<Command['args']> = {};
   const name = harness?.name.trim();
   if (name) {
     const model = harness?.model?.trim();
-    command.args = {
-      harness: model ? { name, config: { model } } : { name },
-    };
+    args.harness = model ? { name, config: { model } } : { name };
   }
+  if (guidance?.trim()) args.guidance = guidance;
+  if (Object.keys(args).length > 0) command.args = args;
   return command;
 }
 

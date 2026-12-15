@@ -12,7 +12,7 @@ import RunControls from './RunControls.vue';
 let mounted: VueWrapper | undefined;
 
 async function mountControls(
-  props: { run?: Schemas['Run']; running: boolean },
+  props: { run?: Schemas['Run']; running: boolean; openRedispatch?: boolean },
   me = maintainer,
 ) {
   const { wrapper } = await mountWithApp(RunControls, {
@@ -32,7 +32,7 @@ const dialogButton = (label: string) =>
   )!;
 
 async function type(testid: string, value: string) {
-  const input = dialog()!.querySelector<HTMLInputElement>(
+  const input = dialog()!.querySelector<HTMLInputElement | HTMLTextAreaElement>(
     `[data-testid="${testid}"]`,
   )!;
   input.value = value;
@@ -96,6 +96,44 @@ describe('RunControls', () => {
     expect(wrapper.get('[data-testid="run-control-notice"]').text()).toContain(
       'Re-dispatch accepted',
     );
+  });
+
+  it('sends the guidance with the re-dispatch', async () => {
+    const bodies = recordCommands();
+    const wrapper = await mountControls({ running: false });
+    await wrapper.get('button').trigger('click');
+    await flushPromises();
+    await type('redispatch-guidance', 'Keep the old page; add a redirect.');
+    dialogButton('Re-dispatch').click();
+    await flushPromises();
+    expect(bodies).toEqual([
+      {
+        type: 'redispatch',
+        target: { task: liveRun.spec.task },
+        args: { guidance: 'Keep the old page; add a redirect.' },
+      },
+    ]);
+  });
+
+  it.each([
+    [true, false, true],
+    [false, false, false],
+    [true, true, false],
+  ])(
+    'with openRedispatch %s on a run that is running: %s, opens the form at once: %s',
+    async (openRedispatch, running, opened) => {
+      await mountControls({ running, openRedispatch });
+      await flushPromises();
+      expect(
+        !!dialog()?.querySelector('[data-testid="redispatch-guidance"]'),
+      ).toBe(opened);
+    },
+  );
+
+  it("doesn't open the form for a reader", async () => {
+    await mountControls({ running: false, openRedispatch: true }, reader);
+    await flushPromises();
+    expect(dialog()).toBeNull();
   });
 
   it("re-dispatches on the task's own harness by default", async () => {

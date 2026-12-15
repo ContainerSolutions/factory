@@ -10,6 +10,10 @@ describe('LoginView', () => {
       '/login?returnTo=/runs/run_1',
       '/api/v1/auth/login?returnTo=%2Fruns%2Frun_1',
     ],
+    [
+      '/login?returnTo=%2Fruns%2Frun_1%3Fredispatch%3D1',
+      '/api/v1/auth/login?returnTo=%2Fruns%2Frun_1%3Fredispatch%3D1',
+    ],
     ['/login?returnTo=//evil.example', '/api/v1/auth/login'],
   ])('at %s, signs in through %s', async (path, href) => {
     const { wrapper } = await mountWithApp(LoginView, { path });

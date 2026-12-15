@@ -4,14 +4,21 @@ import type { Schemas } from '@/api/client';
 import { useSessionStore } from '@/stores/session';
 import InputText from '@/volt/InputText.vue';
 import Message from '@/volt/Message.vue';
+import Textarea from '@/volt/Textarea.vue';
 import CommandButton from './CommandButton.vue';
 import { cancelCommand, redispatchCommand } from './commands';
 
 /**
- * A run's controls: cancel while it runs, re-dispatch (optionally on another harness or model)
- * once it ended. Each says what happened only after the server accepted it.
+ * A run's controls: cancel while it runs, re-dispatch (optionally on another harness or model,
+ * with guidance for the new run) once it ended. Each says what happened only after the server
+ * accepted it. `openRedispatch` opens the re-dispatch form at once (the `?redispatch=1` link
+ * a notification carries).
  */
-const props = defineProps<{ run: Schemas['Run']; running: boolean }>();
+const props = defineProps<{
+  run: Schemas['Run'];
+  running: boolean;
+  openRedispatch?: boolean;
+}>();
 
 const session = useSessionStore();
 
@@ -20,8 +27,13 @@ const cancel = computed(() => cancelCommand(task.value));
 
 const harness = ref('');
 const model = ref('');
+const guidance = ref('');
 const redispatch = computed(() =>
-  redispatchCommand(task.value, { name: harness.value, model: model.value }),
+  redispatchCommand(
+    task.value,
+    { name: harness.value, model: model.value },
+    guidance.value,
+  ),
 );
 // A model needs a harness to belong to.
 const invalid = computed(() => !!model.value.trim() && !harness.value.trim());
@@ -34,6 +46,7 @@ watch(task, () => {
   notice.value = null;
   harness.value = '';
   model.value = '';
+  guidance.value = '';
 });
 
 function cancelled(accepted: Schemas['CommandAccepted']): void {
@@ -73,6 +86,7 @@ function redispatched(accepted: Schemas['CommandAccepted']): void {
         title="Re-dispatch this task?"
         :command="redispatch"
         :invalid="invalid"
+        :open-on-mount="openRedispatch"
         @accepted="redispatched"
       >
         <p>
@@ -95,6 +109,16 @@ function redispatched(accepted: Schemas['CommandAccepted']): void {
             placeholder="claude-sonnet-5-*"
             class="font-mono text-xs"
             data-testid="redispatch-model"
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span class="text-xs font-medium">Guidance (optional)</span>
+          <Textarea
+            v-model="guidance"
+            rows="5"
+            placeholder="What the new run should do differently. The agent follows it over the earlier plan."
+            class="text-xs"
+            data-testid="redispatch-guidance"
           />
         </label>
         <p v-if="invalid" class="text-xs text-red-700 dark:text-red-300">
