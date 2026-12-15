@@ -27,6 +27,18 @@ const DefaultChatGPTBase = "https://chatgpt.com/backend-api"
 // or unexpected answer counts nothing.
 const threadUsagePath = "/wham/usage/thread_usage/query"
 
+// codexVersion is the codex release provision/base.sh pins (CODEX_VERSION without "rust-v");
+// TestCodexVersionMatchesBase keeps them together.
+const codexVersion = "0.177.4"
+
+// threadUsageUserAgent is the User-Agent of codex's own thread usage query: its backend client
+// (codex-rs/backend-client/src/client.rs, from_auth: get_codex_user_agent, whose form is
+// <originator>/<version> (…), originator codex_exec for `codex exec`) sends it with the bearer
+// and ChatGPT-Account-Id (both the gateway's), and no originator header. Go's default
+// User-Agent was the one difference from codex's request, and chatgpt.com refused every query
+// (403). UNVERIFIED: no run has sent it yet.
+const threadUsageUserAgent = "codex_exec/" + codexVersion
+
 // Bounds on the thread usage query.
 const (
 	threadUsageTimeout = 15 * time.Second
@@ -62,6 +74,7 @@ func (a *Adapter) threadUsage(ctx context.Context, env []string, thread string) 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+harness.Placeholder)
+	req.Header.Set("User-Agent", threadUsageUserAgent)
 	res, err := client.Do(req)
 	if err != nil {
 		return 0, err

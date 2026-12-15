@@ -48,8 +48,10 @@ func TestReportThreadUsage(t *testing.T) {
 					ThreadIDs []string `json:"thread_ids"`
 				}
 				if err := json.Unmarshal(b, &req); err != nil || r.Method != http.MethodPost || r.URL.Path != "/backend-api"+threadUsagePath ||
-					r.Header.Get("Authorization") != "Bearer "+harness.Placeholder {
-					t.Errorf("request %s %s %q auth %q", r.Method, r.URL.Path, b, r.Header.Get("Authorization"))
+					r.Header.Get("Authorization") != "Bearer "+harness.Placeholder || r.Header.Get("User-Agent") != "codex_exec/"+codexVersion ||
+					r.Header.Get("Content-Type") != "application/json" {
+					t.Errorf("request %s %s %q auth %q user agent %q content type %q", r.Method, r.URL.Path, b,
+						r.Header.Get("Authorization"), r.Header.Get("User-Agent"), r.Header.Get("Content-Type"))
 				}
 				asked = append(asked, req.ThreadIDs...)
 				w.WriteHeader(tt.status)
@@ -84,4 +86,16 @@ func deref(f *float64) any {
 		return nil
 	}
 	return *f
+}
+
+// TestCodexVersionMatchesBase checks codexVersion, which the thread usage query's User-Agent
+// carries, is the release provision/base.sh installs.
+func TestCodexVersionMatchesBase(t *testing.T) {
+	b, err := os.ReadFile("../../host/provision/base.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "\nCODEX_VERSION=rust-v" + codexVersion + "\n"; !strings.Contains(string(b), want) {
+		t.Errorf("provision/base.sh doesn't pin CODEX_VERSION=rust-v%s", codexVersion)
+	}
 }
