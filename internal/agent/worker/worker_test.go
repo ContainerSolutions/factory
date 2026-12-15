@@ -707,3 +707,50 @@ func TestReregisterRefused(t *testing.T) {
 		t.Errorf("%d registrations, want 2", n)
 	}
 }
+
+// With several harnesses, a throttled run throttles its harness only: the abandon names it,
+// and the agent keeps leasing (no PATCH) until every harness it offers is throttled; then it
+// reports Throttled until the earliest reset.
+func TestThrottlePerHarness(t *testing.T) {
+	f := newFakeDispatcher(t)
+	clk := clock.NewFake(t0)
+	resets := map[string]time.Time{"codex": t0.Add(2 * time.Hour), "claude-code": t0.Add(time.Hour)}
+	r := runner.Func(func(_ context.Context, j *runner.Job, _ runner.Sink) (runner.Outcome, error) {
+		until := resets[j.Lease.Task.Spec.Harness.Resolved.Name]
+		return runner.Outcome{Status: runner.StatusThrottled, Reason: "usage limit", ThrottledUntil: &until}, nil
+	})
+	h := startWorker(t, f, r, withClock(clk), func(o *worker.Options) {
+		o.Capabilities.Harnesses = []v1alpha1.HarnessOffer{{Name: "codex"}, {Name: "claude-code"}}
+	})
+	lease := func(id, harness string) apiclient.Lease {
+		l := testLease(id, nil)
+		l.Task.Spec.Harness = &v1alpha1.TaskHarness{Resolved: &v1alpha1.HarnessResolved{Name: harness}}
+		return l
+	}
+
+	f.offer(lease("1", "codex"))
+	f.waitFor("the first abandon", func() bool { return len(f.find(http.MethodPost, "/abandon")) == 1 })
+	ab := decode[apiclient.AbandonRequest](t, f.find(http.MethodPost, "/abandon")[0].Body)
+	if ab.Harness == nil || *ab.Harness != "codex" || ab.Until == nil || !ab.Until.Equal(resets["codex"]) {
+		t.Fatalf("abandon %+v, want throttled codex until %s", ab, resets["codex"])
+	}
+	if !h.w.Throttled().IsZero() {
+		t.Fatalf("Throttled() = %s with claude-code available", h.w.Throttled())
+	}
+
+	f.offer(lease("2", "claude-code"))
+	f.waitFor("the Throttled PATCH", func() bool { return len(f.find(http.MethodPatch, "/agents/"+agentID)) == 1 })
+	if n := len(f.find(http.MethodPost, "/abandon")); n != 2 {
+		t.Fatalf("%d abandons, want 2", n)
+	}
+	patch := decode[apiclient.AgentUpdate](t, f.find(http.MethodPatch, "/agents/"+agentID)[0].Body)
+	if patch.Phase == nil || *patch.Phase != v1alpha1.AgentThrottled || patch.Until == nil || !patch.Until.Equal(resets["claude-code"]) {
+		t.Fatalf("PATCH %+v, want Throttled until the earliest reset %s", patch, resets["claude-code"])
+	}
+	if got := h.w.Throttled(); !got.Equal(resets["claude-code"]) {
+		t.Fatalf("Throttled() = %s", got)
+	}
+	if err := h.stop(t); err != nil {
+		t.Fatal(err)
+	}
+}

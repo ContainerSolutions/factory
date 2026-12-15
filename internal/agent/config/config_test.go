@@ -55,6 +55,40 @@ func TestParseValid(t *testing.T) {
 	}
 }
 
+// harnessOrder orders the offers; the harnesses it leaves out follow by name. A quota parses
+// on any harness.
+func TestHarnessOrderAndQuota(t *testing.T) {
+	tests := []struct {
+		name  string
+		extra string
+		want  []string
+	}{
+		{"no order: by name", "", []string{"claude-code", "codex"}},
+		{"the order", "harnessOrder: [codex, claude-code]\n", []string{"codex", "claude-code"}},
+		{"a partial order", "harnessOrder: [codex]\n", []string{"codex", "claude-code"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c, err := Parse([]byte(validYAML+tt.extra), opts())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := c.HarnessNames(); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("HarnessNames() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+	y := strings.Replace(validYAML, "    default: claude-sonnet-5-5\n",
+		"    default: claude-sonnet-5-5\n    quota: {maxRunsPerDay: 10, maxTokensPerDay: 10000000, maxUSDPerDay: 10, maxWeeklyPlanShare: 0.1}\n", 1)
+	c, err := Parse([]byte(y), opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := c.Harnesses[HarnessClaudeCode].Quota; q == nil || q.MaxRunsPerDay != 10 || q.MaxTokensPerDay != 10_000_000 || q.MaxUSDPerDay != 10 || q.MaxWeeklyPlanShare != 0.1 {
+		t.Errorf("claude-code quota = %+v", q)
+	}
+}
+
 func TestParseDefaults(t *testing.T) {
 	c, err := Parse([]byte(`
 dispatcher: http://127.0.0.1:8081/
@@ -167,6 +201,10 @@ func TestParseInvalid(t *testing.T) {
 		{"bad effort", base("[low, medium, high]", "[low, extreme]"), []string{"harnesses.codex.efforts[1]: \"extreme\""}},
 		{"default not a model", base("    default: claude-sonnet-5-5", "    default: claude-haiku"), []string{"default: \"claude-haiku\" is not one of models"}},
 		{"opencode without an endpoint", base("workRoot:", "  opencode: {models: [q]}\nworkRoot:"), []string{"harnesses.opencode.endpoint: required"}},
+		{"harness order: not configured", validYAML + "harnessOrder: [opencode, codex]\n", []string{`harnessOrder[0]: "opencode" is not a configured harness`}},
+		{"harness order: twice", validYAML + "harnessOrder: [codex, claude-code, codex]\n", []string{`harnessOrder[2]: "codex" is not a configured harness, or is listed twice`}},
+		{"quota: negative", base("    default: gpt-5-codex\n", "    default: gpt-5-codex\n    quota: {maxRunsPerDay: -1}\n"), []string{"harnesses.codex.quota: a cap must not be negative"}},
+		{"quota: share over 1", base("    default: claude-sonnet-5-5", "    default: claude-sonnet-5-5\n    quota: {maxWeeklyPlanShare: 10}"), []string{"harnesses.claude-code.quota.maxWeeklyPlanShare: 10 is a share of the week"}},
 		{"an endpoint on codex", base("    default: gpt-5-codex\n", "    default: gpt-5-codex\n    endpoint: {url: http://s.example:8000}\n"), []string{"harnesses.codex.endpoint: only opencode"}},
 		{"an endpoint ending in /v1", oc("url: http://spark.example.ts.net:8000/v1/"), []string{"harnesses.opencode.endpoint.url: drop the /v1"}},
 		{"a relative endpoint", oc("url: spark.example.ts.net"), []string{"endpoint.url: must be an absolute http(s) URL"}},

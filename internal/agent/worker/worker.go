@@ -141,11 +141,13 @@ type Worker struct {
 	clk clock.Clock
 	log *slog.Logger
 
-	mu             sync.Mutex
-	agentID        string
-	token          string
-	lending        v1alpha1.Lending
-	throttledUntil time.Time
+	mu      sync.Mutex
+	agentID string
+	token   string
+	lending v1alpha1.Lending
+	// throttledUntil is each harness's throttle; "" is the whole agent's (a run without a
+	// resolved harness).
+	throttledUntil map[string]time.Time
 	fatal          error
 
 	regMu sync.Mutex // serialises (re-)registration
@@ -261,19 +263,38 @@ func (w *Worker) fatalErr() error {
 	return w.fatal
 }
 
-// Throttled is when the agent may lease again after a throttled run (zero when it isn't
-// throttled).
+// Throttled is when the agent may lease again after throttled runs: zero while any harness
+// it offers isn't throttled, else the earliest of their resets (or the whole agent's
+// throttle, when a run without a harness was throttled).
 func (w *Worker) Throttled() time.Time {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.throttledUntil
+	now := w.clk.Now()
+	if t := w.throttledUntil[""]; now.Before(t) {
+		return t
+	}
+	var earliest time.Time
+	for _, off := range w.o.Capabilities.Harnesses {
+		t := w.throttledUntil[off.Name]
+		if !now.Before(t) {
+			return time.Time{}
+		}
+		if earliest.IsZero() || t.Before(earliest) {
+			earliest = t
+		}
+	}
+	return earliest
 }
 
-func (w *Worker) setThrottled(until time.Time) {
+// setThrottled throttles harness h ("" the whole agent) until.
+func (w *Worker) setThrottled(h string, until time.Time) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if until.After(w.throttledUntil) {
-		w.throttledUntil = until
+	if w.throttledUntil == nil {
+		w.throttledUntil = map[string]time.Time{}
+	}
+	if until.After(w.throttledUntil[h]) {
+		w.throttledUntil[h] = until
 	}
 }
 

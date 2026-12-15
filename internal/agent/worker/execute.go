@@ -91,8 +91,9 @@ func finishedAnyway(out runner.Outcome, err error) bool {
 }
 
 // report sends a finished run's Outcome (supervise.md §Lease loop): throttled → abandon
-// {throttled, until} and PATCH {Throttled, until}; an error or no Result → complete
-// {status: failed}; otherwise complete {result, transcriptRef}.
+// {throttled, until, harness}, and PATCH {Throttled, until} once every offered harness is
+// throttled (until the earliest reset); an error or no Result → complete {status: failed};
+// otherwise complete {result, transcriptRef}.
 func (w *Worker) report(ctx context.Context, l *apiclient.Lease, out runner.Outcome, runErr error, log *slog.Logger) {
 	taskID := l.Task.Metadata.ID
 	switch {
@@ -102,10 +103,15 @@ func (w *Worker) report(ctx context.Context, l *apiclient.Lease, out runner.Outc
 			until = *out.ThrottledUntil
 		}
 		until = until.UTC()
-		w.setThrottled(until)
-		log.Info("the harness is throttled: handing the task back", "until", until)
+		h := harnessOf(l)
+		w.setThrottled(h, until)
+		log.Info("the harness is throttled: handing the task back", "harness", h, "until", until)
 		w.abandon(ctx, l, apiclient.AbandonRequestReasonThrottled, &until, out.Reason, log)
-		if err := w.update(ctx, "report throttled", apiclient.AgentUpdate{Phase: ptr(v1alpha1.AgentThrottled), Until: &until}); err != nil {
+		all := w.Throttled()
+		if all.IsZero() {
+			return // another harness is available: keep leasing
+		}
+		if err := w.update(ctx, "report throttled", apiclient.AgentUpdate{Phase: ptr(v1alpha1.AgentThrottled), Until: &all}); err != nil {
 			log.Warn("reporting Throttled failed", "err", err)
 		}
 	case runErr != nil || out.Result == nil:
@@ -157,6 +163,9 @@ func (w *Worker) abandon(ctx context.Context, l *apiclient.Lease, reason apiclie
 	body := apiclient.AbandonRequest{Reason: reason, Until: until}
 	if message != "" {
 		body.Message = &message
+	}
+	if h := harnessOf(l); reason == apiclient.AbandonRequestReasonThrottled && h != "" {
+		body.Harness = &h
 	}
 	if w.send(ctx, "abandon", log, func(ctx context.Context) error {
 		res, err := w.api.AbandonLeaseWithResponse(ctx, l.Lease.Id, body)
@@ -404,4 +413,12 @@ func (b *batch) restore(t taken) {
 		addUsage(&b.usage, t.usage)
 		b.hasUsage = true
 	}
+}
+
+// harnessOf is the harness the lease's task resolved to ("" when it has none).
+func harnessOf(l *apiclient.Lease) string {
+	if h := l.Task.Spec.Harness; h != nil && h.Resolved != nil {
+		return h.Resolved.Name
+	}
+	return ""
 }

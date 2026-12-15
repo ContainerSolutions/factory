@@ -81,6 +81,10 @@ type Config struct {
 	Labels []string `json:"labels,omitzero"`
 	// Harnesses configures each harness by name (codex, claude-code, opencode).
 	Harnesses map[string]Harness `json:"harnesses"`
+	// HarnessOrder is the order the harnesses are offered in: the dispatcher gives a task that
+	// doesn't name a harness the first one available (not throttled, under its quota).
+	// Configured harnesses it doesn't list follow in name order.
+	HarnessOrder []string `json:"harnessOrder,omitzero"`
 	// WorkRoot holds the per-task scratch workspaces; default ~/.factory-agent/work.
 	WorkRoot string `json:"workRoot,omitzero"`
 	// Lending is the owner's consent: what the agent may take. Sent at registration and again
@@ -109,6 +113,28 @@ type Harness struct {
 	// Endpoint is the model server opencode runs against: required for opencode, refused on
 	// the other harnesses.
 	Endpoint *Endpoint `json:"endpoint,omitzero"`
+	// Quota caps the factory's use of this harness (UTC days); the dispatcher skips the
+	// harness once a cap is reached.
+	Quota *v1alpha1.HarnessQuota `json:"quota,omitzero"`
+}
+
+// HarnessNames is the configured harnesses in offer order: harnessOrder, then the others by
+// name.
+func (c *Config) HarnessNames() []string {
+	names := make([]string, 0, len(c.Harnesses))
+	for _, n := range c.HarnessOrder {
+		if _, ok := c.Harnesses[n]; ok && !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	var rest []string
+	for n := range c.Harnesses {
+		if !slices.Contains(names, n) {
+			rest = append(rest, n)
+		}
+	}
+	sort.Strings(rest)
+	return append(names, rest...)
 }
 
 // Endpoint is the model server the gateway's model endpoint forwards to (gateway.md §The model
@@ -481,6 +507,11 @@ func (c *Config) validate() []string {
 			add("harnesses.%s.%s", n, p)
 		}
 	}
+	for i, n := range c.HarnessOrder {
+		if _, ok := c.Harnesses[n]; !ok || slices.Index(c.HarnessOrder, n) != i {
+			add("harnessOrder[%d]: %q is not a configured harness, or is listed twice", i, n)
+		}
+	}
 	for _, p := range validateLending(c.Lending) {
 		add("lending%s", p)
 	}
@@ -520,6 +551,14 @@ func (h Harness) validate(name string) []string {
 		probs = append(probs, h.Endpoint.validate()...)
 	case h.Endpoint != nil:
 		add("endpoint: only opencode has one")
+	}
+	if q := h.Quota; q != nil {
+		switch {
+		case q.MaxRunsPerDay < 0 || q.MaxTokensPerDay < 0 || q.MaxUSDPerDay < 0 || q.MaxWeeklyPlanShare < 0:
+			add("quota: a cap must not be negative")
+		case q.MaxWeeklyPlanShare > 1:
+			add("quota.maxWeeklyPlanShare: %v is a share of the week, at most 1", q.MaxWeeklyPlanShare)
+		}
 	}
 	return probs
 }
