@@ -1,0 +1,2 @@
+lisa-addressed:
+- harnessUse(status, quota, now): a planShare with resetsAt <= now is no data, the boundary matching overQuota's now.Before(resetsAt) (#301 review).

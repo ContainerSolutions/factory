@@ -1,0 +1,5 @@
+lisa-design:
+- The gateway reads chatgpt.com's x-codex-* headers in plan.go (the one place), with a PlanTracker per gateway; the workspace runner merges them after collect.
+- codex asks wham/usage/thread_usage/query once after the Run (not after a repair); only vmrun sets ChatGPTBase, so tests never reach chatgpt.com; failures count nothing and log at debug.
+- chatgpt.com's allow list gains /backend-api/wham/usage/thread_usage/query (exact).
+- Split from fx/hb-3-agent (#300) for CORE-SIZE-001.

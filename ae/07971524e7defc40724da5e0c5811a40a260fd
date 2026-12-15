@@ -1,0 +1,2 @@
+lisa-addressed:
+- fake.Turn.Plan (#302 review, CORE-TEST-001): sent after Usage; TestRunPlanUsage fails when harnessInfo's PlanUsage line is removed (checked).

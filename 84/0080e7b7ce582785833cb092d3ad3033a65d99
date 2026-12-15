@@ -1,0 +1,6 @@
+lisa-addressed:
+- #303 review: hostUsage runs after runVM (the post-gateway steps split out of execute) so every Result after startGateway gets the host's usage; cancelled() has no Result and is left alone.
+- Codex's estimatedCostUSD is always the gateway's (nil without one), the VM's dropped. claude-code/opencode usage stays the VM's, documented as trusted up to one day's counters (gateway.md).
+- topUp: a total with no tokens and no cost is unreported (the host-made block), so the heartbeats stand without the warning. This touches internal/scheduler in an agent PR, because it is the companion of the host-made block; it keeps #299 (approved) unchanged.
+- gateway.Config gains UpstreamPort and InterfaceAddrs (defaults 443 and net.InterfaceAddrs), injected like Resolver, so TestRunnerHostUsage exercises forwardIntercepted -> planTransport. Removing either the hostUsage call or the planTransport wrapping fails it (checked).
+- #303 stays under CORE-SIZE-001: 962 counted lines before this note's push.

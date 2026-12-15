@@ -1,0 +1,5 @@
+lisa-design:
+- harness.EventSink gains PlanUsage(PlanReading) rather than a field on UsageDelta: readings aren't deltas. PlanTracker (package harness) keeps first/last per window (a new resetsAt restarts it) and drops a window with one reading; the gateway (next PR) reuses it.
+- A subscription run's total_cost_usd of 0 is not an estimate (the fixtures carry 0); a positive one becomes usage.estimatedCostUSD. API-key runs keep costUSD.
+- opencode: a positive step_finish part.cost per step is summed into estimatedCostUSD; omitted when every cost is 0 or absent.
+- Split from fx/hb-3-agent (#300) for CORE-SIZE-001.
