@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"text/template"
 
@@ -29,7 +30,8 @@ type notifyRequest struct {
 }
 
 // templateData is what a Template sees: event, actor, item, run, approval (as rules see them)
-// and links.ui (the work item in the Factory UI).
+// and links: ui (the work item in the Factory UI) and, when the event has a run, run (the run
+// in the Factory UI) and redispatch (the run's page with its redispatch form open).
 func templateData(ev v1alpha1.Event, wi *v1alpha1.WorkItem, uiBase string) map[string]any {
 	event := map[string]any{}
 	for k, v := range ev.Data.Facts {
@@ -49,10 +51,16 @@ func templateData(ev v1alpha1.Event, wi *v1alpha1.WorkItem, uiBase string) map[s
 	}
 	run, _ := ev.Data.Facts["run"].(map[string]any)
 	approval, _ := ev.Data.Facts["approval"].(map[string]any)
+	base := strings.TrimSuffix(uiBase, "/")
+	links := map[string]any{"ui": base + "/workitems/" + wi.Metadata.Name}
+	if id, _ := run["id"].(string); id != "" {
+		links["run"] = base + "/runs/" + url.PathEscape(id)
+		links["redispatch"] = links["run"].(string) + "?redispatch=1"
+	}
 	return map[string]any{
 		"event": event, "actor": actor, "item": item,
 		"run": orEmpty(run), "approval": orEmpty(approval),
-		"links": map[string]any{"ui": strings.TrimSuffix(uiBase, "/") + "/workitems/" + wi.Metadata.Name},
+		"links": links,
 	}
 }
 

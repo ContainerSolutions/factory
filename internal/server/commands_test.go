@@ -1,8 +1,10 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -421,4 +423,77 @@ func TestRedispatchRecompiles(t *testing.T) {
 	if events() != before || len(pending()) != nPending {
 		t.Errorf("a refused redispatch wrote: %d events (was %d), %d pending tasks (was %d)", events(), before, len(pending()), nPending)
 	}
+}
+
+func TestRedispatchGuidance(t *testing.T) {
+	e := newEnv(t)
+	gus := e.login("gus")
+	tests := []struct {
+		name     string
+		guidance string
+		session  bool
+		status   int
+		want     *v1alpha1.TaskGuidance
+	}{
+		{"from the CLI", "Use the v2 layout.", false, http.StatusAccepted, &v1alpha1.TaskGuidance{Source: v1alpha1.GuidanceCommand, Text: "Use the v2 layout."}},
+		{"from a maintainer's session", "Keep the old page.", true, http.StatusAccepted, &v1alpha1.TaskGuidance{Source: v1alpha1.GuidanceCommand, By: "gus", Text: "Keep the old page."}},
+		{"blank is none", "  ", false, http.StatusAccepted, nil},
+		{"too long", strings.Repeat("x", v1alpha1.MaxGuidanceBytes+1), false, http.StatusBadRequest, nil},
+	}
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id := fmt.Sprintf("tsk_g%d", i)
+			e.task(id, func(tk *v1alpha1.Task) {
+				tk.Status.Phase = v1alpha1.TaskFailed
+				tk.Spec.Guidance = &v1alpha1.TaskGuidance{Source: v1alpha1.GuidanceRule, Text: "the old task's guidance"}
+			})
+			body, err := json.Marshal(map[string]any{"type": "redispatch", "target": map[string]any{"task": id}, "args": map[string]any{"guidance": tt.guidance}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := map[string]bool{}
+			for _, tk := range taskList(t, e) {
+				before[tk.Metadata.ID] = true
+			}
+			auth := withBearer(cliToken)
+			if tt.session {
+				auth = withSession(gus)
+			}
+			res, b := e.do(http.MethodPost, BasePath+"/commands", body, auth, func(r *http.Request) { r.Header.Set("Origin", e.ts.URL) })
+			if res.StatusCode != tt.status {
+				t.Fatalf("status %d, want %d: %s", res.StatusCode, tt.status, b)
+			}
+			if tt.status != http.StatusAccepted {
+				return
+			}
+			var nt *v1alpha1.Task
+			for _, tk := range taskList(t, e) {
+				if !before[tk.Metadata.ID] {
+					nt = &tk
+				}
+			}
+			if nt == nil {
+				t.Fatal("no redispatched task")
+			}
+			if !reflect.DeepEqual(nt.Spec.Guidance, tt.want) {
+				t.Errorf("guidance = %+v, want %+v", nt.Spec.Guidance, tt.want)
+			}
+			var p controllers.TaskPrompt
+			if err := e.st.Get(e.ctx, store.Key{Kind: controllers.KindTaskPrompt, Name: nt.Metadata.ID}, &p); err != nil {
+				t.Fatal(err)
+			}
+			if has := strings.Contains(p.Text, "## Guidance for this run"); has != (tt.want != nil) || strings.Contains(p.Text, "the old task's guidance") {
+				t.Errorf("prompt:\n%s", p.Text)
+			}
+		})
+	}
+}
+
+func taskList(t *testing.T, e *env) []v1alpha1.Task {
+	t.Helper()
+	var tasks []v1alpha1.Task
+	if _, err := e.st.List(e.ctx, v1alpha1.KindTask, store.ListOptions{}, &tasks); err != nil {
+		t.Fatal(err)
+	}
+	return tasks
 }

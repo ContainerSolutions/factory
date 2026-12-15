@@ -12,6 +12,7 @@ import (
 
 	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
 	"github.com/ContainerSolutions/factory/internal/apiserver/gen"
+	"github.com/ContainerSolutions/factory/internal/auth"
 	"github.com/ContainerSolutions/factory/internal/controllers"
 	"github.com/ContainerSolutions/factory/internal/store"
 )
@@ -197,7 +198,8 @@ func (s *Server) cancel(ctx context.Context, cmd *gen.Command, key string, actor
 }
 
 // redispatch compiles a finished task again against the current catalog
-// (controllers.Recompile), with an optional harness override, as a new Pending task (and its
+// (controllers.Recompile), with an optional harness override and optional guidance (source
+// command, by the actor's login; never the old task's), as a new Pending task (and its
 // prompt), and emits factory.command.redispatch. A task the current catalog can't compile is
 // refused before anything is written: the new run would not use the current catalog.
 func (s *Server) redispatch(ctx context.Context, cmd *gen.Command, key string, actor *v1alpha1.Actor) (string, error) {
@@ -212,6 +214,13 @@ func (s *Server) redispatch(ctx context.Context, cmd *gen.Command, key string, a
 		}
 		h := *cmd.Args.Harness
 		override = &h
+	}
+	var guidance *v1alpha1.TaskGuidance
+	if cmd.Args != nil && cmd.Args.Guidance != nil && strings.TrimSpace(*cmd.Args.Guidance) != "" {
+		if len(*cmd.Args.Guidance) > v1alpha1.MaxGuidanceBytes {
+			return "", fieldError("args.guidance", fmt.Sprintf("at most %d bytes", v1alpha1.MaxGuidanceBytes))
+		}
+		guidance = &v1alpha1.TaskGuidance{Source: v1alpha1.GuidanceCommand, By: userLogin(ctx), Text: *cmd.Args.Guidance}
 	}
 	orig, err := s.getTask(ctx, id)
 	if err != nil {
@@ -237,7 +246,7 @@ func (s *Server) redispatch(ctx context.Context, cmd *gen.Command, key string, a
 	sum := sha256.Sum256([]byte("redispatch/" + id + "/" + key))
 	newID := "tsk_" + hex.EncodeToString(sum[:10])
 	task, prompt, err := controllers.Recompile(ctx, cat, s.d.Skills, &wi, orig,
-		controllers.RecompileOptions{TaskID: newID, Harness: override, Now: s.clk.Now()})
+		controllers.RecompileOptions{TaskID: newID, Harness: override, Guidance: guidance, Now: s.clk.Now()})
 	switch {
 	case errors.Is(err, controllers.ErrNotInCatalog):
 		return "", problemf(http.StatusConflict, CodeNotInCatalog, "task %s can't be redispatched with catalog %s: %v", id, cat.SHA, err)
@@ -319,4 +328,12 @@ func (s *Server) dispatch(ctx context.Context, cmd *gen.Command, key string) (st
 		return "", fmt.Errorf("store event: %w", err)
 	}
 	return ev.ID, nil
+}
+
+// userLogin is the login of a UI session's user, "" for the CLI token.
+func userLogin(ctx context.Context) string {
+	if p := principal(ctx); p.Kind == auth.KindUser && p.User != nil {
+		return p.User.Login
+	}
+	return ""
 }

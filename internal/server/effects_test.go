@@ -292,3 +292,58 @@ func TestEffectWorkItemHourlyLimit(t *testing.T) {
 		t.Fatalf("a minute later: %s %s", r.Status(), r.Body)
 	}
 }
+
+func TestEffectQuestionAsk(t *testing.T) {
+	e, tok, l := leased(t, func(tk *v1alpha1.Task) {
+		tk.Spec.Effects = &v1alpha1.EffectsPolicy{Allow: []v1alpha1.EffectOp{v1alpha1.OpQuestionAsk}}
+	})
+	if err := e.gh.Seed(provider.Observation{Ref: v1alpha1.ObjectRef{Kind: provider.KindIssue, Ref: docsRepo + "#43"}}); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name   string
+		target *string
+		args   map[string]any
+		status int
+	}{
+		{"asked on the primary object", nil, map[string]any{"question": "Which page wins?"}, http.StatusOK},
+		{"a target the agent names is ignored", ptr(docsRepo + "#43"), map[string]any{"question": "Keep the redirect?"}, http.StatusOK},
+		{"no question", nil, map[string]any{}, http.StatusBadRequest},
+		{"too long", nil, map[string]any{"question": strings.Repeat("q", v1alpha1.MaxQuestionBytes+1)}, http.StatusBadRequest},
+	}
+	var urls []string
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := e.effect(tok, apiclient.EffectRequest{Op: v1alpha1.OpQuestionAsk, Target: tt.target, Args: tt.args, IdempotencyKey: fmt.Sprintf("q%d", i)})
+			if r.StatusCode() != tt.status {
+				t.Fatalf("status %d, want %d: %s", r.StatusCode(), tt.status, r.Body)
+			}
+			if tt.status != http.StatusOK {
+				return
+			}
+			applies := e.gh.Applies()
+			req := applies[len(applies)-1].Request
+			body, _ := req.Args["body"].(string)
+			if req.Op != v1alpha1.OpComment || req.Target.Ref != docsIssue ||
+				!strings.HasPrefix(body, "❓ **Question from the `implement` run**\n\n"+tt.args["question"].(string)) ||
+				!strings.HasSuffix(body, "<!-- factory:question task=tsk_1 -->") {
+				t.Errorf("provider request %+v", req)
+			}
+			urls = append(urls, *r.JSON200.Url)
+		})
+	}
+	var run v1alpha1.Run
+	if err := e.st.Get(e.ctx, store.Key{Kind: v1alpha1.KindRun, Name: *l.Lease.Run}, &run); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, q := range run.Status.Questions {
+		if q.At.IsZero() {
+			t.Errorf("question %+v has no time", q)
+		}
+		got = append(got, q.URL)
+	}
+	if strings.Join(got, " ") != strings.Join(urls, " ") || len(got) != 2 {
+		t.Errorf("run questions %v, want %v", got, urls)
+	}
+}

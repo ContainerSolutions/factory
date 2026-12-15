@@ -9,6 +9,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"text/template"
 
@@ -218,4 +219,62 @@ func TestRecompile(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("guidance", func(t *testing.T) {
+		withOld := stored(t, compiled)
+		withOld.Spec.Guidance = &v1alpha1.TaskGuidance{Source: v1alpha1.GuidanceCommand, By: "old", Text: "old guidance"}
+		tests := []struct {
+			name     string
+			guidance *v1alpha1.TaskGuidance
+			label    string
+			want     []string // in the prompt, after the TaskSpec's
+		}{
+			{"none: the original's isn't carried over", nil, "", nil},
+			{"from the Factory UI", &v1alpha1.TaskGuidance{Source: v1alpha1.GuidanceCommand, By: "octocat", Text: "Use v2.\n"},
+				"", []string{"## Guidance for this run", "from a maintainer (@octocat) via the Factory UI", "within this task's allowed effects and limits", "Use v2."}},
+			{"from a rule", &v1alpha1.TaskGuidance{Source: v1alpha1.GuidanceRule, Text: "**@octocat** (t): yes"},
+				"needs-human", []string{"from the maintainers' discussion on " + docsRepo + "#42 while `needs-human` was on", "**@octocat** (t): yes"}},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				task, prompt, err := Recompile(e.ctx, e.cat, &recordSkills{commit: "c1"}, wi, withOld,
+					RecompileOptions{TaskID: "tsk_g", Guidance: tt.guidance, GuidanceLabel: tt.label, Now: e.clk.Now()})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(task.Spec.Guidance, tt.guidance) {
+					t.Errorf("guidance = %+v, want %+v", task.Spec.Guidance, tt.guidance)
+				}
+				base, _, err := Recompile(e.ctx, e.cat, &recordSkills{commit: "c1"}, wi, orig, opts("tsk_g"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				rest, ok := strings.CutPrefix(prompt.Text, mustPrompt(t, e, wi, orig, "tsk_g"))
+				if !ok {
+					t.Fatalf("prompt doesn't start with the TaskSpec's:\n%s", prompt.Text)
+				}
+				if tt.want == nil && (rest != "" || prompt.Digest != base.Spec.Prompt.Digest) {
+					t.Errorf("prompt has more than the TaskSpec's: %q", rest)
+				}
+				for _, w := range tt.want {
+					if !strings.Contains(rest, w) {
+						t.Errorf("guidance section lacks %q:\n%s", w, rest)
+					}
+				}
+				if tt.want != nil && prompt.Digest == base.Spec.Prompt.Digest {
+					t.Error("the prompt digest didn't change with the guidance")
+				}
+			})
+		}
+	})
+}
+
+// mustPrompt is the TaskSpec's rendered prompt for orig recompiled as id, without guidance.
+func mustPrompt(t *testing.T, e *env, wi *v1alpha1.WorkItem, orig *v1alpha1.Task, id string) string {
+	t.Helper()
+	_, p, err := Recompile(e.ctx, e.cat, &recordSkills{commit: "c1"}, wi, orig, RecompileOptions{TaskID: id, Now: e.clk.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.Text
 }
