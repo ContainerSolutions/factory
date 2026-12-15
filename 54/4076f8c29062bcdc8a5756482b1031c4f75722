@@ -1,0 +1,4 @@
+lisa-design:
+- The deep link opens the form through CommandButton's new openOnMount prop (only when the button shows: the run has ended and the user can act); RunView reads route.query.redispatch === '1'. The query stays in the URL.
+- Sign-in already kept the full path and query (the guard's returnTo is to.fullPath; LoginView and the server's SafeReturnTo keep the query), so this PR only adds tests for ?redispatch=1 through the guard and the login link; no code change was needed there.
+- Blank guidance is not sent; the text is sent as typed (the server trims nothing but treats blank as none).
