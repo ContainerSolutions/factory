@@ -114,6 +114,22 @@ const laptop: Agent = {
     lastHeartbeat: '2026-10-19T11:59:40Z',
     running: [liveRun.spec.task],
     today: { runs: 4, tokens: 430_200 },
+    // claude-code (second in the order, with a quota) hit its plan limit; codex runs on.
+    harnesses: {
+      codex: {
+        throttledUntil: null,
+        today: { runs: 3, tokens: 380_200, usd: 0 },
+      },
+      'claude-code': {
+        throttledUntil: '2026-10-19T13:30:00Z',
+        today: { runs: 1, tokens: 50_000, usd: 2.4 },
+        planShare: {
+          window: 'seven_day',
+          share: 0.04,
+          resetsAt: '2026-10-23T08:00:00Z',
+        },
+      },
+    },
   },
 };
 

@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import type { Schemas } from '@/api/client';
+import { formatTime } from '@/components/shared/format';
+import { harnessUse, throttleUntil } from './pools';
 
-defineProps<{ offers: Schemas['HarnessOffer'][] }>();
+// The offers in the agent's order: the dispatcher takes the first one available.
+const props = defineProps<{
+  offers: Schemas['HarnessOffer'][];
+  status?: Record<string, Schemas['HarnessStatus']>;
+  now: Date;
+}>();
+
+const throttle = (name: string) =>
+  throttleUntil(props.status?.[name]?.throttledUntil, props.now);
 </script>
 
 <template>
@@ -15,7 +25,8 @@ defineProps<{ offers: Schemas['HarnessOffer'][] }>();
           <th scope="col" class="pr-3 font-medium">Harness</th>
           <th scope="col" class="pr-3 font-medium">Auth</th>
           <th scope="col" class="pr-3 font-medium">Models</th>
-          <th scope="col" class="font-medium">Reasoning effort</th>
+          <th scope="col" class="pr-3 font-medium">Reasoning effort</th>
+          <th scope="col" class="font-medium">Use today</th>
         </tr>
       </thead>
       <tbody>
@@ -62,7 +73,24 @@ defineProps<{ offers: Schemas['HarnessOffer'][] }>();
               default: <span class="font-mono">{{ offer.defaultModel }}</span>
             </p>
           </td>
-          <td>{{ offer.reasoningEffort?.join(', ') ?? '' }}</td>
+          <td class="pr-3">{{ offer.reasoningEffort?.join(', ') ?? '' }}</td>
+          <td data-testid="harness-use">
+            <p
+              v-if="throttle(offer.name).state === 'throttled'"
+              data-testid="harness-throttle"
+            >
+              throttled until
+              <time :datetime="throttle(offer.name).until">{{
+                formatTime(throttle(offer.name).until)
+              }}</time>
+              <span class="text-xs text-ccf-600 dark:text-ccf-400">
+                (in {{ throttle(offer.name).in }})</span
+              >
+            </p>
+            <p class="text-xs">
+              {{ harnessUse(status?.[offer.name], offer.quota).join(' · ') }}
+            </p>
+          </td>
         </tr>
       </tbody>
     </table>

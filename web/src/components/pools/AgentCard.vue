@@ -188,6 +188,10 @@ const caps = computed(() =>
     </div>
 
     <h5 class="mt-3 mb-1 text-sm font-semibold">Harnesses</h5>
-    <AgentHarnesses :offers="agent.spec.capabilities.harnesses ?? []" />
+    <AgentHarnesses
+      :offers="agent.spec.capabilities.harnesses ?? []"
+      :status="status?.harnesses"
+      :now="now"
+    />
   </article>
 </template>
