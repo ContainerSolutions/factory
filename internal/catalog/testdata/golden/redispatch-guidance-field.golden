@@ -1,0 +1,1 @@
+rules/work.yaml:6: CAT602 spec.actions[0].redispatch.guidance: cel.field: "event.coments" at 1:6: unknown field event.coments

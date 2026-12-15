@@ -35,7 +35,7 @@ type Evaluation struct {
 
 type Decision struct {
     RuleSet, Rule string            // RuleSet: the one the rule fired through (its params, its where)
-    Action        ActionIntent      // Dispatch{TaskSpec, Queue, Inputs, Harness, Requires, Context, Target} | Set{Key, Value} | Notify{...} | Cancel{TaskSpec} | Link{Ref} | Effect{Op, Args} | Debounce{Key, Until, Then []ActionIntent}
+    Action        ActionIntent      // Dispatch{TaskSpec, Queue, Inputs, Harness, Requires, Context, Target} | Set{Key, Value} | Notify{...} | Cancel{TaskSpec} | Link{Ref} | Effect{Op, Args} | Redispatch{Task, Guidance} | Debounce{Key, Until, Then []ActionIntent}
     Rail          RailVerdict       // Allowed | Suppressed{reason} | Deferred{reason}
     Inputs        map[string]any    // CEL inputs snapshot for the "why" view (bounded)
 }
@@ -105,7 +105,7 @@ Where the sketch above left room, the engine does this:
 - **Scope:** a provider event's repo is `data.repo`, else the repo of `data.object.ref` (`owner/name#n`); its branch and channel come from `facts.branch` and `facts.channel`. A repo object matches `scope.repos` (minus `exclude`) and, when the event names a branch, `scope.branches`; a channel object matches `scope.channels`; a scope that names only channels holds no repo object and vice versa. `factory.*` events match links by the repo of their ref.
 - **`link.from`** must be a `"=CEL"` value (giving an object ref `{provider, kind, ref}` or a ref string) or a literal ref string; a bare expression is not evaluated.
 - **Final fails closed:** a final rule stops the later candidates once its `where` passes, even when its actions then fail to materialise (`action-error`), consistent with such a rule counting as fired for the dedupe.
-- **Materialisation checks:** the TaskSpec, queue and template must exist, the effect op must be known, and dispatch inputs must pass the TaskSpec's declared inputs (`CompiledTaskSpec.ValidateInputs`, defaults not filled in); a harness that evaluates to a string is an error. Each failure is an `action-error`.
+- **Materialisation checks:** the TaskSpec, queue and template must exist, the effect op must be known, a redispatch's `task` must evaluate to a non-empty string and its `guidance` to nothing, a string or a list of comment maps (`event.comments`' shape; the controller renders a list as the discussion), and dispatch inputs must pass the TaskSpec's declared inputs (`CompiledTaskSpec.ValidateInputs`, defaults not filled in); a harness that evaluates to a string is an error. Each failure is an `action-error`.
 - **`Rails.Check`** receives the intent only; replay dedupe per (event id, rule) is the runtime's (task provenance). A `set` yields one `Set` decision per key, in key order, each with its own verdict.
 - **Errors:** `Evaluate` returns an error only for a nil catalog or rails, or a done context; everything else is recorded in `Matches`. `Evaluation.Records(at)` turns matches and decisions into the work item's `v1alpha1.Decision` records.
 
@@ -173,3 +173,4 @@ factory rules test [--catalog catalog] [--fixtures <catalog>/testdata] [--update
 | `record-review-outcome` priority 100 before `merge-whole-stack` | merge sees `review == approved` |
 | rails suppress / defer | verdicts recorded, state not updated on suppressed `set` |
 | debounce | one `Debounce` decision with computed key |
+| `redispatch` on `issue.unlabeled` (`engine/redispatch-on-unlabeled`) | one `Redispatch` decision: the task from `item.state`, the guidance the event's `comments` list |

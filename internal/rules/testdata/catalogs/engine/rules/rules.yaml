@@ -47,3 +47,13 @@ spec:
   actions:
     - set: { work: final }
     - dispatch: { taskSpec: work, queue: q, inputs: { issue: "=event.object.ref", target: "=event.label" } }
+---
+# needs-human removed: redispatch the escalated task with the maintainers' discussion.
+kind: Rule
+metadata: { name: resume-on-needs-human-removed, labels: { pack: engine } }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  on: [issue.unlabeled]
+  where: "event.label == 'needs-human' && has(item.state.escalatedTask)"
+  actions:
+    - redispatch: { task: "=item.state.escalatedTask", guidance: "=event.comments" }

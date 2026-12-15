@@ -49,10 +49,14 @@ var allowList = func() map[string]*node {
 		"approvedBy": list(obj(scalars("identity", "commit"))),
 	}))
 	return map[string]*node{
-		VarEvent: obj(with(scalars("id", "type", "source", "subject", "time", "repo", "text", "label"), map[string]*node{
+		VarEvent: obj(with(scalars("id", "type", "source", "subject", "time", "repo", "text", "label", "truncated"), map[string]*node{
 			"object": obj(scalars("kind", "ref", "number")),
 			"labels": list(scalar),
-			"issue":  obj(with(scalars("body", "title"), map[string]*node{"labels": list(scalar)})),
+			// comments: the discussion on issue.unlabeled and pr.unlabeled (v1alpha1.DiscussionComment).
+			"comments": list(obj(with(scalars("createdAt", "body", "url"), map[string]*node{
+				"author": obj(scalars("login", "tier")),
+			}))),
+			"issue": obj(with(scalars("body", "title"), map[string]*node{"labels": list(scalar)})),
 			"release": obj(with(scalars("tag", "previousTag", "conclusion", "train"), map[string]*node{
 				"semver": obj(scalars("major", "minor", "patch", "prerelease", "bump")),
 			})),
@@ -78,6 +82,8 @@ var allowList = func() map[string]*node {
 			"result":  open(),
 			"agent":   open(),
 			"harness": obj(scalars("name", "model")),
+			// questions: the questions the run posted with question.ask (v1alpha1.QuestionRef).
+			"questions": list(obj(scalars("url", "at"))),
 		})),
 		VarApproval: obj(with(scalars("name", "phase"), map[string]*node{"by": open()})),
 		VarProvider: obj(with(scalars("name", "type"), map[string]*node{"labels": open()})),

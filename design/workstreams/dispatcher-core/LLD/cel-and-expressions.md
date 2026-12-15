@@ -17,10 +17,10 @@ Declared once with `cel.NewEnv`, all variables as `map(string, dyn)`-backed obje
 
 | Variable | Fields (documented allow-list) |
 |---|---|
-| `event` | `id, type, source, subject, time, repo, object{kind, ref, number}, labels, text, issue{labels, body, title}, release{tag, previousTag, semver{major,minor,patch,prerelease,bump}, conclusion, train}, review{state, commit}, label, workflow{name, conclusion}, train{month, manifest, dryRun, repos[]{name, versions, bump}} (CCF train issues, via the GitHub adapter's `ccf-train` extractor)`. Not `raw`: the provider payload is never shown to rules (`v1alpha1.EventData.Raw`) |
+| `event` | `id, type, source, subject, time, repo, object{kind, ref, number}, labels, text, issue{labels, body, title}, release{tag, previousTag, semver{major,minor,patch,prerelease,bump}, conclusion, train}, review{state, commit}, label, comments[]{author{login, tier}, createdAt, body, url}, truncated (on `issue.unlabeled`/`pr.unlabeled`: the maintainers' discussion since the label was added, [contracts.md](../../foundation/LLD/contracts.md#event-vocabulary)), workflow{name, conclusion}, train{month, manifest, dryRun, repos[]{name, versions, bump}} (CCF train issues, via the GitHub adapter's `ccf-train` extractor)`. Not `raw`: the provider payload is never shown to rules (`v1alpha1.EventData.Raw`) |
 | `actor` | `id, tier, isBot, isFactory, identity` |
 | `item` | `id, state (map), counters (map), runs (map: TaskSpec → Run summaries, oldest first, from `WorkItemView.RunsBySpec`), links, reporter{id, tier}, pr{author{isFactory}, draft, head, labels, checks{state, settled}, approvedBy[]{identity, commit}, unresolvedThreads}, prs[], deploy{state, sha, url, containsMerge}` + functions below. `deploy` is over the item's merged PRs: `containsMerge` only when the deployment contains every one of them (a whole stack), the other fields from the latest deployment seen; absent without a merged, deployed PR ([controllers.md](../../dispatcher-runtime/LLD/controllers.md#decisions-taken-in-rt-s2-t01)) |
-| `run` | `id, spec, outcome, status, inputs (map), result (map), agent, harness{name, model}` |
+| `run` | `id, spec, outcome, status, inputs (map), result (map), agent, harness{name, model}, questions[]{url, at}` (the questions the run posted with `question.ask`) |
 | `approval` | `name, phase, by` (future) |
 | `provider` | `name, type, labels` |
 | `params` | resolved params (map) |
