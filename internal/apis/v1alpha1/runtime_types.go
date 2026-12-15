@@ -516,10 +516,12 @@ type HarnessUsage struct {
 }
 
 // PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation
-// increase since the window last reset (resetsAt changed).
+// increase since the window last reset (resetsAt moved later). Highest is the highest
+// reading counted in the window, so overlapping runs don't count the same increase twice.
 type PlanShare struct {
 	Window   PlanWindow `json:"window"`
 	Share    float64    `json:"share"`
+	Highest  float64    `json:"highest"`
 	ResetsAt time.Time  `json:"resetsAt"`
 }
 

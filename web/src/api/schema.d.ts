@@ -2105,10 +2105,11 @@ export interface components {
             schema?: string;
             outcomes?: string[];
         };
-        /** @description PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt changed). */
+        /** @description PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt moved later). */
         PlanShare: {
             window: components["schemas"]["PlanWindow"];
             share: number;
+            highest: number;
             /** Format: date-time */
             resetsAt: string;
         };

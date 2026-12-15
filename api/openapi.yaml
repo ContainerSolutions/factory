@@ -4170,16 +4170,19 @@ components:
       x-go-type: v1alpha1.PlanShare
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: 'PlanShare is the factory''s share (0–1) of a plan window: the sum of its runs'' utilisation increase since the window last reset (resetsAt changed).'
+      description: 'PlanShare is the factory''s share (0–1) of a plan window: the sum of its runs'' utilisation increase since the window last reset (resetsAt moved later).'
       type: object
       required:
         - window
         - share
+        - highest
         - resetsAt
       properties:
         window:
           $ref: '#/components/schemas/PlanWindow'
         share:
+          type: number
+        highest:
           type: number
         resetsAt:
           type: string

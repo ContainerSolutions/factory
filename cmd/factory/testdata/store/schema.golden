@@ -50,6 +50,7 @@ Agent .status object
 Agent .status.harnesses map
 Agent .status.harnesses{} object
 Agent .status.harnesses{}.planShare object
+Agent .status.harnesses{}.planShare.highest float64
 Agent .status.harnesses{}.planShare.resetsAt time.Time
 Agent .status.harnesses{}.planShare.share float64
 Agent .status.harnesses{}.planShare.window string

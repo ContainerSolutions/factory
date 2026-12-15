@@ -959,7 +959,7 @@ type PendingTask struct {
 	Task   string     `json:"task"`
 }
 
-// PlanShare PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt changed).
+// PlanShare PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt moved later).
 type PlanShare = v1alpha1.PlanShare
 
 // PlanUsage PlanUsage is one window's utilisation (0–1) at the run's first and last readings.
