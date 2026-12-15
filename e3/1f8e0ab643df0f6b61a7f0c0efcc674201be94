@@ -4,3 +4,6 @@ lisa-design:
 - The token is the read identity's observePerms token (reused from the cache) rather than a narrower issues-only one.
 - Any read failure (token, events, comments, a tier lookup) leaves comments [] with a WARN naming the object and label; the delivery is never retried for it.
 - Bodies are inlined in event.comments: only members' and maintainers' text is kept, which matches the trusted-tier inlining rule.
+
+lisa-selfreview:
+pass 1: renamed capDiscussion's `max` parameter (shadowed the builtin) to `limit` before committing. go test -race ./internal/provider/github, go test for provider/controllers/server/cmd, golangci-lint on the new code pass. Approve.
