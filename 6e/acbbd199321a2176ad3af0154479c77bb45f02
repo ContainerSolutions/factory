@@ -1,0 +1,2 @@
+lisa-design:
+- PlanShare.highest is required (like share), not omitzero: 0 is a real reading and the stored schema 2 is unreleased, so no older data lacks it.
