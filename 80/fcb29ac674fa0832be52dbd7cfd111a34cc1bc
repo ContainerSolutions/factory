@@ -1,0 +1,4 @@
+lisa-design:
+- pathRule gains an optional method: the three plugin reads (ps/plugins/installed, ps/plugins/suggested/codex, plugins/featured) are GET-only exact rules; existing rows keep "any model method". suggested is exact on /codex (the only surface codex uses), not a segment rule.
+- Not allowed on purpose: plugin installs/uninstalls/shares, ps/plugins/signing-keys (only after a remote bundle download), plugins/export/curated (not seen in any run).
+- thread_usage: only the User-Agent differed from codex's own request (codex's backend client sends get_codex_user_agent, Bearer, ChatGPT-Account-Id, no originator); usage.go now sends codex_exec/<codexVersion>, with a test tying codexVersion to base.sh's CODEX_VERSION. UNVERIFIED until a real run.
