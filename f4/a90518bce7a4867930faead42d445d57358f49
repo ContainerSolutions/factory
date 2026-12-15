@@ -1,0 +1,5 @@
+lisa-design:
+- Usage.estimatedCostUSD is optional (omitzero), not always-written nullable like costUSD: a required field would make older agents' Results fail the API's validation during a rollout.
+- PlanWindow is an enum (five_hour, seven_day): the only rateLimitType values the claude-code parser reads.
+- No ReadableSchema bump: stack A's pending ReadableSchema 2 has not shipped, so the new stored fields join it (internal/store/schema.go's rule).
+- AbandonRequest.harness is hand-written in api/openapi.yaml (AbandonRequest isn't a v1alpha1 type).
