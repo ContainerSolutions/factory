@@ -1,0 +1,24 @@
+{
+  "threads": [
+    {
+      "thread_id": "0199a213-81c0-7800-8aa1-bbab2a035a53",
+      "estimated_usage_credits_micros": 2500000,
+      "estimated_usage_usd_micros": 1834000,
+      "native_usage_usd_micros": null,
+      "groups": [
+        {
+          "model": "gpt-5-codex",
+          "reasoning_effort": "medium",
+          "speed": null,
+          "estimated_usage_credits_micros": 2500000,
+          "native_usage_usd_micros": null,
+          "net_new_input_tokens": 41000,
+          "cached_input_tokens": 120000,
+          "input_tokens": 161000,
+          "output_tokens": 6100,
+          "total_tokens": 167100
+        }
+      ]
+    }
+  ]
+}

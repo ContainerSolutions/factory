@@ -19,6 +19,7 @@
 package codex
 
 import (
+	"log/slog"
 	"maps"
 	"time"
 
@@ -64,6 +65,11 @@ type Options struct {
 	// identifiers only (P1 §5). Its id_token claims pick codex's workspace, which fails
 	// without the real ones (Phase 0, Q5). Required.
 	Account *runbundle.CodexAccount
+	// ChatGPTBase is where a ChatGPT run asks its thread's estimated cost after the run
+	// (DefaultChatGPTBase in a workspace, through its gateway); "" asks nothing.
+	ChatGPTBase string
+	// Logger defaults to discarding.
+	Logger *slog.Logger
 }
 
 // Adapter is the codex harness adapter. It keeps no per-run state in memory (the session to
@@ -87,6 +93,9 @@ func New(o Options) *Adapter {
 	}
 	if o.Throttle <= 0 {
 		o.Throttle = DefaultThrottle
+	}
+	if o.Logger == nil {
+		o.Logger = slog.New(slog.DiscardHandler)
 	}
 	return &Adapter{o: o}
 }

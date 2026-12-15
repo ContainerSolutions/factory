@@ -34,6 +34,7 @@ import (
 
 	"github.com/ContainerSolutions/factory/internal/agent/gateway/ca"
 	"github.com/ContainerSolutions/factory/internal/agent/gateway/policy"
+	"github.com/ContainerSolutions/factory/internal/agent/harness"
 	"github.com/ContainerSolutions/factory/internal/agent/runner"
 	"github.com/ContainerSolutions/factory/internal/clock"
 )
@@ -154,6 +155,9 @@ type Gateway struct {
 	srv          *http.Server
 	inner        *http.Server // the requests inside intercepted tunnels
 	queue        *connQueue   // inner's listener
+
+	// plan keeps the chatgpt.com responses' plan readings (PlanUsage).
+	plan harness.PlanTracker
 
 	ctx    context.Context // every request's base; Close cancels it
 	cancel context.CancelFunc

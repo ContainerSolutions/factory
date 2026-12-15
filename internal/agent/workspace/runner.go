@@ -380,7 +380,19 @@ func (w *wsRun) execute(ctx context.Context) runner.Outcome {
 		return w.failed(runner.ReasonLimit, errOverrun)
 	}
 	// An outcome sent before the backstop stands, as after the down budget.
-	return w.collect(ctx, execErr)
+	out := w.collect(ctx, execErr)
+	withGatewayPlan(out.Result, gw.g.PlanUsage())
+	return out
+}
+
+// withGatewayPlan merges the plan usage the gateway read from chatgpt.com's responses (codex
+// and opencode on a ChatGPT login) into the Result's harness block; the gateway's reading of
+// a window wins over the VM's.
+func withGatewayPlan(res *v1alpha1.Result, plan []v1alpha1.PlanUsage) {
+	if res == nil || res.Harness == nil || len(plan) == 0 {
+		return
+	}
+	res.Harness.PlanUsage = harness.MergePlanUsage(res.Harness.PlanUsage, plan)
 }
 
 // stepFailed fails the run at a driver step, or reports the cancel that stopped it.

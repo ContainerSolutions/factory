@@ -1,0 +1,12 @@
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+X-Codex-Primary-Used-Percent: 12.5
+X-Codex-Primary-Window-Minutes: 300
+X-Codex-Primary-Reset-At: 1792416600
+X-Codex-Secondary-Used-Percent: 41
+X-Codex-Secondary-Window-Minutes: 10080
+X-Codex-Secondary-Reset-At: 1792843200
+X-Codex-Credits-Has-Credits: false
+X-Codex-Credits-Unlimited: false
+Content-Length: 0
+

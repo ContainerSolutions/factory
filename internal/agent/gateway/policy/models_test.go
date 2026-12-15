@@ -56,6 +56,7 @@ func TestDecideModel(t *testing.T) {
 		{"mcp", chatgpt, "POST", "/backend-api/ps/mcp", true, ""},
 		{"accounts check", chatgpt, "GET", "/backend-api/wham/accounts/check", true, ""},
 		{"user settings", chatgpt, "GET", "/backend-api/wham/settings/user", true, ""},
+		{"thread usage", chatgpt, "POST", "/backend-api/wham/usage/thread_usage/query", true, ""},
 		{"codex prefix only", chatgpt, "GET", "/backend-api/codex", true, CodeModelPath},
 		{"conversations", chatgpt, "GET", "/backend-api/conversations", true, CodeModelPath},
 		{"a conversation", chatgpt, "GET", "/backend-api/conversation/c1", true, CodeModelPath},

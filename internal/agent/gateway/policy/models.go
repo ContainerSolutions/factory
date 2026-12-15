@@ -60,6 +60,8 @@ var modelPaths = map[string][]pathRule{
 		{"/backend-api/ps/mcp", exact},
 		{"/backend-api/wham/accounts/check", exact},
 		{"/backend-api/wham/settings/user", exact},
+		// The codex adapter's estimated cost of its thread, after the run.
+		{"/backend-api/wham/usage/thread_usage/query", exact},
 	},
 }
 
