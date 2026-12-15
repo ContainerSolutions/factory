@@ -253,6 +253,8 @@ func apiCases(t *testing.T) []struct {
 		{"comment", []string{"comment", "--body", "Planning the epic."}},
 		{"comment with a target, a body file and a key", []string{"comment", "--target", "#43", "--body-file", body, "--key", "plan-summary"}},
 		{"pr comment", []string{"pr", "comment", "--pr", "7", "--body", "Rebased on main."}},
+		{"question ask", []string{"question", "ask", "--question", "Keep the old page or redirect it?"}},
+		{"question ask from a file", []string{"question", "ask", "--question-file", body, "--key", "which-page"}},
 		{"label add", []string{"label", "add", "--name", "triage:bug", "--name", "docs"}},
 		{"label remove", []string{"label", "remove", "--name", "triage:bug", "--target", "acme/docs#42"}},
 		{"issue create", []string{"issue", "create", "--title", "Translate the intro", "--body-file", body, "--labels", "docs,triage:todo"}},
@@ -294,7 +296,7 @@ func TestAPIOps(t *testing.T) {
 			t.Errorf("%s: %s with %q", c.name, last.Path, last.Auth)
 		}
 		key, _ := last.Body["idempotencyKey"].(string)
-		if !keyRE.MatchString(key) && key != "tsk_1/comment/plan-summary" {
+		if !keyRE.MatchString(key) && key != "tsk_1/comment/plan-summary" && key != "tsk_1/question.ask/which-page" {
 			t.Errorf("%s: key %q", c.name, key)
 		}
 		golden[c.name] = last.Body
@@ -316,9 +318,6 @@ func TestAPIOps(t *testing.T) {
 	}
 	// Every API-side effect op was sent, and every API-side CLI op has a case.
 	for _, op := range v1alpha1.EffectOps() {
-		if op == v1alpha1.OpQuestionAsk {
-			continue // the question_ask verb comes with the agent's PR of the stack (HL-5)
-		}
 		if side, _ := op.Side(); side == v1alpha1.SideAPI && !sent[string(op)] {
 			t.Errorf("no case sends %s", op)
 		}

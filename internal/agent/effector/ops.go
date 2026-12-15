@@ -99,6 +99,15 @@ var ops = []*Op{
 			return t, map[string]any{"body": a.str("body")}, err
 		}),
 	},
+	{
+		Words: []string{"question", "ask"}, Effects: []v1alpha1.EffectOp{v1alpha1.OpQuestionAsk},
+		Help: "Ask the maintainers a question on the work item's primary object (the dispatcher posts it there, " +
+			"marked as this run's question). Use it when you are blocked on a decision only they can make.",
+		Params: []Param{{Name: "question", Kind: Text, Required: true, Help: "the question (Markdown, at most 8 KiB)"}, pKey},
+		run: apiOp(v1alpha1.OpQuestionAsk, func(_ *Effector, a args) (string, map[string]any, error) {
+			return "", map[string]any{"question": a.str("question")}, nil
+		}),
+	},
 	labelOp("add", v1alpha1.OpLabelAdd, "Add labels to the task's primary object (or --target)."),
 	labelOp("remove", v1alpha1.OpLabelRemove, "Remove labels from the task's primary object (or --target)."),
 	{
