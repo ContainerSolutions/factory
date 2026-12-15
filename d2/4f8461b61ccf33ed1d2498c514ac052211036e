@@ -1,0 +1,2 @@
+lisa-design:
+- The gateway reads codex's thread_usage answer itself (only for a query naming exactly one thread; request and answer passed on unchanged; gzip read decompressed; over 1 MiB unread) and keeps each thread's latest estimate under g.mu (#303 review, Should-fix). gateway.Config gains UpstreamPort and InterfaceAddrs, injected like Resolver, for the workspace runner test.
