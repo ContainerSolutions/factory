@@ -19,6 +19,9 @@ const (
 	ReasonAgentThrottled = "agent-throttled"
 	ReasonLending        = "lending"
 	ReasonNoCapableAgent = "no-capable-agent"
+	// ReasonHarnessUnavailable is a task an agent could run but for its harness being
+	// throttled or over its quota: a pinned harness gets no fallback, so the task waits.
+	ReasonHarnessUnavailable = "harness-unavailable"
 	// ReasonAgentLost is a lease that expired without a heartbeat (retry reason agent-lost).
 	ReasonAgentLost = string(v1alpha1.RetryAgentLost)
 	// ReasonGitCredential is a task whose git credential could not be minted at lease time.
@@ -112,7 +115,9 @@ type LeaseSpec struct {
 	Queue   string `json:"queue"`
 	RuleSet string `json:"ruleSet,omitzero"`
 	// Auth is the resolved harness's auth (USD budgets count apiKey runs only).
-	Auth     string        `json:"auth,omitzero"`
+	Auth string `json:"auth,omitzero"`
+	// Harness is the resolved harness's name: its per-agent counter is charged too.
+	Harness  string        `json:"harness,omitzero"`
 	IssuedAt time.Time     `json:"issuedAt"`
 	TTL      time.Duration `json:"ttl"`
 	// Heartbeat is the pool's heartbeat interval, returned to the agent.
@@ -255,6 +260,9 @@ type AbandonRequest struct {
 	// Reason is throttled, agent-error or shutdown.
 	Reason string
 	// Until is when a throttled harness's limit resets.
-	Until   time.Time
+	Until time.Time
+	// Harness is the throttled harness: only it is throttled, and the agent once every
+	// harness it offers is. Empty: the whole agent.
+	Harness string
 	Message string
 }

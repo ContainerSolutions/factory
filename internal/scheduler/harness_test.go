@@ -1,0 +1,244 @@
+package scheduler
+
+import (
+	"testing"
+	"time"
+
+	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
+	"github.com/ContainerSolutions/factory/internal/controllers"
+	"github.com/ContainerSolutions/factory/internal/patterns"
+)
+
+// unpinned drops the implement TaskSpec's default harness and allows codex and claude-code:
+// its tasks take the agent's first available offer.
+func unpinned(e *env) {
+	ts := e.cat.TaskSpecs["implement"]
+	ts.Default = nil
+	ts.Constraints = []patterns.Constraint{{Harness: "codex"}, {Harness: "claude-code"}}
+}
+
+// throttle throttles agent's harness h until.
+func (e *env) throttle(agent, h string, until time.Time) {
+	e.t.Helper()
+	if _, err := e.s.syncAgent(e.ctx, agent, func(a *v1alpha1.Agent) bool {
+		throttleHarness(a, h, until, e.clk.Now())
+		return true
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func withQuota(off v1alpha1.HarnessOffer, q v1alpha1.HarnessQuota) v1alpha1.HarnessOffer {
+	off.Quota = &q
+	return off
+}
+
+// TestHarnessAvailability: a harness that is throttled or over its quota is skipped; a task
+// that pins its harness waits (harness-unavailable).
+func TestHarnessAvailability(t *testing.T) {
+	unlimited := &v1alpha1.Lending{Unlimited: true, MaxConcurrent: 1}
+	tests := []struct {
+		name    string
+		spec    string
+		offers  []v1alpha1.HarnessOffer
+		setup   func(e *env, agent string)
+		want    string // the reason; "" leases
+		harness string // the harness leased
+	}{
+		{"unpinned/first offer", "implement", nil, func(e *env, _ string) { unpinned(e) }, "", "codex"},
+		{"unpinned/throttled skipped", "implement", nil, func(e *env, a string) {
+			unpinned(e)
+			e.throttle(a, "codex", t0.Add(time.Hour))
+		}, "", "claude-code"},
+		{"unpinned/throttle passed", "implement", nil, func(e *env, a string) {
+			unpinned(e)
+			e.throttle(a, "codex", t0.Add(time.Minute))
+			e.clk.Advance(2 * time.Minute)
+		}, "", "codex"},
+		{"unpinned/runs quota skipped", "implement", []v1alpha1.HarnessOffer{withQuota(codexOffer, v1alpha1.HarnessQuota{MaxRunsPerDay: 2}), claudeOffer}, func(e *env, a string) {
+			unpinned(e)
+			e.setCounter(ScopeHarness, a+".codex", v1alpha1.BudgetCounterStatus{Runs: 2})
+		}, "", "claude-code"},
+		{"unpinned/runs quota left", "implement", []v1alpha1.HarnessOffer{withQuota(codexOffer, v1alpha1.HarnessQuota{MaxRunsPerDay: 2}), claudeOffer}, func(e *env, a string) {
+			unpinned(e)
+			e.setCounter(ScopeHarness, a+".codex", v1alpha1.BudgetCounterStatus{Runs: 1})
+		}, "", "codex"},
+		{"unpinned/all unavailable", "implement", []v1alpha1.HarnessOffer{withQuota(codexOffer, v1alpha1.HarnessQuota{MaxTokensPerDay: 100}), claudeOffer}, func(e *env, a string) {
+			unpinned(e)
+			e.setCounter(ScopeHarness, a+".codex", v1alpha1.BudgetCounterStatus{Tokens: 100})
+			e.throttle(a, "claude-code", t0.Add(time.Hour))
+		}, ReasonHarnessUnavailable, ""},
+		{"pinned/throttled waits", "docs-review", nil, func(e *env, a string) {
+			e.throttle(a, "claude-code", t0.Add(time.Hour))
+		}, ReasonHarnessUnavailable, ""},
+		{"pinned/usd quota waits", "docs-review", []v1alpha1.HarnessOffer{codexOffer, withQuota(claudeOffer, v1alpha1.HarnessQuota{MaxUSDPerDay: 10})}, func(e *env, a string) {
+			e.setCounter(ScopeHarness, a+".claude-code", v1alpha1.BudgetCounterStatus{USD: 10})
+		}, ReasonHarnessUnavailable, ""},
+		{"pinned/plan share spent", "docs-review", []v1alpha1.HarnessOffer{codexOffer, withQuota(claudeOffer, v1alpha1.HarnessQuota{MaxWeeklyPlanShare: 0.1})}, func(e *env, a string) {
+			e.setPlanShare(a, "claude-code", 0.1, t0.Add(24*time.Hour))
+		}, ReasonHarnessUnavailable, ""},
+		{"pinned/plan share window reset", "docs-review", []v1alpha1.HarnessOffer{codexOffer, withQuota(claudeOffer, v1alpha1.HarnessQuota{MaxWeeklyPlanShare: 0.1})}, func(e *env, a string) {
+			e.setPlanShare(a, "claude-code", 0.1, t0.Add(-time.Hour))
+		}, "", "claude-code"},
+		{"pinned/other harness throttled", "docs-review", nil, func(e *env, a string) {
+			e.throttle(a, "codex", t0.Add(time.Hour))
+		}, "", "claude-code"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			a, _ := e.register("gus", "mbp", unlimited, tt.offers...)
+			tt.setup(e, a)
+			task := e.task("tsk_a", tt.spec, nil).Metadata.ID
+			if got := e.explain(task, a); got != tt.want {
+				t.Fatalf("Explain = %q, want %q", got, tt.want)
+			}
+			g := e.lease(a)
+			if tt.want != "" {
+				if g != nil {
+					t.Fatalf("leased %s, want nothing", grantTask(g))
+				}
+				return
+			}
+			if grantTask(g) != task {
+				t.Fatalf("leased %s, want %s", grantTask(g), task)
+			}
+			if got := g.Task.Spec.Harness.Resolved.Name; got != tt.harness {
+				t.Fatalf("harness = %s, want %s", got, tt.harness)
+			}
+		})
+	}
+}
+
+func (e *env) setPlanShare(agent, h string, share float64, resetsAt time.Time) {
+	e.t.Helper()
+	if _, err := e.s.syncAgent(e.ctx, agent, func(a *v1alpha1.Agent) bool {
+		hs := a.Status.Harnesses[h]
+		hs.PlanShare = &v1alpha1.PlanShare{Window: v1alpha1.PlanSevenDay, Share: share, ResetsAt: resetsAt}
+		a.Status.Harnesses[h] = hs
+		return true
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// TestHarnessThrottle: a throttled abandon with a harness throttles that harness only; the
+// agent goes Throttled when every harness it offers is, until the earliest reset; without a
+// harness the whole agent is.
+func TestHarnessThrottle(t *testing.T) {
+	tests := []struct {
+		name      string
+		throttled map[string]time.Duration // already throttled before the abandon
+		harness   string                   // the abandon's
+		wantPhase v1alpha1.AgentPhase
+		wantUntil time.Duration // the agent's, when Throttled
+	}{
+		{"one harness", nil, "codex", v1alpha1.AgentReady, 0},
+		{"the last harness", map[string]time.Duration{"claude-code": 30 * time.Minute}, "codex", v1alpha1.AgentThrottled, 30 * time.Minute},
+		{"no harness", nil, "", v1alpha1.AgentThrottled, time.Hour},
+		{"a harness not offered", nil, "opencode", v1alpha1.AgentThrottled, time.Hour},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			unpinned(e)
+			a, _ := e.register("gus", "mbp", &v1alpha1.Lending{Unlimited: true})
+			for h, d := range tt.throttled {
+				e.throttle(a, h, t0.Add(d))
+			}
+			e.task("tsk_a", "implement", nil)
+			g := e.mustLease(a, "tsk_a")
+			if err := e.s.Abandon(e.ctx, a, g.Lease.ID, AbandonRequest{
+				Reason: controllers.AbandonThrottled, Until: t0.Add(time.Hour), Harness: tt.harness,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			st := e.getAgent(a).Status
+			if st.Phase != tt.wantPhase {
+				t.Fatalf("phase = %s, want %s", st.Phase, tt.wantPhase)
+			}
+			if tt.wantPhase == v1alpha1.AgentThrottled && (st.ThrottledUntil == nil || !st.ThrottledUntil.Equal(t0.Add(tt.wantUntil))) {
+				t.Fatalf("throttledUntil = %v, want %v", st.ThrottledUntil, t0.Add(tt.wantUntil))
+			}
+			if tt.harness == "codex" {
+				if u := st.Harnesses["codex"].ThrottledUntil; u == nil || !u.Equal(t0.Add(time.Hour)) {
+					t.Fatalf("codex throttledUntil = %v", u)
+				}
+			}
+			if e.getTask("tsk_a").Status.Phase != v1alpha1.TaskPending {
+				t.Fatal("the task isn't Pending again")
+			}
+			// Every throttle passes: Refresh ends them.
+			e.clk.Advance(2 * time.Hour)
+			if err := e.s.Refresh(e.ctx); err != nil {
+				t.Fatal(err)
+			}
+			st = e.getAgent(a).Status
+			if st.Phase != v1alpha1.AgentReady || st.ThrottledUntil != nil {
+				t.Fatalf("after the reset: phase %s, until %v", st.Phase, st.ThrottledUntil)
+			}
+			for h, hs := range st.Harnesses {
+				if hs.ThrottledUntil != nil {
+					t.Fatalf("after the reset: %s still throttled until %v", h, hs.ThrottledUntil)
+				}
+			}
+		})
+	}
+}
+
+// TestHarnessCounters: a run is charged to its harness's day (runs at lease; tokens and
+// costUSD, else estimatedCostUSD, at complete), mirrored on status.harnesses, and its
+// seven-day plan usage adds to the plan share until the window's resetsAt changes.
+func TestHarnessCounters(t *testing.T) {
+	e := newEnv(t)
+	unpinned(e)
+	a, _ := e.register("gus", "mbp", &v1alpha1.Lending{Unlimited: true}, codexOffer, claudeOffer)
+	resets := t0.Add(72 * time.Hour)
+	run := func(id string, u v1alpha1.Usage, plan ...v1alpha1.PlanUsage) {
+		t.Helper()
+		e.task(id, "implement", nil)
+		g := e.mustLease(a, id)
+		if _, err := e.s.Complete(e.ctx, a, g.Lease.ID, v1alpha1.Result{
+			Status: v1alpha1.ResultDone, Harness: &v1alpha1.ResultHarness{Usage: u, PlanUsage: plan},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("tsk_1", v1alpha1.Usage{InputTokens: 100, OutputTokens: 20, EstimatedCostUSD: ptr(1.5)},
+		v1alpha1.PlanUsage{Window: v1alpha1.PlanFiveHour, First: 0.1, Last: 0.5, ResetsAt: t0.Add(time.Hour)},
+		v1alpha1.PlanUsage{Window: v1alpha1.PlanSevenDay, First: 0.2, Last: 0.25, ResetsAt: resets})
+	run("tsk_2", v1alpha1.Usage{InputTokens: 10, CostUSD: ptr(2.0), EstimatedCostUSD: ptr(9.0)},
+		v1alpha1.PlanUsage{Window: v1alpha1.PlanSevenDay, First: 0.25, Last: 0.3, ResetsAt: resets})
+
+	if c := e.counter(ScopeHarness, a+".codex"); c != (v1alpha1.BudgetCounterStatus{Runs: 2, Tokens: 130, USD: 3.5}) {
+		t.Fatalf("codex counter = %+v", c)
+	}
+	if c := e.counter(ScopeQueue, pocQueue); c.USD != 0 {
+		t.Fatalf("a subscription run's cost reached the queue budget: %+v", c)
+	}
+	hs := e.getAgent(a).Status.Harnesses
+	if got := hs["codex"].Today; got != (v1alpha1.HarnessUsage{Runs: 2, Tokens: 130, USD: 3.5}) {
+		t.Fatalf("codex today = %+v", got)
+	}
+	if got := hs["claude-code"].Today; got != (v1alpha1.HarnessUsage{}) {
+		t.Fatalf("claude-code today = %+v", got)
+	}
+	if p := hs["codex"].PlanShare; p == nil || p.Window != v1alpha1.PlanSevenDay || !p.ResetsAt.Equal(resets) || p.Share < 0.0999 || p.Share > 0.1001 {
+		t.Fatalf("plan share = %+v, want 0.1 until %v", p, resets)
+	}
+
+	// The window reset: the share starts over.
+	run("tsk_3", v1alpha1.Usage{}, v1alpha1.PlanUsage{Window: v1alpha1.PlanSevenDay, First: 0.01, Last: 0.03, ResetsAt: resets.Add(7 * 24 * time.Hour)})
+	if p := e.getAgent(a).Status.Harnesses["codex"].PlanShare; p == nil || p.Share < 0.0199 || p.Share > 0.0201 {
+		t.Fatalf("plan share after the reset = %+v, want 0.02", p)
+	}
+
+	// The next UTC day: today follows the new counter.
+	e.clk.Advance(24 * time.Hour)
+	if err := e.s.Refresh(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.getAgent(a).Status.Harnesses["codex"].Today; got != (v1alpha1.HarnessUsage{}) {
+		t.Fatalf("codex today on the next day = %+v", got)
+	}
+}
