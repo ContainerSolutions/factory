@@ -18,6 +18,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -88,6 +89,12 @@ type Config struct {
 	Logger *slog.Logger
 	// Resolver resolves the destinations; default net.DefaultResolver.
 	Resolver Resolver
+	// UpstreamPort is the port the intercepted hosts' upstreams are dialled on; 0 is 443.
+	// Tests set their TLS server's.
+	UpstreamPort uint16
+	// InterfaceAddrs lists the agent host's own addresses (no Clients address and no egress
+	// destination may be one); default net.InterfaceAddrs. Tests give their own.
+	InterfaceAddrs func() ([]net.Addr, error)
 }
 
 // Sink receives every egress record. It is called synchronously, one call at a time, and never
@@ -162,15 +169,16 @@ type Gateway struct {
 	ctx    context.Context // every request's base; Close cancels it
 	cancel context.CancelFunc
 
-	mu        sync.Mutex
-	closed    bool // no new connection, handler or copy
-	done      bool // Close returned: nothing is recorded
-	serving   bool
-	ln        net.Listener
-	conns     map[*trackedConn]struct{}
-	nclients  int            // tracked client connections
-	wg        sync.WaitGroup // handlers and copy goroutines
-	closeOnce sync.Once
+	mu         sync.Mutex
+	threadCost map[string]float64 // codex's thread usage answers, by thread (ThreadCostUSD)
+	closed     bool               // no new connection, handler or copy
+	done       bool               // Close returned: nothing is recorded
+	serving    bool
+	ln         net.Listener
+	conns      map[*trackedConn]struct{}
+	nclients   int            // tracked client connections
+	wg         sync.WaitGroup // handlers and copy goroutines
+	closeOnce  sync.Once
 }
 
 // New validates cfg and builds a gateway; it starts nothing.
@@ -217,13 +225,16 @@ func New(cfg Config) (*Gateway, error) {
 	if cfg.Resolver == nil {
 		cfg.Resolver = net.DefaultResolver
 	}
+	if cfg.InterfaceAddrs == nil {
+		cfg.InterfaceAddrs = net.InterfaceAddrs
+	}
 	g := &Gateway{
 		cfg: cfg, clients: clients, clk: cfg.Clock,
 		log:   cfg.Logger.With("task", cfg.TaskID, "run", cfg.RunID),
 		conns: map[*trackedConn]struct{}{}, peekTimeout: peekTimeout, maxConns: maxConns,
-		upstreamPort: policy.InterceptPort, queue: newConnQueue(),
+		upstreamPort: cmp.Or(cfg.UpstreamPort, policy.InterceptPort), queue: newConnQueue(),
 	}
-	g.ifaces = &hostAddrs{read: net.InterfaceAddrs, clk: cfg.Clock, log: g.log}
+	g.ifaces = &hostAddrs{read: cfg.InterfaceAddrs, clk: cfg.Clock, log: g.log}
 	g.ctx, g.cancel = context.WithCancel(context.Background())
 	g.dialer = &net.Dialer{Timeout: dialTimeout, KeepAlive: keepAlive, Control: g.controlDial}
 	g.forward = &http.Transport{

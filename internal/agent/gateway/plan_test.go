@@ -2,10 +2,17 @@ package gateway
 
 import (
 	"bufio"
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"fmt"
+	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,7 +91,7 @@ func TestPlanTransport(t *testing.T) {
 	last.Set("X-Codex-Secondary-Used-Percent", "43")
 	g := &Gateway{log: slog.New(slog.DiscardHandler)}
 	next := headerTrip{first, http.Header{}, last}
-	tr := planTransport{next: &next, plan: &g.plan, log: g.log}
+	tr := planTransport{next: &next, g: g}
 	for range 3 {
 		req, _ := http.NewRequest(http.MethodPost, "https://chatgpt.com/backend-api/codex/responses", nil)
 		res, err := tr.RoundTrip(req)
@@ -99,5 +106,94 @@ func TestPlanTransport(t *testing.T) {
 	}
 	if got := g.PlanUsage(); !reflect.DeepEqual(got, want) {
 		t.Errorf("PlanUsage = %+v, want %+v", got, want)
+	}
+}
+
+// answerTrip answers every request with status and body, gzipped when gz is set, and keeps the
+// bodies it was sent.
+type answerTrip struct {
+	status int
+	body   string
+	gz     bool
+	sent   []string
+}
+
+func (a *answerTrip) RoundTrip(r *http.Request) (*http.Response, error) {
+	b, _ := io.ReadAll(r.Body)
+	a.sent = append(a.sent, string(b))
+	h := http.Header{}
+	body := []byte(a.body)
+	if a.gz {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		_, _ = zw.Write(body)
+		_ = zw.Close()
+		body = buf.Bytes()
+		h.Set("Content-Encoding", "gzip")
+	}
+	return &http.Response{StatusCode: a.status, Header: h, Body: io.NopCloser(bytes.NewReader(body))}, nil
+}
+
+// The gateway reads a thread usage query's answer for exactly one thread itself: each thread's
+// latest estimate, summed, with the request and the answer passed on unchanged.
+func TestThreadCost(t *testing.T) {
+	answer := func(rows ...string) string { return `{"threads":[` + strings.Join(rows, ",") + `]}` }
+	row := func(id string, micros int64) string {
+		return fmt.Sprintf(`{"thread_id":%q,"estimated_usage_usd_micros":%d}`, id, micros)
+	}
+	query := func(ids ...string) string {
+		b, _ := json.Marshal(map[string][]string{"thread_ids": ids})
+		return string(b)
+	}
+	type call struct {
+		path, query string
+		next        answerTrip
+	}
+	tests := []struct {
+		name  string
+		calls []call
+		want  float64 // -1: none
+	}{
+		{"one thread", []call{{threadUsagePath, query("th_1"), answerTrip{status: 200, body: answer(row("th_1", 1_234_567))}}}, 1.234567},
+		{"gzipped", []call{{threadUsagePath, query("th_1"), answerTrip{status: 200, body: answer(row("th_1", 500_000)), gz: true}}}, 0.5},
+		{"the latest per thread, summed", []call{
+			{threadUsagePath, query("th_1"), answerTrip{status: 200, body: answer(row("th_1", 1_000_000))}},
+			{threadUsagePath, query("th_1"), answerTrip{status: 200, body: answer(row("th_1", 2_000_000))}},
+			{threadUsagePath, query("th_2"), answerTrip{status: 200, body: answer(row("th_2", 250_000))}},
+		}, 2.25},
+		{"two threads asked", []call{{threadUsagePath, query("th_1", "th_2"), answerTrip{status: 200, body: answer(row("th_1", 1), row("th_2", 1))}}}, -1},
+		{"another thread answered", []call{{threadUsagePath, query("th_1"), answerTrip{status: 200, body: answer(row("th_9", 1_000_000))}}}, -1},
+		{"a negative estimate", []call{{threadUsagePath, query("th_1"), answerTrip{status: 200, body: answer(row("th_1", -5))}}}, -1},
+		{"an error status", []call{{threadUsagePath, query("th_1"), answerTrip{status: 500, body: answer(row("th_1", 1_000_000))}}}, -1},
+		{"another path", []call{{"/backend-api/codex/responses", query("th_1"), answerTrip{status: 200, body: answer(row("th_1", 1_000_000))}}}, -1},
+		{"not json", []call{{threadUsagePath, query("th_1"), answerTrip{status: 200, body: "<html>"}}}, -1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := &Gateway{log: slog.New(slog.DiscardHandler)}
+			for _, c := range tt.calls {
+				next := c.next
+				req, _ := http.NewRequest(http.MethodPost, "https://chatgpt.com"+c.path, strings.NewReader(c.query))
+				res, err := planTransport{next: &next, g: g}.RoundTrip(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, _ := io.ReadAll(res.Body)
+				_ = res.Body.Close()
+				if len(next.sent) != 1 || next.sent[0] != c.query {
+					t.Errorf("upstream got %q, want %q", next.sent, c.query)
+				}
+				if res.Header.Get("Content-Encoding") == "" && string(got) != c.next.body {
+					t.Errorf("client got %q, want the upstream's %q", got, c.next.body)
+				}
+			}
+			got := -1.0
+			if c := g.ThreadCostUSD(); c != nil {
+				got = *c
+			}
+			if math.Abs(got-tt.want) > 1e-9 {
+				t.Fatalf("ThreadCostUSD = %v, want %v (-1: none)", got, tt.want)
+			}
+		})
 	}
 }
