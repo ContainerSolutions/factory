@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // WebURL is the base of the html_url links the server returns.
@@ -73,11 +74,18 @@ func nullable(s string) any {
 }
 
 func restComment(o *Object, c Comment) map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"id": c.ID, "body": c.Body, "user": restUser(c.Author),
 		"html_url":  fmt.Sprintf("%s#issuecomment-%d", htmlURL(o), c.ID),
 		"issue_url": fmt.Sprintf("https://api.github.invalid/repos/%s/issues/%d", o.Repo, o.Number),
 	}
+	if c.Association != "" {
+		out["author_association"] = c.Association
+	}
+	if !c.CreatedAt.IsZero() {
+		out["created_at"] = c.CreatedAt.UTC().Format(time.RFC3339)
+	}
+	return out
 }
 
 // restPull is a PR as the pulls API shows it (under the lock).
@@ -135,7 +143,8 @@ func (s *Server) nextNumberLocked(repo string) int {
 	return n + 1
 }
 
-// handleIssueSub serves GET …/issues/{number}/comments, …/issues/{number}/sub_issues and
+// handleIssueSub serves GET …/issues/{number}/comments, …/issues/{number}/sub_issues,
+// …/issues/{number}/events and
 // …/issues/comments/{id} (number "comments").
 func (s *Server) handleIssueSub(w http.ResponseWriter, r *http.Request) {
 	switch {
@@ -145,6 +154,8 @@ func (s *Server) handleIssueSub(w http.ResponseWriter, r *http.Request) {
 		s.handleComments(w, r)
 	case r.PathValue("sub") == "sub_issues":
 		s.handleSubIssues(w, r)
+	case r.PathValue("sub") == "events":
+		s.handleIssueEvents(w, r)
 	default:
 		writeError(w, http.StatusNotFound, "Not Found")
 	}

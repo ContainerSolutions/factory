@@ -68,6 +68,8 @@ type Claims struct {
 type Request struct {
 	Method string
 	Path   string
+	// Query is the request's raw query string.
+	Query string
 	// Body is the raw request body.
 	Body []byte
 	// Claims are the JWT's claims; zero when the request carried no valid JWT.
@@ -110,6 +112,7 @@ const (
 	RouteInstallationRepos = "installation_repos"
 	RouteIssue             = "issue"
 	RouteComments          = "comments"
+	RouteIssueEvents       = "issue_events"
 	RouteCreateComment     = "create_comment"
 	RouteUpdateComment     = "update_comment"
 	RouteAddLabels         = "add_labels"

@@ -138,7 +138,7 @@ func (s *Server) beginToken(w http.ResponseWriter, r *http.Request, route string
 	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	s.mu.Lock()
 	s.counts[route]++
-	s.requests = append(s.requests, Request{Method: r.Method, Path: r.URL.Path, Body: body})
+	s.requests = append(s.requests, Request{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Body: body})
 	var fail *Failure
 	if q := s.failures[route]; len(q) > 0 {
 		fail = &q[0]
