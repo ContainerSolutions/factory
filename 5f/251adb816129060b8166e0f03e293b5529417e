@@ -6,3 +6,6 @@ lisa-design:
 
 lisa-selfreview:
 - pass 1 (PR3 agent): golangci-lint clean on the changed packages (three errcheck findings in untouched tests); goldens regenerated from the existing fixtures and reviewed (only EstimatedCostUSD and the ratelimit-event planUsage reading change). Deployment note for the PR body: the agent sends abandon.harness, so the dispatcher (PR2) must be deployed first.
+
+lisa-design:
+- Correction (coordinator, from the owner): codex and opencode report cost and plan usage too, so config no longer refuses maxUSDPerDay or maxWeeklyPlanShare on them, and the contracts' planUsage/estimatedCostUSD wording is harness-neutral.
