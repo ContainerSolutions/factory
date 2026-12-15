@@ -62,6 +62,26 @@ describe('command builders', () => {
         },
       },
     ],
+    [
+      redispatchCommand('tsk_1', { name: '' }, '  \n'),
+      { type: 'redispatch', target: { task: 'tsk_1' } },
+    ],
+    [
+      redispatchCommand('tsk_1', undefined, 'Keep the old page.\n'),
+      {
+        type: 'redispatch',
+        target: { task: 'tsk_1' },
+        args: { guidance: 'Keep the old page.\n' },
+      },
+    ],
+    [
+      redispatchCommand('tsk_1', { name: 'codex' }, 'Use v2.'),
+      {
+        type: 'redispatch',
+        target: { task: 'tsk_1' },
+        args: { harness: { name: 'codex' }, guidance: 'Use v2.' },
+      },
+    ],
     [resyncCatalogCommand(), { type: 'resync-catalog' }],
   ])('builds %j', (got, want) => {
     expect(got).toEqual(want);

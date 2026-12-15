@@ -121,6 +121,20 @@
     "op": "pr.update",
     "target": "acme/docs#9"
   },
+  "question ask": {
+    "args": {
+      "question": "Keep the old page or redirect it?"
+    },
+    "idempotencyKey": "tsk_1/question.ask/2c2a81c0365be14d.0",
+    "op": "question.ask"
+  },
+  "question ask from a file": {
+    "args": {
+      "question": "## Plan\n\nTwo sub-issues.\n"
+    },
+    "idempotencyKey": "tsk_1/question.ask/which-page",
+    "op": "question.ask"
+  },
   "review approve": {
     "idempotencyKey": "tsk_1/review.approve/0060199068f791ba.0",
     "op": "review.approve",

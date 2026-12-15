@@ -21,6 +21,7 @@ func (e *Effector) Do(ctx context.Context, op string, args map[string]any) (Resu
 |---|---|---|
 | `factory comment --body-file f` | target defaults to the task's primary object | API |
 | `factory pr comment --pr N --body-file f` | | API |
+| `factory question ask --question-file f` | `question.ask` (MCP `question_ask`): asks the maintainers a question (Markdown, at most 8 KiB). There is no `--target`: the dispatcher always posts it on the work item's primary object, marked as this run's question, and records it in the run's `status.questions`. Only TaskSpecs that allow `question.ask` can use it | API |
 | `factory label add\|remove --name L [--target ref]` | | API |
 | `factory issue create --title T --body-file f [--labels …]` | returns ref | API |
 | `factory issue sub-add --parent N --child N` | | API |

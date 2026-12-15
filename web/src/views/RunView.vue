@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { RouterLink } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 import { runTopic } from '@/api/stream';
 import RunEffects from '@/components/run/RunEffects.vue';
 import RunEnvironmentLog from '@/components/run/RunEnvironmentLog.vue';
@@ -21,6 +21,9 @@ import Message from '@/volt/Message.vue';
 const props = defineProps<{ id: string }>();
 
 const store = useRunsStore();
+const route = useRoute();
+/** `?redispatch=1` (a notification's link) opens the re-dispatch form on load. */
+const openRedispatch = computed(() => route.query.redispatch === '1');
 
 /** The transcript, or the environment log (a tab only when the run has one). */
 const tab = ref('transcript');
@@ -95,7 +98,12 @@ const stream = useStream(
       · attempt {{ run.spec.attempt }} of task
       <code class="text-xs">{{ run.spec.task }}</code>
     </PageHeader>
-    <RunControls :run="run" :running="running" class="mb-6" />
+    <RunControls
+      :run="run"
+      :running="running"
+      :open-redispatch="openRedispatch"
+      class="mb-6"
+    />
     <Message
       v-if="waiting"
       severity="warn"

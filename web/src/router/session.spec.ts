@@ -64,10 +64,10 @@ describe('installSessionGuard', () => {
 
   it('sends a user without a session to sign in, coming back after', async () => {
     server.use(http.get('/api/v1/auth/me', status(401)));
-    await router.push('/runs/run_1?tab=transcript');
+    await router.push('/runs/run_1?redispatch=1');
     expect(router.currentRoute.value.name).toBe('login');
     expect(router.currentRoute.value.query).toEqual({
-      returnTo: '/runs/run_1?tab=transcript',
+      returnTo: '/runs/run_1?redispatch=1',
     });
   });
 

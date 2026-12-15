@@ -53,12 +53,12 @@ All go through `POST /commands`, behind a confirm dialog that shows the exact co
 |---|---|---|
 | Pause / resume (global, provider, queue, work item) | header menu, pools view, work item | `{type: pause\|resume, target: {scope, name}}` |
 | Cancel run | run view | `{type: cancel, target: {task}}` |
-| Re-dispatch (optionally another harness/model) | run view | `{type: redispatch, target: {task}, args: {harness}}` |
+| Re-dispatch (optionally another harness/model, and guidance for the new run) | run view; `/runs/:id?redispatch=1` (the link in a notification) opens its form on load | `{type: redispatch, target: {task}, args: {harness, guidance}}` |
 | Resync catalog | catalog view | `{type: resync-catalog}` |
 
 ## Auth and session
 
-- On load `GET /auth/me`: `401` → router redirects to `/login`; `{login, isAdmin}` stored in `session` store.
+- On load `GET /auth/me`: `401` → router redirects to `/login`; `{login, isAdmin}` stored in `session` store. The redirect carries the full path and query as `returnTo`, through the OAuth round trip, so a deep link such as `/runs/:id?redispatch=1` survives sign-in.
 - Read-only for org members; controls hidden and the command buttons disabled when `!isAdmin` (server enforces anyway).
 
 ## Non-functional

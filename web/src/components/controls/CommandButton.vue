@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import type { Schemas } from '@/api/client';
 import { useSessionStore } from '@/stores/session';
 import SecondaryButton from '@/volt/SecondaryButton.vue';
@@ -12,7 +12,7 @@ import type { Command } from './commands';
  */
 defineOptions({ inheritAttrs: false });
 
-defineProps<{
+const props = defineProps<{
   label: string;
   /** The dialog's title, a question: "Pause queue triage?". */
   title: string;
@@ -20,12 +20,17 @@ defineProps<{
   /** The dialog's confirm button; the button's label by default. */
   confirmLabel?: string;
   invalid?: boolean;
+  /** Opens the dialog as soon as the button shows (a deep link to the form). */
+  openOnMount?: boolean;
 }>();
 
 const emit = defineEmits<{ accepted: [Schemas['CommandAccepted']] }>();
 
 const session = useSessionStore();
 const open = ref(false);
+onMounted(() => {
+  if (props.openOnMount && session.canAct) open.value = true;
+});
 </script>
 
 <template>
