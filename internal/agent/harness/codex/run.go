@@ -64,6 +64,11 @@ func (a *Adapter) Run(ctx context.Context, ws harness.Workspace, t v1alpha1.Task
 	if werr := writeSession(home, s); werr != nil && err == nil {
 		err = werr
 	}
+	var auth string
+	if h := t.Spec.Harness; h != nil && h.Resolved != nil {
+		auth = h.Resolved.Auth
+	}
+	a.reportThreadUsage(ctx, ws, auth, threadID, sink)
 	return raw, err
 }
 

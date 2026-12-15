@@ -3,6 +3,7 @@ package vmrun
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -22,6 +23,11 @@ type adapterOptions struct {
 	Binaries map[string]string
 	// Clock stamps the adapter's events (and codex's placeholder login).
 	Clock clock.Clock
+	// ChatGPTBase is where codex asks its thread's estimated cost after a ChatGPT run
+	// (codex.DefaultChatGPTBase in a workspace); "" asks nothing.
+	ChatGPTBase string
+	// Logger takes the adapters' debug logs; nil discards them.
+	Logger *slog.Logger
 }
 
 // taskAdapters builds the adapters for b's task: only its harness (workspace-run.md §Sequence,
@@ -50,7 +56,7 @@ func taskAdapters(b *runbundle.Bundle, o adapterOptions) (map[string]harness.Ada
 			return nil, errors.New("a codex task's bundle has no codex account")
 		}
 		acct := *b.Manifest.Codex
-		ad = codex.New(codex.Options{Config: cfg, Binary: bin, Clock: o.Clock, Account: &acct})
+		ad = codex.New(codex.Options{Config: cfg, Binary: bin, Clock: o.Clock, Account: &acct, ChatGPTBase: o.ChatGPTBase, Logger: o.Logger})
 	case config.HarnessOpenCode:
 		m := b.Manifest.Model
 		if m == nil {

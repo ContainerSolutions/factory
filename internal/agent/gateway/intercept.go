@@ -104,6 +104,9 @@ func (g *Gateway) forwardIntercepted(w http.ResponseWriter, r *http.Request, d p
 	if d.Class == policy.ChatGPT && rec.Injected == InjectedChatGPT && g.cfg.ChatGPTUnauthorized != nil {
 		tr = &chatgptRetry{next: g.upstream, unauthorized: g.cfg.ChatGPTUnauthorized, log: g.log}
 	}
+	if d.Class == policy.ChatGPT {
+		tr = planTransport{next: tr, g: g}
+	}
 	g.proxy(w, r, rec, tr, func(out *http.Request) {
 		out.URL = &url.URL{Scheme: "https", Host: host, Path: r.URL.Path, RawPath: r.URL.RawPath, RawQuery: r.URL.RawQuery}
 		out.Host = d.Target.Host

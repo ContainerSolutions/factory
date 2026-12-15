@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,10 +12,15 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -22,8 +28,10 @@ import (
 
 	"github.com/ContainerSolutions/factory/internal/agent/config"
 	"github.com/ContainerSolutions/factory/internal/agent/gateway"
+	"github.com/ContainerSolutions/factory/internal/agent/gateway/ca"
 	"github.com/ContainerSolutions/factory/internal/agent/gateway/policy"
 	"github.com/ContainerSolutions/factory/internal/agent/gitcred"
+	"github.com/ContainerSolutions/factory/internal/agent/harness"
 	"github.com/ContainerSolutions/factory/internal/agent/harness/fake"
 	"github.com/ContainerSolutions/factory/internal/agent/harness/harnesstest"
 	"github.com/ContainerSolutions/factory/internal/agent/login"
@@ -242,6 +250,8 @@ type rig struct {
 	mu     sync.Mutex
 	gwAddr string         // the gateway's real listener
 	gwCfg  gateway.Config // the Config the gateway was built from
+	// gwMut, when set, changes the gateway's Config before it is built.
+	gwMut func(*gateway.Config)
 }
 
 func newRig(t *testing.T, h v1alpha1.HarnessResolved, script vmScript) *rig {
@@ -280,6 +290,9 @@ func (r *rig) run(ctx context.Context) runner.Outcome {
 	}
 	rn.newGateway = func(c gateway.Config) (*gateway.Gateway, error) {
 		r.mu.Lock()
+		if r.gwMut != nil {
+			r.gwMut(&c)
+		}
 		r.gwCfg = c
 		r.mu.Unlock()
 		return gateway.New(c)
@@ -1084,4 +1097,197 @@ func TestRunnerDeadlines(t *testing.T) {
 			t.Errorf("outcome %+v", out)
 		}
 	})
+}
+
+// TestHostUsage: the VM's plan readings are bounded on the host, so a VM can't park a harness
+// (last 1000, resetsAt in 2100); a harness whose readings come from the gateway keeps only the
+// gateway's.
+func TestHostUsage(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	week := func(first, last float64, resets time.Time) v1alpha1.PlanUsage {
+		return v1alpha1.PlanUsage{Window: v1alpha1.PlanSevenDay, First: first, Last: last, ResetsAt: resets}
+	}
+	five := func(first, last float64, resets time.Time) v1alpha1.PlanUsage {
+		return v1alpha1.PlanUsage{Window: v1alpha1.PlanFiveHour, First: first, Last: last, ResetsAt: resets}
+	}
+	inDays := now.Add(3 * 24 * time.Hour)
+	far := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+	claude := &v1alpha1.HarnessResolved{Name: config.HarnessClaudeCode, Auth: "subscription"}
+	codex := &v1alpha1.HarnessResolved{Name: config.HarnessCodex, Auth: "subscription"}
+	tests := []struct {
+		name   string
+		h      *v1alpha1.HarnessResolved
+		vm, gw []v1alpha1.PlanUsage
+		want   []v1alpha1.PlanUsage
+	}{
+		{"claude's readings kept", claude, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}, nil, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}},
+		{"first and last clamped", claude, []v1alpha1.PlanUsage{week(-0.5, 1000, inDays)}, nil, []v1alpha1.PlanUsage{week(0, 2, inDays)}},
+		{"a reset in 2100 dropped", claude, []v1alpha1.PlanUsage{week(0.2, 1000, far)}, nil, nil},
+		{"a five-hour reset 6h ahead dropped", claude, []v1alpha1.PlanUsage{five(0.1, 0.2, now.Add(6*time.Hour)), week(0.2, 0.3, inDays)}, nil, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}},
+		{"a five-hour reset 4h ahead kept", claude, []v1alpha1.PlanUsage{five(0.1, 0.2, now.Add(4*time.Hour))}, nil, []v1alpha1.PlanUsage{five(0.1, 0.2, now.Add(4*time.Hour))}},
+		{"an unknown window dropped", claude, []v1alpha1.PlanUsage{{Window: "monthly", First: 0.1, Last: 0.2, ResetsAt: inDays}}, nil, nil},
+		{"codex: only the gateway's", codex, []v1alpha1.PlanUsage{week(0.2, 1000, inDays), five(0, 1, now.Add(time.Hour))}, []v1alpha1.PlanUsage{week(0.2, 0.25, inDays)}, []v1alpha1.PlanUsage{week(0.2, 0.25, inDays)}},
+		{"codex without gateway readings", codex, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}, nil, nil},
+		{"opencode on a ChatGPT login: only the gateway's", &v1alpha1.HarnessResolved{Name: config.HarnessOpenCode, Auth: "subscription"}, []v1alpha1.PlanUsage{week(0.2, 0.9, inDays)}, []v1alpha1.PlanUsage{week(0.2, 0.25, inDays)}, []v1alpha1.PlanUsage{week(0.2, 0.25, inDays)}},
+		{"self-hosted opencode keeps the VM's", &v1alpha1.HarnessResolved{Name: config.HarnessOpenCode, Auth: "selfHosted"}, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}, nil, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}},
+		{"the gateway's window wins", claude, []v1alpha1.PlanUsage{week(0.2, 0.9, inDays), five(0.1, 0.2, now.Add(time.Hour))}, []v1alpha1.PlanUsage{week(0.2, 0.25, inDays)}, []v1alpha1.PlanUsage{five(0.1, 0.2, now.Add(time.Hour)), week(0.2, 0.25, inDays)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := &v1alpha1.Result{Harness: &v1alpha1.ResultHarness{PlanUsage: tt.vm}}
+			hostUsage(res, tt.h, tt.gw, nil, now)
+			if !slices.Equal(res.Harness.PlanUsage, tt.want) {
+				t.Fatalf("plan usage = %+v, want %+v", res.Harness.PlanUsage, tt.want)
+			}
+		})
+	}
+	hostUsage(nil, claude, nil, nil, now)
+}
+
+// TestHostUsageBlockAndCost: codex's estimatedCostUSD is the gateway's (none without one),
+// another harness's is the VM's, and a Result without a harness block gets one when the gateway
+// has readings (TestRunnerHostUsage covers the gateway's cost and plan through a run).
+func TestHostUsageBlockAndCost(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	codex := &v1alpha1.HarnessResolved{Name: config.HarnessCodex, Auth: "subscription"}
+	claude := &v1alpha1.HarnessResolved{Name: config.HarnessClaudeCode, Auth: "subscription"}
+	block := func(name string, estimate *float64) *v1alpha1.ResultHarness {
+		return &v1alpha1.ResultHarness{Name: name, Auth: "subscription", Usage: v1alpha1.Usage{InputTokens: 10, EstimatedCostUSD: estimate}}
+	}
+	tests := []struct {
+		name string
+		h    *v1alpha1.HarnessResolved
+		in   *v1alpha1.ResultHarness
+		gw   []v1alpha1.PlanUsage
+		cost *float64
+		want *v1alpha1.ResultHarness
+	}{
+		{"codex: no gateway cost", codex, block("codex", ptrTo(1e9)), nil, nil, block("codex", nil)},
+		{"claude: the VM's cost", claude, block("claude-code", ptrTo(2.0)), nil, nil, block("claude-code", ptrTo(2.0))},
+		{"codex: no block, only a gateway cost", codex, nil, nil, ptrTo(1.5), &v1alpha1.ResultHarness{Name: "codex", Auth: "subscription", Usage: v1alpha1.Usage{EstimatedCostUSD: ptrTo(1.5)}}},
+		{"codex: no block, no gateway readings", codex, nil, nil, nil, nil},
+		{"claude: no block, no gateway readings", claude, nil, nil, ptrTo(1.5), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := &v1alpha1.Result{Harness: tt.in}
+			hostUsage(res, tt.h, tt.gw, tt.cost, now)
+			if !reflect.DeepEqual(res.Harness, tt.want) {
+				t.Fatalf("harness = %+v, want %+v", res.Harness, tt.want)
+			}
+		})
+	}
+}
+
+// fixedResolver resolves every name to addr.
+type fixedResolver struct{ addr netip.Addr }
+
+func (f fixedResolver) LookupNetIP(context.Context, string, string) ([]netip.Addr, error) {
+	return []netip.Addr{f.addr}, nil
+}
+
+// TestRunnerHostUsage: a codex run's plan usage and estimated cost are what the gateway read from
+// the chatgpt.com responses it forwarded, whatever the VM's Result says (last 1000 with a reset in
+// 2100, a $1e9 estimate) or leaves out, and on a failed run too.
+func TestRunnerHostUsage(t *testing.T) {
+	t.Parallel()
+	resets := time.Now().Add(72 * time.Hour).Truncate(time.Second).UTC()
+	upCA, err := ca.Generate(context.Background(), filepath.Join(t.TempDir(), "up-ca"), clock.Real{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// chatgpt.com: a codex request's rate-limit headers carry the used percent the test asks for.
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/backend-api/wham/usage/thread_usage/query" {
+			_, _ = io.WriteString(w, `{"threads":[{"thread_id":"th_1","estimated_usage_usd_micros":1234567}]}`)
+			return
+		}
+		w.Header().Set("X-Codex-Secondary-Used-Percent", r.Header.Get("X-Test-Used"))
+		w.Header().Set("X-Codex-Secondary-Window-Minutes", "10080")
+		w.Header().Set("X-Codex-Secondary-Reset-At", strconv.FormatInt(resets.Unix(), 10))
+		_, _ = io.WriteString(w, "{}")
+	}))
+	srv.TLS = &tls.Config{GetCertificate: func(h *tls.ClientHelloInfo) (*tls.Certificate, error) { return upCA.Leaf(h.ServerName) }}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	up := netip.MustParseAddrPort(srv.Listener.Addr().String())
+
+	far := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+	vmBlock := &v1alpha1.ResultHarness{Name: "codex", Auth: "subscription", Usage: v1alpha1.Usage{InputTokens: 10, EstimatedCostUSD: ptrTo(1e9)},
+		PlanUsage: []v1alpha1.PlanUsage{{Window: v1alpha1.PlanSevenDay, First: 0.2, Last: 1000, ResetsAt: far}}}
+	withBlock := doneResult()
+	withBlock.Harness = vmBlock
+	otherTask := doneResult()
+	otherTask.Task = "tsk_other"
+	otherTask.Harness = vmBlock
+	tests := []struct {
+		name   string
+		result *v1alpha1.Result // the VM's, with a done outcome
+		status string           // the run's
+		usage  v1alpha1.Usage
+	}{
+		{"an unbounded harness block", withBlock, runner.StatusDone, v1alpha1.Usage{InputTokens: 10, EstimatedCostUSD: ptrTo(1.234567)}},
+		{"no harness block", doneResult(), runner.StatusDone, v1alpha1.Usage{EstimatedCostUSD: ptrTo(1.234567)}},
+		{"a failed run (another task's result)", otherTask, runner.StatusFailed, v1alpha1.Usage{EstimatedCostUSD: ptrTo(1.234567)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			o := runbundle.Outcome{Status: runner.StatusDone, Result: tt.result}
+			// The VM: two codex requests and the thread usage query, through the gateway.
+			r := newRig(t, v1alpha1.HarnessResolved{Name: "codex", Auth: "subscription", Model: "m"}, func(ctx context.Context, r *rig, out string, enc *runbundle.Encoder) error {
+				r.mu.Lock()
+				proxy, pool := r.gwAddr, r.gwCfg.CA.Pool()
+				r.mu.Unlock()
+				client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+					Proxy:           http.ProxyURL(&url.URL{Scheme: "http", Host: proxy}),
+					TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+				}}
+				for _, c := range []struct{ path, body, used string }{
+					{"/backend-api/codex/responses", "{}", "20"},
+					{"/backend-api/codex/responses", "{}", "25"},
+					{"/backend-api/wham/usage/thread_usage/query", `{"thread_ids":["th_1"]}`, ""},
+				} {
+					req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://chatgpt.com"+c.path, strings.NewReader(c.body))
+					req.Header.Set("Authorization", "Bearer "+harness.Placeholder)
+					req.Header.Set("X-Test-Used", c.used)
+					res, err := client.Do(req)
+					if err != nil {
+						return err
+					}
+					_, _ = io.Copy(io.Discard, res.Body)
+					_ = res.Body.Close()
+					if res.StatusCode != http.StatusOK {
+						return fmt.Errorf("%s: HTTP %d", c.path, res.StatusCode)
+					}
+				}
+				client.CloseIdleConnections()
+				writeOutcome(r.t, out, o)
+				return enc.Encode(runbundle.OutcomeEvent(o))
+			})
+			if err := login.ForStateDir(r.state).SaveCodex(login.Codex{AccessToken: codexToken, AccountID: "acct_1", UserID: "user_1", PlanType: "pro"}); err != nil {
+				t.Fatal(err)
+			}
+			r.gwMut = func(c *gateway.Config) {
+				// The test's own requests come from loopback, which isn't the host's here.
+				c.Clients = append(c.Clients, gwAddr)
+				c.InterfaceAddrs = func() ([]net.Addr, error) {
+					return []net.Addr{&net.IPNet{IP: net.ParseIP("192.168.64.1"), Mask: net.CIDRMask(24, 32)}}, nil
+				}
+				c.Resolver = fixedResolver{addr: up.Addr()}
+				c.UpstreamRoots = upCA.Pool()
+				c.UpstreamPort = up.Port()
+				c.Egress.OpenAddrs = []netip.AddrPort{up}
+			}
+			out := r.run(context.Background())
+			if out.Status != tt.status || out.Result == nil || out.Result.Harness == nil {
+				t.Fatalf("outcome %+v (summary %q), want %s with a harness block", out, summaryOf(out), tt.status)
+			}
+			h := out.Result.Harness
+			want := []v1alpha1.PlanUsage{{Window: v1alpha1.PlanSevenDay, First: 0.2, Last: 0.25, ResetsAt: resets}}
+			if h.Name != "codex" || h.Auth != "subscription" || !reflect.DeepEqual(h.PlanUsage, want) || !reflect.DeepEqual(h.Usage, tt.usage) {
+				t.Fatalf("harness %+v (plan %+v, usage %+v), want the gateway's plan %+v and usage %+v", h, h.PlanUsage, h.Usage, want, tt.usage)
+			}
+		})
+	}
 }

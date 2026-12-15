@@ -18,6 +18,7 @@ import (
 
 	"github.com/ContainerSolutions/factory/internal/agent/envrun"
 	"github.com/ContainerSolutions/factory/internal/agent/harness"
+	"github.com/ContainerSolutions/factory/internal/agent/harness/codex"
 	"github.com/ContainerSolutions/factory/internal/agent/pipeline"
 	"github.com/ContainerSolutions/factory/internal/agent/runbundle"
 	"github.com/ContainerSolutions/factory/internal/agent/runner"
@@ -156,7 +157,7 @@ func (r *vm) run(ctx context.Context) int {
 		return r.fail(ctx, runner.ReasonEnvironmentError, err)
 	}
 	job := JobFromBundle(r.b, r.d.clock.Now(), r.o.remaining)
-	adapters, err := r.d.adapters(r.b, adapterOptions{Binaries: r.o.bins, Clock: r.d.clock})
+	adapters, err := r.d.adapters(r.b, adapterOptions{Binaries: r.o.bins, Clock: r.d.clock, ChatGPTBase: codex.DefaultChatGPTBase, Logger: r.log})
 	if err != nil {
 		return r.fail(ctx, runner.ReasonHarnessError, fmt.Errorf("adapters: %w", err))
 	}
