@@ -1,0 +1,3 @@
+lisa-addressed:
+- nextPlanShare keeps the high-water mark on PlanShare.highest (#298), not scheduler-side state: it rides the agent's status, which syncAgent already writes under the agent's lock.
+- A reading from an older window returns false (no write), so a late run can't reset the share.
