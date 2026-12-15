@@ -4,3 +4,6 @@ lisa-design:
 - Base rebuild needs no stored hash: scriptSHA256/contextSHA256 are computed from the embedded base.sh, so host init rebuilds; vm_test.go's digest pins move with base.sh.
 - Historical "read from rust-v0.163.0" provenance notes stay; only statements naming 0.163.0 as the current pin changed.
 - model_not_in_accessible_catalog fix is UNVERIFIED: gpt-6.3-astra has minimal_client_version 0.177.0 in the bundled catalog and codex sends its version (models client_version, User-Agent, x-codex-turn-metadata); the gateway forwards all of it unchanged.
+
+lisa-selfreview:
+pass 1 (strict): no findings. Checked CORE/GO/FACTORY rules for the diff (pins, comments, docs, two test literals). Gate: check-generated, catalog, openapi-lint pass; tests pass except TestBaseScriptRuns (fails identically on origin/main on macOS: /etc/os-release missing; Linux CI runs it); local golangci-lint 2.15.0/go1.27 flags 5 pre-existing issues in untouched files (main CI lint green).
