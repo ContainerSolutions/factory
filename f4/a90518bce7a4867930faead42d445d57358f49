@@ -3,3 +3,6 @@ lisa-design:
 - PlanWindow is an enum (five_hour, seven_day): the only rateLimitType values the claude-code parser reads.
 - No ReadableSchema bump: stack A's pending ReadableSchema 2 has not shipped, so the new stored fields join it (internal/store/schema.go's rule).
 - AbandonRequest.harness is hand-written in api/openapi.yaml (AbandonRequest isn't a v1alpha1 type).
+
+lisa-selfreview:
+- pass 1 (PR1 contracts): checked FACTORY-CONTRACT-001/GEN-001 (contract-only diff, make generate + npm run gen:api output committed), store schema golden; no findings.
