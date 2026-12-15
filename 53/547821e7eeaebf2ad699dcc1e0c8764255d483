@@ -1,0 +1,3 @@
+lisa-addressed:
+- hostPlanUsage replaces withGatewayPlan (#300 review, Must-fix): bounds on the host as ClampThrottle does for throttles. first/last in [0, 2]; a reading whose resetsAt is past now + its window's length + 1 minute (clock skew) or whose window is unknown is dropped. A past resetsAt is kept: the dispatcher already ignores it.
+- gatewayPlan: codex, and opencode with auth subscription, count only the gateway's readings (the VM's are dropped even when the gateway read none).
