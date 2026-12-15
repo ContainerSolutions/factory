@@ -4,12 +4,14 @@
     {
       "InputTokens": 5000,
       "OutputTokens": 300,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     },
     {
       "InputTokens": 7000,
       "OutputTokens": 400,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     }
   ],
   "rateLimited": null,

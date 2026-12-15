@@ -55,22 +55,26 @@
     {
       "InputTokens": 120000,
       "OutputTokens": 300,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     },
     {
       "InputTokens": 98000,
       "OutputTokens": 500,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     },
     {
       "InputTokens": 3900,
       "OutputTokens": 300,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     },
     {
       "InputTokens": 4240,
       "OutputTokens": 60,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     }
   ]
 }

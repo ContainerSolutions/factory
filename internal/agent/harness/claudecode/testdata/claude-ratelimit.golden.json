@@ -21,7 +21,8 @@
     {
       "InputTokens": 4003,
       "OutputTokens": 10,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     }
   ],
   "rateLimited": [

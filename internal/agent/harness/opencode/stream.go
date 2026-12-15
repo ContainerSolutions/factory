@@ -57,7 +57,10 @@ type event struct {
 		Text   string  `json:"text"`
 		Tool   string  `json:"tool"`
 		Tokens *tokens `json:"tokens"`
-		State  struct {
+		// Cost is the step's cost in USD (step_finish): the provider's, or models.dev's price
+		// times the tokens; 0 on a ChatGPT login and on an unpriced (self-hosted) model.
+		Cost  float64 `json:"cost"`
+		State struct {
 			Input toolInput `json:"input"`
 		} `json:"state"`
 	} `json:"part"`
@@ -105,9 +108,13 @@ func (p *parser) line(b []byte) {
 		p.recovered = p.lastError != ""
 		t := ev.Part.Tokens
 		in, out := int64(t.Input+t.Cache.Read+t.Cache.Write), int64(t.Output+t.Reasoning)
-		if in > 0 || out > 0 {
-			// A self-hosted model has no price: no cost.
-			p.sink.Usage(harness.UsageDelta{InputTokens: in, OutputTokens: out})
+		d := harness.UsageDelta{InputTokens: in, OutputTokens: out}
+		if c := ev.Part.Cost; c > 0 {
+			// The run's estimated cost is the sum of its steps'; none when every one is 0.
+			d.EstimatedCostUSD = &c
+		}
+		if in > 0 || out > 0 || d.EstimatedCostUSD != nil {
+			p.sink.Usage(d)
 		}
 	case ev.Type == evToolUse && ev.Part != nil:
 		p.progress(harness.KindTool, toolSummary(ev.Part.Tool, ev.Part.State.Input), now)

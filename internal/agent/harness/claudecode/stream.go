@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/ContainerSolutions/factory/internal/agent/harness"
 	"github.com/ContainerSolutions/factory/internal/agent/harness/clirun"
+	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
 	"github.com/ContainerSolutions/factory/internal/clock"
 )
 
@@ -19,7 +21,11 @@ import (
 //   - each new top-level assistant message is one turn; its text a message event, each
 //     tool_use a tool event (subagents' tools too), TodoWrite a "plan: n/m done" message;
 //   - usage is streamed per message (input including the cached tokens), and the result's
-//     totals top it up; the cost counts only for API-key runs;
+//     totals top it up; the cost counts only for API-key runs, and is a subscription run's
+//     estimated cost otherwise;
+//   - a rate_limit_event with a utilization is a plan reading of its window (five_hour,
+//     seven_day). UNVERIFIED how often claude sends one with utilization (our fixture has it on
+//     allowed_warning): this is the one place that reads it;
 //   - the result says how the run ended: a limit (max turns, budget), a failure, the final
 //     text and the structured output;
 //   - a rate_limit_event that rejected the run, an assistant message refused for the rate
@@ -88,9 +94,10 @@ type event struct {
 	} `json:"permission_denials"`
 	// rate_limit_event
 	RateLimitInfo *struct {
-		Status        string `json:"status"`
-		ResetsAt      int64  `json:"resetsAt"`
-		RateLimitType string `json:"rateLimitType"`
+		Status        string   `json:"status"`
+		ResetsAt      int64    `json:"resetsAt"`
+		RateLimitType string   `json:"rateLimitType"`
+		Utilization   *float64 `json:"utilization"`
 	} `json:"rate_limit_info"`
 }
 
@@ -211,7 +218,7 @@ func (p *parser) assistant(ev event, raw []byte, now time.Time) {
 		u := m.Usage.tokens()
 		cur := tokens{in: max(prev.in, u.in), out: max(prev.out, u.out)}
 		p.messages[m.ID] = cur
-		p.usage(tokens{in: cur.in - prev.in, out: cur.out - prev.out}, nil)
+		p.usage(tokens{in: cur.in - prev.in, out: cur.out - prev.out}, nil, nil)
 	}
 	for _, b := range blocks {
 		switch b.Type {
@@ -257,12 +264,17 @@ func (p *parser) result(ev event, raw []byte, now time.Time) {
 		tot := ev.Usage.tokens()
 		d = tokens{in: max(0, tot.in-p.streamed.in), out: max(0, tot.out-p.streamed.out)}
 	}
-	var cost *float64
-	if p.apiKey && ev.TotalCostUSD != nil {
+	var cost, estimated *float64
+	if ev.TotalCostUSD != nil {
 		c := *ev.TotalCostUSD
-		cost = &c
+		switch {
+		case p.apiKey:
+			cost = &c
+		case c > 0: // a subscription run's 0 is no estimate
+			estimated = &c
+		}
 	}
-	p.usage(d, cost)
+	p.usage(d, cost, estimated)
 	if hasItems(ev.StructuredOutput) {
 		p.structured = bytes.Clone(ev.StructuredOutput)
 	}
@@ -299,6 +311,9 @@ func (p *parser) rateLimitEvent(ev event, raw []byte, now time.Time) {
 	if info == nil {
 		return
 	}
+	if w := v1alpha1.PlanWindow(info.RateLimitType); info.Utilization != nil && info.ResetsAt > 0 && slices.Contains(v1alpha1.PlanWindows(), w) {
+		p.sink.PlanUsage(harness.PlanReading{Window: w, Utilization: *info.Utilization, ResetsAt: time.Unix(info.ResetsAt, 0).UTC()})
+	}
 	switch info.Status {
 	case rateLimitWarning:
 		p.progress(harness.KindMessage, "nearing the usage limit ("+info.RateLimitType+")", now)
@@ -332,13 +347,13 @@ func (p *parser) fail(msg string, raw []byte, now time.Time, limit bool) {
 	p.sink.RateLimited(p.until)
 }
 
-func (p *parser) usage(d tokens, cost *float64) {
-	if d.in == 0 && d.out == 0 && cost == nil {
+func (p *parser) usage(d tokens, cost, estimated *float64) {
+	if d.in == 0 && d.out == 0 && cost == nil && estimated == nil {
 		return
 	}
 	p.streamed.in += d.in
 	p.streamed.out += d.out
-	p.sink.Usage(harness.UsageDelta{InputTokens: d.in, OutputTokens: d.out, CostUSD: cost})
+	p.sink.Usage(harness.UsageDelta{InputTokens: d.in, OutputTokens: d.out, CostUSD: cost, EstimatedCostUSD: estimated})
 }
 
 func (p *parser) progress(kind, summary string, at time.Time) {

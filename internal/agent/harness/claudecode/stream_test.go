@@ -24,17 +24,18 @@ var t0 = time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)
 
 // parsed is a golden: what the parser reported for one recorded stream.
 type parsed struct {
-	Progress    []goldenEvent        `json:"progress"`
-	Usage       []harness.UsageDelta `json:"usage"`
-	RateLimited []time.Time          `json:"rateLimited"`
-	SessionID   string               `json:"sessionId"`
-	Turns       int                  `json:"turns"`
-	Result      string               `json:"result"`
-	Failed      bool                 `json:"failed"`
-	LastError   string               `json:"lastError"`
-	Limit       string               `json:"limit"`
-	Fatal       string               `json:"fatal"`
-	Stopped     bool                 `json:"stopped"`
+	Progress    []goldenEvent         `json:"progress"`
+	Usage       []harness.UsageDelta  `json:"usage"`
+	RateLimited []time.Time           `json:"rateLimited"`
+	PlanUsage   []harness.PlanReading `json:"planUsage,omitempty"`
+	SessionID   string                `json:"sessionId"`
+	Turns       int                   `json:"turns"`
+	Result      string                `json:"result"`
+	Failed      bool                  `json:"failed"`
+	LastError   string                `json:"lastError"`
+	Limit       string                `json:"limit"`
+	Fatal       string                `json:"fatal"`
+	Stopped     bool                  `json:"stopped"`
 }
 
 type goldenEvent struct {
@@ -59,7 +60,7 @@ func parseFile(t *testing.T, path string, apiKey bool) parsed {
 	for i, l := range s.Limits {
 		s.Limits[i] = l.UTC() // goldens don't depend on the machine's zone
 	}
-	out := parsed{Usage: s.Usages, RateLimited: s.Limits, SessionID: p.sessionID, Turns: p.turns, Result: string(p.finalResult()),
+	out := parsed{Usage: s.Usages, RateLimited: s.Limits, PlanUsage: s.Plan, SessionID: p.sessionID, Turns: p.turns, Result: string(p.finalResult()),
 		Failed: p.failed, LastError: p.lastError, Fatal: p.fatal, Stopped: stopped}
 	if p.limit != nil {
 		out.Limit = p.limit.Limit

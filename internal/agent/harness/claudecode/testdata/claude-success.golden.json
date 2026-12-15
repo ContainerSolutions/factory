@@ -49,32 +49,44 @@
     {
       "InputTokens": 12003,
       "OutputTokens": 5,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     },
     {
       "InputTokens": 0,
       "OutputTokens": 75,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     },
     {
       "InputTokens": 12305,
       "OutputTokens": 200,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     },
     {
       "InputTokens": 12554,
       "OutputTokens": 120,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     },
     {
       "InputTokens": 12652,
       "OutputTokens": 90,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     },
     {
       "InputTokens": 12701,
       "OutputTokens": 20,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
+    },
+    {
+      "InputTokens": 0,
+      "OutputTokens": 0,
+      "CostUSD": null,
+      "EstimatedCostUSD": 0.1834
     }
   ],
   "rateLimited": null,

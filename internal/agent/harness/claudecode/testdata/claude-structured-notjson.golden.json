@@ -17,12 +17,14 @@
     {
       "InputTokens": 60471,
       "OutputTokens": 2,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     },
     {
       "InputTokens": 773503,
       "OutputTokens": 8516,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": 0.40239220000000003
     }
   ],
   "rateLimited": null,

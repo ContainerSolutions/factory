@@ -25,11 +25,19 @@
     {
       "InputTokens": 3004,
       "OutputTokens": 25,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     }
   ],
   "rateLimited": [
     "2026-10-19T13:30:00Z"
+  ],
+  "planUsage": [
+    {
+      "Window": "five_hour",
+      "Utilization": 0.91,
+      "ResetsAt": "2026-10-19T13:30:00Z"
+    }
   ],
   "sessionId": "5d3b1f0e-8c2a-4e57-9b1d-2a6c7e9f0a11",
   "turns": 1,

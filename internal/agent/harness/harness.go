@@ -48,6 +48,17 @@ type EventSink interface {
 	// RateLimited says the harness's plan limit is hit until the given time (zero when
 	// unknown): the pipeline stops the run and hands the task back as throttled.
 	RateLimited(until time.Time)
+	// PlanUsage is one reading of the plan's utilisation of a window, from a harness that
+	// reports it; the pipeline keeps each window's first and last for the Result.
+	PlanUsage(PlanReading)
+}
+
+// PlanReading is the plan's utilisation (0–1) of one window (v1alpha1.PlanWindow) and when
+// the window resets.
+type PlanReading struct {
+	Window      v1alpha1.PlanWindow
+	Utilization float64
+	ResetsAt    time.Time
 }
 
 // Progress event kinds.
@@ -69,11 +80,14 @@ type ProgressEvent struct {
 	At      time.Time
 }
 
-// UsageDelta is usage since the previous report. CostUSD is nil for subscription runs.
+// UsageDelta is usage since the previous report. CostUSD is nil for subscription runs;
+// EstimatedCostUSD is what a subscription run would have cost when the harness reports it,
+// nil otherwise. It counts against no limit.
 type UsageDelta struct {
-	InputTokens  int64
-	OutputTokens int64
-	CostUSD      *float64
+	InputTokens      int64
+	OutputTokens     int64
+	CostUSD          *float64
+	EstimatedCostUSD *float64
 }
 
 // Raw is what one Run or Repair produced.
