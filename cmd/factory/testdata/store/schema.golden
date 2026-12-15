@@ -177,6 +177,9 @@ Debounce .spec.then[].notify.to[].channel.provider string
 Debounce .spec.then[].notify.to[].group string
 Debounce .spec.then[].notify.to[].item string
 Debounce .spec.then[].notify.to[].via string
+Debounce .spec.then[].redispatch object
+Debounce .spec.then[].redispatch.guidance any
+Debounce .spec.then[].redispatch.task string
 Debounce .spec.then[].set object
 Debounce .spec.then[].set.key string
 Debounce .spec.then[].set.value any
