@@ -25,8 +25,9 @@ func (s *sink) Progress(e harness.ProgressEvent) {
 	s.progress = append(s.progress, e)
 	s.mu.Unlock()
 }
-func (s *sink) Usage(u harness.UsageDelta) { s.mu.Lock(); s.usage = append(s.usage, u); s.mu.Unlock() }
-func (s *sink) RateLimited(t time.Time)    { s.mu.Lock(); s.limited = append(s.limited, t); s.mu.Unlock() }
+func (s *sink) Usage(u harness.UsageDelta)  { s.mu.Lock(); s.usage = append(s.usage, u); s.mu.Unlock() }
+func (s *sink) RateLimited(t time.Time)     { s.mu.Lock(); s.limited = append(s.limited, t); s.mu.Unlock() }
+func (*sink) PlanUsage(harness.PlanReading) {}
 
 func TestAdapter(t *testing.T) {
 	dir := t.TempDir()

@@ -589,6 +589,7 @@ func (r *run) harnessInfo(u v1alpha1.Usage) *v1alpha1.ResultHarness {
 		Name: h.Name, Version: h.Version, Auth: h.Auth,
 		EffectiveConfig: v1alpha1.EffectiveConfig{Model: h.Model, ReasoningEffort: h.ReasoningEffort},
 		Usage:           u,
+		PlanUsage:       r.mon.plan.Usage(r.log),
 	}
 }
 
@@ -651,8 +652,11 @@ type monitor struct {
 	turns    int
 	in, out  int64
 	cost     *float64
+	estimate *float64
 	cause    error
 	until    time.Time
+	// plan is each window's first and last reading.
+	plan harness.PlanTracker
 }
 
 var _ harness.EventSink = (*monitor)(nil)
@@ -692,19 +696,29 @@ func (m *monitor) Usage(u harness.UsageDelta) {
 	m.mu.Lock()
 	m.in += u.InputTokens
 	m.out += u.OutputTokens
-	if u.CostUSD != nil {
-		c := *u.CostUSD
-		if m.cost != nil {
-			c += *m.cost
-		}
-		m.cost = &c
-	}
+	m.cost = addCost(m.cost, u.CostUSD)
+	m.estimate = addCost(m.estimate, u.EstimatedCostUSD)
 	over := m.maxCost > 0 && m.cost != nil && *m.cost > m.maxCost
 	m.mu.Unlock()
 	if over {
 		m.stop(&harness.LimitError{Limit: harness.LimitCost, Detail: fmt.Sprintf("more than $%.2f", m.maxCost)})
 	}
 }
+
+// addCost is sum + d, nil while neither is set.
+func addCost(sum, d *float64) *float64 {
+	if d == nil {
+		return sum
+	}
+	c := *d
+	if sum != nil {
+		c += *sum
+	}
+	return &c
+}
+
+// PlanUsage implements harness.EventSink.
+func (m *monitor) PlanUsage(r harness.PlanReading) { m.plan.Add(r) }
 
 // RateLimited implements harness.EventSink.
 func (m *monitor) RateLimited(until time.Time) {
@@ -748,6 +762,10 @@ func (m *monitor) totals(wall time.Duration) v1alpha1.Usage {
 	if m.cost != nil {
 		c := *m.cost
 		u.CostUSD = &c
+	}
+	if m.estimate != nil && m.cost == nil {
+		e := *m.estimate
+		u.EstimatedCostUSD = &e
 	}
 	if wall > 0 {
 		u.WallClock = v1alpha1.Duration(wall.Round(time.Second).String())

@@ -42,6 +42,7 @@ type Recorder struct {
 	Events []harness.ProgressEvent
 	Usages []harness.UsageDelta
 	Limits []time.Time
+	Plan   []harness.PlanReading
 	// OnLimit runs on RateLimited (the pipeline cancels the run there).
 	OnLimit func()
 }
@@ -60,6 +61,13 @@ func (s *Recorder) Usage(u harness.UsageDelta) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Usages = append(s.Usages, u)
+}
+
+// PlanUsage implements harness.EventSink.
+func (s *Recorder) PlanUsage(r harness.PlanReading) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Plan = append(s.Plan, r)
 }
 
 // RateLimited implements harness.EventSink.

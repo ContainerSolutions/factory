@@ -25,12 +25,14 @@
     {
       "InputTokens": 1003,
       "OutputTokens": 8,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     },
     {
       "InputTokens": 1103,
       "OutputTokens": 8,
-      "CostUSD": null
+      "CostUSD": null,
+      "EstimatedCostUSD": null
     }
   ],
   "rateLimited": null,

@@ -621,6 +621,42 @@ func TestRunSchemaRepair(t *testing.T) {
 	f.checkClean("")
 }
 
+// The harness's plan readings reach the Result's harness.planUsage: a window's first and
+// last reading, and nothing for a window with a single one.
+func TestRunPlanUsage(t *testing.T) {
+	t.Parallel()
+	resets := time.Date(2026, 10, 23, 8, 0, 0, 0, time.UTC)
+	week := func(u float64) harness.PlanReading {
+		return harness.PlanReading{Window: v1alpha1.PlanSevenDay, Utilization: u, ResetsAt: resets}
+	}
+	tests := []struct {
+		name string
+		plan []harness.PlanReading
+		want []v1alpha1.PlanUsage
+	}{
+		{"two readings", []harness.PlanReading{week(0.2), week(0.25)}, []v1alpha1.PlanUsage{{Window: v1alpha1.PlanSevenDay, First: 0.2, Last: 0.25, ResetsAt: resets}}},
+		{"one reading", []harness.PlanReading{week(0.2)}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.adapter.Script = fake.Script{Turn: fake.Turn{Result: []byte(validResult), Plan: tt.plan}}
+			out, err := f.pipeline().Run(context.Background(), f.vmJob(f.task(), time.Now()), &sink{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out.Status != runner.StatusDone || out.Result == nil || out.Result.Harness == nil {
+				t.Fatalf("outcome %+v %+v", out, out.Result)
+			}
+			if got := out.Result.Harness.PlanUsage; !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("planUsage = %+v, want %+v", got, tt.want)
+			}
+			f.checkClean("")
+		})
+	}
+}
+
 func TestRunInvalidTwice(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

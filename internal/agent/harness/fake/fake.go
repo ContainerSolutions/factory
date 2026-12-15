@@ -20,9 +20,11 @@ const Name = "fake"
 
 // Turn is one scripted Run or Repair.
 type Turn struct {
-	// Events and Usage are reported to the sink in order (Usage after Events).
+	// Events, Usage and Plan are reported to the sink in order (Usage after Events, Plan
+	// after Usage).
 	Events []harness.ProgressEvent
 	Usage  []harness.UsageDelta
+	Plan   []harness.PlanReading
 	// Result, when non-nil, is written to the workspace's $FACTORY_RESULT file.
 	Result []byte
 	// Output is returned as Raw.Result (the harness's structured output).
@@ -157,6 +159,9 @@ func play(ctx context.Context, ws harness.Workspace, t Turn, prompt string, sink
 	}
 	for _, u := range t.Usage {
 		sink.Usage(u)
+	}
+	for _, r := range t.Plan {
+		sink.PlanUsage(r)
 	}
 	if t.Block {
 		<-ctx.Done()
