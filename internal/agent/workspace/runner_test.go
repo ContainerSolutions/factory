@@ -1085,3 +1085,49 @@ func TestRunnerDeadlines(t *testing.T) {
 		}
 	})
 }
+
+// TestHostPlanUsage: the VM's plan readings are bounded on the host, so a VM can't park a
+// harness (last 1000, resetsAt in 2100); a harness whose readings come from the gateway keeps
+// only the gateway's.
+func TestHostPlanUsage(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	week := func(first, last float64, resets time.Time) v1alpha1.PlanUsage {
+		return v1alpha1.PlanUsage{Window: v1alpha1.PlanSevenDay, First: first, Last: last, ResetsAt: resets}
+	}
+	five := func(first, last float64, resets time.Time) v1alpha1.PlanUsage {
+		return v1alpha1.PlanUsage{Window: v1alpha1.PlanFiveHour, First: first, Last: last, ResetsAt: resets}
+	}
+	inDays := now.Add(3 * 24 * time.Hour)
+	far := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+	claude := &v1alpha1.HarnessResolved{Name: config.HarnessClaudeCode, Auth: "subscription"}
+	codex := &v1alpha1.HarnessResolved{Name: config.HarnessCodex, Auth: "subscription"}
+	tests := []struct {
+		name   string
+		h      *v1alpha1.HarnessResolved
+		vm, gw []v1alpha1.PlanUsage
+		want   []v1alpha1.PlanUsage
+	}{
+		{"claude's readings kept", claude, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}, nil, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}},
+		{"first and last clamped", claude, []v1alpha1.PlanUsage{week(-0.5, 1000, inDays)}, nil, []v1alpha1.PlanUsage{week(0, 2, inDays)}},
+		{"a reset in 2100 dropped", claude, []v1alpha1.PlanUsage{week(0.2, 1000, far)}, nil, nil},
+		{"a five-hour reset 6h ahead dropped", claude, []v1alpha1.PlanUsage{five(0.1, 0.2, now.Add(6*time.Hour)), week(0.2, 0.3, inDays)}, nil, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}},
+		{"a five-hour reset 4h ahead kept", claude, []v1alpha1.PlanUsage{five(0.1, 0.2, now.Add(4*time.Hour))}, nil, []v1alpha1.PlanUsage{five(0.1, 0.2, now.Add(4*time.Hour))}},
+		{"an unknown window dropped", claude, []v1alpha1.PlanUsage{{Window: "monthly", First: 0.1, Last: 0.2, ResetsAt: inDays}}, nil, nil},
+		{"codex: only the gateway's", codex, []v1alpha1.PlanUsage{week(0.2, 1000, inDays), five(0, 1, now.Add(time.Hour))}, []v1alpha1.PlanUsage{week(0.2, 0.25, inDays)}, []v1alpha1.PlanUsage{week(0.2, 0.25, inDays)}},
+		{"codex without gateway readings", codex, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}, nil, nil},
+		{"opencode on a ChatGPT login: only the gateway's", &v1alpha1.HarnessResolved{Name: config.HarnessOpenCode, Auth: "subscription"}, []v1alpha1.PlanUsage{week(0.2, 0.9, inDays)}, []v1alpha1.PlanUsage{week(0.2, 0.25, inDays)}, []v1alpha1.PlanUsage{week(0.2, 0.25, inDays)}},
+		{"self-hosted opencode keeps the VM's", &v1alpha1.HarnessResolved{Name: config.HarnessOpenCode, Auth: "selfHosted"}, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}, nil, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}},
+		{"the gateway's window wins", claude, []v1alpha1.PlanUsage{week(0.2, 0.9, inDays), five(0.1, 0.2, now.Add(time.Hour))}, []v1alpha1.PlanUsage{week(0.2, 0.25, inDays)}, []v1alpha1.PlanUsage{five(0.1, 0.2, now.Add(time.Hour)), week(0.2, 0.25, inDays)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := &v1alpha1.Result{Harness: &v1alpha1.ResultHarness{PlanUsage: tt.vm}}
+			hostPlanUsage(res, tt.h, tt.gw, now)
+			if !slices.Equal(res.Harness.PlanUsage, tt.want) {
+				t.Fatalf("plan usage = %+v, want %+v", res.Harness.PlanUsage, tt.want)
+			}
+		})
+	}
+	hostPlanUsage(&v1alpha1.Result{}, claude, []v1alpha1.PlanUsage{week(0.2, 0.3, inDays)}, now) // no harness block: nothing to do
+	hostPlanUsage(nil, nil, nil, now)
+}

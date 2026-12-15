@@ -381,18 +381,57 @@ func (w *wsRun) execute(ctx context.Context) runner.Outcome {
 	}
 	// An outcome sent before the backstop stands, as after the down budget.
 	out := w.collect(ctx, execErr)
-	withGatewayPlan(out.Result, gw.g.PlanUsage())
+	hostPlanUsage(out.Result, h.Resolved, gw.g.PlanUsage(), w.r.clk.Now())
 	return out
 }
 
-// withGatewayPlan merges the plan usage the gateway read from chatgpt.com's responses (codex
-// and opencode on a ChatGPT login) into the Result's harness block; the gateway's reading of
-// a window wins over the VM's.
-func withGatewayPlan(res *v1alpha1.Result, plan []v1alpha1.PlanUsage) {
-	if res == nil || res.Harness == nil || len(plan) == 0 {
+// maxPlanUtil bounds a plan reading's first and last (0–1, with headroom for a plan used past
+// its limit).
+const maxPlanUtil = 2
+
+// planWindowLen is each plan window's length: a reading resets at most that far ahead.
+var planWindowLen = map[v1alpha1.PlanWindow]time.Duration{
+	v1alpha1.PlanFiveHour: 5 * time.Hour,
+	v1alpha1.PlanSevenDay: 7 * 24 * time.Hour,
+}
+
+// planSkew is the clock skew allowed between the host and the plan's reset times.
+const planSkew = time.Minute
+
+// hostPlanUsage sets the Result's plan usage to what the host trusts, since the VM reports it
+// unchecked and the dispatcher stops offering a harness whose share is over its cap until
+// resetsAt. For a harness whose plan readings come from the gateway's chatgpt.com responses
+// (codex, and opencode on a ChatGPT login) only the gateway's readings count; otherwise the
+// gateway's reading of a window wins over the VM's. A reading's first and last are kept in
+// [0, maxPlanUtil], and one with an unknown window or a resetsAt further ahead than its
+// window's length is dropped.
+func hostPlanUsage(res *v1alpha1.Result, h *v1alpha1.HarnessResolved, gw []v1alpha1.PlanUsage, now time.Time) {
+	if res == nil || res.Harness == nil {
 		return
 	}
-	res.Harness.PlanUsage = harness.MergePlanUsage(res.Harness.PlanUsage, plan)
+	vm := res.Harness.PlanUsage
+	if gatewayPlan(h) {
+		vm = nil
+	}
+	var out []v1alpha1.PlanUsage
+	for _, p := range harness.MergePlanUsage(vm, gw) {
+		n, ok := planWindowLen[p.Window]
+		if !ok || p.ResetsAt.After(now.Add(n+planSkew)) {
+			continue
+		}
+		p.First, p.Last = min(max(p.First, 0), maxPlanUtil), min(max(p.Last, 0), maxPlanUtil)
+		out = append(out, p)
+	}
+	res.Harness.PlanUsage = out
+}
+
+// gatewayPlan reports whether harness h's plan readings come from the gateway: codex, and
+// opencode on a ChatGPT login (auth subscription).
+func gatewayPlan(h *v1alpha1.HarnessResolved) bool {
+	if h == nil {
+		return false
+	}
+	return h.Name == config.HarnessCodex || h.Name == config.HarnessOpenCode && h.Auth == "subscription"
 }
 
 // stepFailed fails the run at a driver step, or reports the cancel that stopped it.
