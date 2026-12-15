@@ -1,0 +1,6 @@
+lisa-design:
+- harness-unavailable is matching row 8 (the slot anti-affinity left), past row 7, so the tick prefers it over no-capable-agent as a task's reason.
+- The harness counter is its own BudgetCounter scope, budget.harness.<agent>.<harness>.<day>, charged apart from the queue/RuleSet/agent budgets because its usd counts costUSD else estimatedCostUSD (the budgets count apiKey cost only).
+- Lease.spec.harness records the resolved harness so heartbeats and the complete top-up charge it.
+- The plan share lives on Agent.status.harnesses[h].planShare (no counter kind): reset when the reading's resetsAt differs; counted as 0 once resetsAt has passed.
+- A throttled abandon naming a harness the agent doesn't offer throttles the whole agent (as without one). Re-registering keeps harness throttles (they are the plan's).
