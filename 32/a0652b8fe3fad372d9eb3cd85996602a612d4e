@@ -1,0 +1,11 @@
+lisa-design:
+- harness.EventSink gains PlanUsage(PlanReading) rather than a field on UsageDelta: readings aren't deltas. The monitor keeps first/last per window (a new resetsAt restarts the window) and drops a window with one reading (debug log).
+- A subscription run's total_cost_usd of 0 is not reported as an estimate (the fixtures carry 0); a positive one becomes Usage.estimatedCostUSD. API-key runs keep costUSD as before.
+- The worker keeps a throttle per harness ("" = a run without a resolved harness = the whole agent) and PATCHes Throttled only when every offered harness is, until the earliest reset.
+- maxUSDPerDay and maxWeeklyPlanShare are refused on codex and opencode in config validation.
+
+lisa-selfreview:
+- pass 1 (PR3 agent): golangci-lint clean on the changed packages (three errcheck findings in untouched tests); goldens regenerated from the existing fixtures and reviewed (only EstimatedCostUSD and the ratelimit-event planUsage reading change). Deployment note for the PR body: the agent sends abandon.harness, so the dispatcher (PR2) must be deployed first.
+
+lisa-design:
+- Correction (coordinator, from the owner): codex and opencode report cost and plan usage too, so config no longer refuses maxUSDPerDay or maxWeeklyPlanShare on them, and the contracts' planUsage/estimatedCostUSD wording is harness-neutral.
