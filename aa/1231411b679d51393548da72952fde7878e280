@@ -1,0 +1,4 @@
+lisa-design:
+- Case (b): the refresh was refused for good (ErrPermanent in the agent's log at 20:21Z), so there is no refresh-on-401 change.
+- Reuses the per-harness throttle (abandon {throttled, harness}). No contract change: AgentUpdate has no per-harness state, so a new login is seen at the next codex lease (<=15 min), not pushed.
+- Pre-VM check with Refresher.Refused (which reloads the store); post-run check only on failed, non-cancelled runs. A done run stands.
