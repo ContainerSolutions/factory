@@ -1,0 +1,4 @@
+lisa-design:
+- The redispatch intent (rules.Redispatch{Task, Guidance any}) checks shapes only: task a non-empty string, guidance nothing, a string or a list of maps. Whether the task exists, belongs to the work item and is finished is the rule controller's check at apply time (HL-4), recorded as a skip reason, not an action-error.
+- An empty guidance (empty string or empty comment list) materialises as no guidance, so a removal with no discussion redispatches without a Guidance section.
+- Expressions in redispatch compile against the field allow-list like every other action value (catalog phase 6, CAT602); event.comments/event.truncated are allowed on every event (the allow-list isn't per event type), like event.label.

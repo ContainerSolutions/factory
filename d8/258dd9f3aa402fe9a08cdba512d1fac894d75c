@@ -1,0 +1,2 @@
+lisa-selfreview:
+pass 1 (approve after one fix): the redispatch intent is stored inside Debounce.spec.then, so the stored-schema golden needed the three new paths (ReadableSchema is already pending at 2 from HL-1); fixed in a follow-up commit. check-generated, golangci-lint (new code), go test -race on cel/rules/catalog/controllers/cmd/factory, make catalog and openapi-lint pass.
