@@ -115,13 +115,17 @@ CLAUDE_CODE_DIR=/usr/local/lib/node_modules/@anthropic-ai/claude-code
 # That native package's directory, which set_arch picks.
 CLAUDE_CODE_NATIVE_DIR=""
 
-# codex: https://github.com/openai/codex/releases/tag/rust-v0.163.0, the release P1 phase 0
-# ran. The arm64 sha256 is codex-aarch64-unknown-linux-musl.tar.gz's, recorded in P1 phase 2b's
-# spec; the amd64 one is codex-x86_64-unknown-linux-musl.tar.gz's digest in GitHub's releases
-# API (where the arm64 one matches too).
-CODEX_VERSION=rust-v0.163.0
-CODEX_SHA256_amd64=beb339e8ecd9ba057a6bb2dc81ad8ca474812edfbf0fc5056ca818797648dde4
-CODEX_SHA256_arm64=a7261e65f4a96d8f4ca65a069c6cf2dc2c33defc341e48078acefda9461fffe4
+# codex: https://github.com/openai/codex/releases/tag/rust-v0.177.4, the latest stable release
+# (2026-12-12), for gpt-6.3-astra. rust-v0.163.0, the release P1 phase 0 ran, doesn't know that
+# model: it fell back to default model metadata, and chatgpt.com refused the model for the
+# ChatGPT account (model_not_in_accessible_catalog). GPT-6.3 Astra entered the bundled catalog
+# (codex-rs/models-manager/models.json) in rust-v0.177.3 with minimal_client_version 0.177.0,
+# and codex sends its own version to chatgpt.com (the catalog's client_version, User-Agent).
+# Each sha256 is codex-<x86_64|aarch64>-unknown-linux-musl.tar.gz's digest in GitHub's
+# releases API; the archive holds the one executable, codex-<triple>-unknown-linux-musl.
+CODEX_VERSION=rust-v0.177.4
+CODEX_SHA256_amd64=ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c
+CODEX_SHA256_arm64=191243322a421a9d6004051abae7258438566b726ac748d91a10c6aaf01bfeff
 # codex's code-mode host, from the same release. Each sha256 is
 # codex-code-mode-host-<x86_64|aarch64>-unknown-linux-musl.tar.gz's digest in GitHub's releases
 # API.
@@ -129,8 +133,8 @@ CODEX_SHA256_arm64=a7261e65f4a96d8f4ca65a069c6cf2dc2c33defc341e48078acefda9461ff
 # the model's tool mode is code mode, and without it those calls fail closed. codex looks for
 # it next to its own executable (install-context's code_mode_host_program: current_exe's
 # directory, canonicalized), so it goes beside /usr/local/bin/codex.
-CODEX_CODE_MODE_HOST_SHA256_amd64=314263128ba6592e7e807c265deeaf928a692b72dcbfeb5e0b20c9423b703529
-CODEX_CODE_MODE_HOST_SHA256_arm64=284356aefb197f00b76b912efdfdbae8ccf3ea1f89b976dde064b7ccb43214ef
+CODEX_CODE_MODE_HOST_SHA256_amd64=cef25d7c09536ee5cf7584e8fb0ace45c8ea589079919c6fcdc1dcca9a8190ae
+CODEX_CODE_MODE_HOST_SHA256_arm64=5137c24c435d6f1b1bc6961eb76774633e9672d4ae0ae4df915d021f2dac4dc4
 
 # opencode: https://github.com/anomalyco/opencode/releases/tag/v1.19.6, the release the opencode
 # adapter was written against (internal/agent/harness/opencode/flags.go lists the same digests:

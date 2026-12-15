@@ -51,7 +51,7 @@ func TestDecideModel(t *testing.T) {
 
 		{"codex responses", chatgpt, "GET", "/backend-api/codex/responses", false, ""},
 		{"codex compact", chatgpt, "POST", "/backend-api/codex/responses/compact", true, ""},
-		{"codex models", chatgpt, "GET", "/backend-api/codex/models?client_version=0.163.0", true, ""},
+		{"codex models", chatgpt, "GET", "/backend-api/codex/models?client_version=0.177.4", true, ""},
 		{"plugins", chatgpt, "GET", "/backend-api/ps/plugins/list", true, ""},
 		{"mcp", chatgpt, "POST", "/backend-api/ps/mcp", true, ""},
 		{"accounts check", chatgpt, "GET", "/backend-api/wham/accounts/check", true, ""},
