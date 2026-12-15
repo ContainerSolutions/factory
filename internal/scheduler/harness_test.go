@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"fmt"
+	"log/slog"
 	"math"
 	"testing"
 	"time"
@@ -233,6 +234,20 @@ func TestHarnessCounters(t *testing.T) {
 	run("tsk_3", v1alpha1.Usage{}, v1alpha1.PlanUsage{Window: v1alpha1.PlanSevenDay, First: 0.01, Last: 0.03, ResetsAt: resets.Add(7 * 24 * time.Hour)})
 	if p := e.getAgent(a).Status.Harnesses["codex"].PlanShare; p == nil || p.Share < 0.0199 || p.Share > 0.0201 {
 		t.Fatalf("plan share after the reset = %+v, want 0.02", p)
+	}
+
+	// A harness block without usage totals (the agent's host made it for a failed run's gateway
+	// readings): the heartbeats stand, without the top-up's warning.
+	e.task("tsk_4", "implement", nil)
+	g := e.mustLease(a, "tsk_4")
+	if _, err := e.s.Heartbeat(e.ctx, a, g.Lease.ID, HeartbeatRequest{Usage: &UsageDelta{InputTokens: 7}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.Complete(e.ctx, a, g.Lease.ID, v1alpha1.Result{Status: v1alpha1.ResultFailed, Harness: &v1alpha1.ResultHarness{Name: "codex"}}); err != nil {
+		t.Fatal(err)
+	}
+	if c := e.counter(ScopeHarness, a+".codex"); c.Tokens != 137 || len(e.logs.find(slog.LevelWarn, "heartbeat usage exceeds the result's total")) != 0 {
+		t.Fatalf("codex counter = %+v after an unreported total (want 137 tokens), or the top-up warned", c)
 	}
 
 	// The next UTC day: today follows the new counter.

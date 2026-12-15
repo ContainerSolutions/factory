@@ -671,8 +671,13 @@ func (s *Scheduler) Complete(ctx context.Context, agentID, leaseID string, res v
 	return phase, nil
 }
 
-// topUp is the usage the Result's cumulative total adds to the heartbeats' deltas.
+// topUp is the usage the Result's cumulative total adds to the heartbeats' deltas. A total
+// with no tokens and no cost wasn't reported (a harness block the agent's host made for a
+// failed run's gateway readings): the heartbeats stand.
 func (s *Scheduler) topUp(ctx context.Context, l *Lease, total v1alpha1.Usage) LeaseUsage {
+	if total.InputTokens == 0 && total.OutputTokens == 0 && total.CostUSD == nil {
+		return LeaseUsage{}
+	}
 	sum := l.Status.Usage
 	cost := 0.0
 	if total.CostUSD != nil {
