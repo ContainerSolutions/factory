@@ -408,6 +408,35 @@ func TestFailures(t *testing.T) {
 	}
 }
 
+// TestRefused: a refused refresh stands until another login is stored, which Refused picks up
+// without a refresh; the same login stored again, or one that can't be read, leaves it standing.
+func TestRefused(t *testing.T) {
+	login := baseLogin(now.Add(time.Hour))
+	r, st, a, _ := setup(t, login, answer{400, `{"error":"invalid_grant"}`})
+	if err := r.Refused(context.Background()); err != nil {
+		t.Fatalf("Refused before any refresh: %v", err)
+	}
+	if _, err := r.Unauthorized(context.Background(), login.AccessToken); !errors.Is(err, ErrPermanent) {
+		t.Fatalf("the refresh: %v", err)
+	}
+	st.set(func(s *memStore) { s.loadErr = errors.New("unreadable") })
+	if err := r.Refused(context.Background()); !errors.Is(err, ErrPermanent) {
+		t.Errorf("an unreadable store: %v", err)
+	}
+	st.set(func(s *memStore) { s.loadErr = nil })
+	if err := r.Refused(context.Background()); !errors.Is(err, ErrPermanent) {
+		t.Errorf("the same login stored: %v", err)
+	}
+	fresh := Login{AccessToken: access("reimported", now.Add(time.Hour)), RefreshToken: "refresh-secret-reimported", AccountID: "acct_1"}
+	st.set(func(s *memStore) { s.l = fresh })
+	if err := r.Refused(context.Background()); err != nil || r.Err() != nil {
+		t.Errorf("after a re-import: %v (Err %v)", err, r.Err())
+	}
+	if l, err := r.Current(context.Background()); err != nil || l.AccessToken != fresh.AccessToken || a.posts() != 1 {
+		t.Errorf("Current after a re-import: %v, %d posts", err, a.posts())
+	}
+}
+
 // TestNoRefreshToken: an empty refresh token or the VM's placeholder is never sent.
 func TestNoRefreshToken(t *testing.T) {
 	for _, rt := range []string{"", harness.Placeholder} {

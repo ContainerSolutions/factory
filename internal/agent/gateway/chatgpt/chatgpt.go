@@ -195,6 +195,33 @@ func (r *Refresher) Err() error {
 	return r.perm
 }
 
+// Refused is the permanent failure that stopped the refreshes, or nil, once the Store is read
+// again: a login stored since (factory-agent login codex) replaces the refused one and clears
+// it, without a restart. A Store that can't be read leaves the failure standing.
+func (r *Refresher) Refused(ctx context.Context) error {
+	r.mu.Lock()
+	cur, perm, unsaved := r.cur, r.perm, r.unsaved
+	r.mu.Unlock()
+	if perm == nil || unsaved {
+		return perm
+	}
+	stored, err := r.cfg.Store.Load(ctx)
+	if err != nil {
+		r.log.Warn("chatgpt: reloading the login", "err", err)
+		return perm
+	}
+	if stored.RefreshToken == cur.RefreshToken {
+		return perm
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.cur.RefreshToken == cur.RefreshToken { // not replaced meanwhile
+		r.log.Info("chatgpt: the stored login changed: using it")
+		r.cur, r.perm = stored, nil
+	}
+	return r.perm
+}
+
 // cached is the cached login, loaded from the Store at first use. A failed write-back is
 // retried first.
 func (r *Refresher) cached(ctx context.Context) (Login, error) {
