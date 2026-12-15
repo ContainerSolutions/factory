@@ -68,6 +68,8 @@ type Claims struct {
 type Request struct {
 	Method string
 	Path   string
+	// Query is the request's raw query string.
+	Query string
 	// Body is the raw request body.
 	Body []byte
 	// Claims are the JWT's claims; zero when the request carried no valid JWT.

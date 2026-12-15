@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -66,8 +67,14 @@ func (c *Conn) discussion(ctx context.Context, repo string, number int, label st
 	if err != nil {
 		return nil, false, err
 	}
+	// since filters on updated_at, a superset of the comments created after it: it keeps the
+	// page cap from spending itself on older comments; created_at is still checked below.
+	var query url.Values
+	if !since.IsZero() {
+		query = url.Values{"since": {since.UTC().Format(time.RFC3339)}}
+	}
 	var out []v1alpha1.DiscussionComment
-	err = c.list(ctx, tok, issuePath+"/comments", nil, maxCommentPages, func(item json.RawMessage) (bool, error) {
+	err = c.list(ctx, tok, issuePath+"/comments", query, maxCommentPages, func(item json.RawMessage) (bool, error) {
 		var cm ghDiscussionComment
 		if err := json.Unmarshal(item, &cm); err != nil {
 			return false, fmt.Errorf("decode comment: %w", err)
