@@ -82,7 +82,8 @@ type ProgressEvent struct {
 
 // UsageDelta is usage since the previous report. CostUSD is nil for subscription runs;
 // EstimatedCostUSD is what a subscription run would have cost when the harness reports it,
-// nil otherwise. It counts against no limit.
+// nil otherwise. The scheduler counts it toward the harness's maxUSDPerDay (not the queue's
+// budget).
 type UsageDelta struct {
 	InputTokens      int64
 	OutputTokens     int64
