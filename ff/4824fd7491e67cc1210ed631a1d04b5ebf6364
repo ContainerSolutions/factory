@@ -1,0 +1,7 @@
+lisa-design:
+- The rule redispatch reuses controllers.Recompile; the new task id is objectID("tsk", decision key), like dispatch, so it is idempotent per event + rule + action index (and per debounce key). Provenance points at the rule and the triggering event; no factory.command.* event is emitted for a rule.
+- Skips (unknown task, another work item's task, still active, closed work item, a task the current catalog can't compile) are decision notes "skipped: …", never errors. Stopped/paused items never reach apply: the kill-switch rail suppresses every action.
+- links.run is <ui>/runs/<run id>, not <task id>: the UI's /runs/:id route loads a Run (GET /runs/{id}); the run fact's id is the run's name.
+- The prompt line for rule guidance names the removed label only for *.unlabeled events (Recompile's GuidanceLabel); otherwise it just says the maintainers' discussion on <object>.
+- question.ask is applied as the provider's `comment` op (reusing its marker/idempotency path); it counts as a comment for the Effector's rate limits; run.questions dedupes by URL and isn't written once the run ended.
+- ActionIntent's API enum gained `redispatch` in HL-1 (fixed bottom-up), so the dry-run API can show the intent.
