@@ -36,7 +36,7 @@ const (
 )
 
 // commentOps count towards the comment rate limits.
-var commentOps = []v1alpha1.EffectOp{v1alpha1.OpComment, v1alpha1.OpPRComment, v1alpha1.OpReviewComment, v1alpha1.OpThreadReply}
+var commentOps = []v1alpha1.EffectOp{v1alpha1.OpComment, v1alpha1.OpPRComment, v1alpha1.OpReviewComment, v1alpha1.OpThreadReply, v1alpha1.OpQuestionAsk}
 
 // effectID is the Effect record name, and the provider idempotency key, of an agent's key on a
 // task: hash(task, key), so two tasks never share a key.
@@ -61,6 +61,10 @@ func effectID(task, key string) string {
 //  8. the object a creating op made (creatingOps) is linked to the task's work item, on a
 //     provider replay too;
 //  9. the Effect is stored and appended to the run's progress (which the SSE stream sends).
+//
+// question.ask is a comment on the work item's primary object (never a target the agent
+// names) with a header naming the TaskSpec and a hidden question marker; its URL and time are
+// added to the run's questions.
 func (s *Server) CreateEffect(ctx context.Context, req gen.CreateEffectRequestObject) (gen.CreateEffectResponseObject, error) {
 	t, err := s.leasedTask(ctx, req.Id)
 	if err != nil {
@@ -110,8 +114,16 @@ func (s *Server) CreateEffect(ctx context.Context, req gen.CreateEffectRequestOb
 		if !ok {
 			return nil, problemf(http.StatusServiceUnavailable, CodeUnavailable, "provider %q is not connected", target.Provider)
 		}
+		op, args := b.Op, b.Args
+		if b.Op == v1alpha1.OpQuestionAsk {
+			body, err := questionBody(t, b.Args)
+			if err != nil {
+				return nil, err
+			}
+			op, args = v1alpha1.OpComment, map[string]any{"body": body}
+		}
 		res, err = conn.Apply(ctx, provider.EffectRequest{
-			Op: b.Op, Target: target, Args: b.Args, Identity: identity, IdempotencyKey: id,
+			Op: op, Target: target, Args: args, Identity: identity, IdempotencyKey: id,
 		})
 		if err != nil {
 			return nil, applyError(err)
@@ -154,6 +166,11 @@ func (s *Server) CreateEffect(ctx context.Context, req gen.CreateEffectRequestOb
 		}
 		if err := s.appendProgress(ctx, run.Metadata.Name, ev); err != nil {
 			s.log.WarnContext(ctx, "append effect to run progress", "run", run.Metadata.Name, "err", err)
+		}
+		if b.Op == v1alpha1.OpQuestionAsk {
+			if err := s.addQuestion(ctx, run.Metadata.Name, v1alpha1.QuestionRef{URL: res.URL, At: now}); err != nil {
+				s.log.WarnContext(ctx, "add the question to the run", "run", run.Metadata.Name, "err", err)
+			}
 		}
 	}
 	s.log.InfoContext(ctx, "effect recorded", "task", t.Metadata.ID, "op", b.Op, "effect", id, "side", side)
@@ -344,6 +361,15 @@ func (s *Server) effectTarget(ctx context.Context, t *v1alpha1.Task, op v1alpha1
 	case !errors.Is(err, store.ErrNotFound):
 		return v1alpha1.ObjectRef{}, fmt.Errorf("get work item %s: %w", t.Metadata.WorkItem, err)
 	}
+	if op == v1alpha1.OpQuestionAsk {
+		// Always the work item's primary object: the agent can't choose where to ask.
+		for _, l := range links {
+			if l.Primary {
+				return v1alpha1.ObjectRef{Provider: l.Provider, Kind: l.Kind, Ref: l.Ref}, nil
+			}
+		}
+		return v1alpha1.ObjectRef{}, problemf(http.StatusForbidden, CodeTargetNotAllowed, "the work item has no primary object to ask on")
+	}
 	side, _ := op.Side()
 	repoOp := op == v1alpha1.OpCreateIssue || op == v1alpha1.OpPROpen || side == v1alpha1.SideGit
 
@@ -468,6 +494,40 @@ func (s *Server) appendProgress(ctx context.Context, runID string, ev v1alpha1.P
 			p = slices.Clone(p[over:])
 		}
 		r.Status.Progress = p
+		return true
+	})
+}
+
+// questionMarker is the hidden marker that ends a question.ask comment.
+const questionMarker = "<!-- factory:question task=%s -->"
+
+// questionBody is a question.ask comment: a header naming the task's TaskSpec, the question
+// (args.question, markdown, 1 to v1alpha1.MaxQuestionBytes) and the question marker.
+func questionBody(t *v1alpha1.Task, args map[string]any) (string, error) {
+	q, _ := args["question"].(string)
+	switch {
+	case strings.TrimSpace(q) == "":
+		return "", &apiError{status: http.StatusBadRequest, code: CodeInvalid, detail: "question.ask needs args.question",
+			fields: []gen.FieldError{{Field: "args.question", Message: "required"}}}
+	case len(q) > v1alpha1.MaxQuestionBytes:
+		return "", &apiError{status: http.StatusBadRequest, code: CodeInvalid,
+			detail: fmt.Sprintf("args.question is %d bytes, at most %d", len(q), v1alpha1.MaxQuestionBytes),
+			fields: []gen.FieldError{{Field: "args.question", Message: "too long"}}}
+	}
+	return fmt.Sprintf("❓ **Question from the `%s` run**\n\n%s\n\n"+questionMarker, t.Spec.TaskSpec.Name, strings.TrimSpace(q), t.Metadata.ID), nil
+}
+
+// addQuestion adds q to the run's questions (run.questions) unless it is there already, while
+// the run hasn't ended.
+func (s *Server) addQuestion(ctx context.Context, runID string, q v1alpha1.QuestionRef) error {
+	return s.updateRun(ctx, runID, func(r *v1alpha1.Run) bool {
+		if r.Status == nil {
+			r.Status = &v1alpha1.RunStatus{}
+		}
+		if r.Status.End != "" || (q.URL != "" && slices.ContainsFunc(r.Status.Questions, func(x v1alpha1.QuestionRef) bool { return x.URL == q.URL })) {
+			return false
+		}
+		r.Status.Questions = append(r.Status.Questions, q)
 		return true
 	})
 }

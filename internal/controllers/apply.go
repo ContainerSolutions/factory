@@ -74,6 +74,8 @@ func (a *applier) apply(ctx context.Context, ac *applyCtx, d applied) (note stri
 		return a.notify(ctx, ac, d)
 	case act.Effect != nil:
 		return a.effect(ctx, ac, d)
+	case act.Redispatch != nil:
+		return a.redispatch(ctx, ac, d)
 	case act.Debounce != nil:
 		return "", a.debounce(ctx, ac, d)
 	}

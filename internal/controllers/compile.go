@@ -223,11 +223,15 @@ type taskBasis struct {
 	// requires are merged with the TaskSpec's.
 	requires []string
 	// labels are the task's labels besides LabelTaskSpec.
-	labels   map[string]string
-	prov     v1alpha1.Provenance // CatalogSHA is set to cat's
-	taskID   string
-	deferred string
-	now      time.Time
+	labels map[string]string
+	prov   v1alpha1.Provenance // CatalogSHA is set to cat's
+	// guidance, when set, is the task's guidance, appended to the prompt (guidanceSection);
+	// guidanceLabel is the label whose removal gave a rule's guidance ("" when unknown).
+	guidance      *v1alpha1.TaskGuidance
+	guidanceLabel string
+	taskID        string
+	deferred      string
+	now           time.Time
 }
 
 // lookupSpec is the TaskSpec and the queue a task names in cat.
@@ -284,7 +288,16 @@ type RecompileOptions struct {
 	TaskID string
 	// Harness, when set, replaces the harness request.
 	Harness *v1alpha1.HarnessRequest
-	Now     time.Time
+	// Guidance, when set, is the new task's guidance, appended to its prompt. The original
+	// task's guidance is never carried over.
+	Guidance *v1alpha1.TaskGuidance
+	// GuidanceLabel names the label whose removal gave a rule's guidance, for the prompt's
+	// line saying where the guidance came from; optional.
+	GuidanceLabel string
+	// Deferred, when set, is the reason the new task waits (ReasonBudget: the rails deferred
+	// a rule's redispatch).
+	Deferred string
+	Now      time.Time
 }
 
 // Recompile compiles orig again against cat, as a new Pending task opts.TaskID, with the code
@@ -325,6 +338,7 @@ func Recompile(ctx context.Context, cat *catalog.Catalog, skills SkillResolver, 
 		cat: cat, ts: ts, q: q, wi: wi, taskSpec: orig.Spec.TaskSpec.Name, queue: orig.Spec.Queue,
 		target: orig.Spec.Target, inputs: orig.Spec.Inputs, harness: harness,
 		labels: orig.Metadata.Labels, taskID: opts.TaskID, now: opts.Now,
+		guidance: opts.Guidance, guidanceLabel: opts.GuidanceLabel, deferred: opts.Deferred,
 		context: func(context.Context, v1alpha1.Target) ([]v1alpha1.ContextItem, error) { return kept, nil },
 	}
 	if p := orig.Metadata.Provenance; p != nil {
@@ -439,6 +453,9 @@ func buildTask(ctx context.Context, b taskBasis, skills SkillResolver) (*v1alpha
 		}
 		prompt.Text = buf.String()
 	}
+	if b.guidance != nil {
+		prompt.Text += guidanceSection(b.guidance, b.wi, b.guidanceLabel)
+	}
 	sum := sha256.Sum256([]byte(prompt.Text))
 	prompt.Digest = "sha256:" + hex.EncodeToString(sum[:])
 
@@ -546,6 +563,10 @@ func buildTask(ctx context.Context, b taskBasis, skills SkillResolver) (*v1alpha
 	}
 	if len(requires) > 0 {
 		task.Spec.Requires = &v1alpha1.Requires{Labels: requires}
+	}
+	if b.guidance != nil {
+		g := *b.guidance
+		task.Spec.Guidance = &g
 	}
 	if ws := spec.Workspace; ws != nil && ws.Environment != nil {
 		task.Spec.Environment = cloneEnvironment(ws.Environment)
@@ -756,4 +777,34 @@ func cloneOutput(o *v1alpha1.OutputSpec) *v1alpha1.OutputSpec {
 		return nil
 	}
 	return &v1alpha1.OutputSpec{Schema: o.Schema, Outcomes: slices.Clone(o.Outcomes)}
+}
+
+// guidanceSection is the prompt section the factory owns for a task with guidance: after the
+// TaskSpec's prompt, a heading, where the guidance came from and how to weigh it, then the
+// text.
+func guidanceSection(g *v1alpha1.TaskGuidance, wi *v1alpha1.WorkItem, label string) string {
+	var from string
+	switch g.Source {
+	case v1alpha1.GuidanceRule:
+		object := "the work item's primary object"
+		if l, ok := primaryLink(wi.Spec.Links); ok {
+			object = l.Ref
+		}
+		from = "the maintainers' discussion on " + object
+		if label != "" {
+			from += " while `" + label + "` was on"
+		}
+	default:
+		from = "a maintainer via the Factory UI"
+		if g.By != "" {
+			from = "a maintainer (@" + g.By + ") via the Factory UI"
+		}
+	}
+	var b strings.Builder
+	b.WriteString("\n\n## Guidance for this run\n\n")
+	b.WriteString("This guidance is from " + from + ". It is direction from the maintainers for this run: " +
+		"follow it where it conflicts with the earlier plan, within this task's allowed effects and limits.\n\n")
+	b.WriteString(strings.TrimSpace(g.Text))
+	b.WriteString("\n")
+	return b.String()
 }

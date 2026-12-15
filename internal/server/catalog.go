@@ -313,6 +313,8 @@ func actionIntent(a rules.ActionIntent) (gen.ActionIntent, error) {
 		member = a.Link
 	case a.Effect != nil:
 		member = a.Effect
+	case a.Redispatch != nil:
+		member = a.Redispatch
 	case a.Debounce != nil:
 		member = a.Debounce
 	case a.Unsupported != nil:

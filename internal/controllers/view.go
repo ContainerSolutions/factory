@@ -139,6 +139,7 @@ func runSummary(t *v1alpha1.Task, r *v1alpha1.Run) rules.RunSummary {
 	var end v1alpha1.RunEnd
 	if r.Status != nil {
 		end = r.Status.End
+		sum.Questions = slices.Clone(r.Status.Questions)
 	}
 	switch end {
 	case v1alpha1.RunCancelled:
@@ -191,6 +192,10 @@ func runFacts(sum rules.RunSummary, reason string) map[string]any {
 	run := map[string]any{
 		"id": sum.ID, "spec": sum.Spec, "outcome": sum.Outcome, "status": sum.Status,
 		"inputs": orEmpty(sum.Inputs), "result": orEmpty(sum.Result), "agent": sum.Agent,
+		"questions": []any{},
+	}
+	if len(sum.Questions) > 0 {
+		run["questions"] = sum.Questions
 	}
 	if h := sum.Harness; h != nil {
 		run["harness"] = map[string]any{"name": h.Name, "model": h.Model}

@@ -61,6 +61,9 @@ type railsInput struct {
 //   - single active run: a dispatch while a task of that TaskSpec is active is suppressed;
 //   - budget: a dispatch to a queue whose daily budget (BudgetCounter) is spent is deferred.
 //
+// A redispatch is checked as a dispatch of its task's TaskSpec to its task's queue (a task
+// the rails don't know is left to the applier, which skips it).
+//
 // It is stateful within the evaluation: an allowed cancel frees its TaskSpec for a later
 // dispatch (cancel-then-dispatch supersedes), and an allowed or deferred dispatch counts
 // towards the cap and the active run. Tasks the same event created (a retried reconcile) are
@@ -70,18 +73,24 @@ type storeRails struct {
 	pausedQueues map[string]bool
 	overBudget   map[string]string // queue → reason
 	active       map[string]int    // active tasks by TaskSpec
+	byID         map[string]taskRef
 	tasks        int
 	runCap       int
 }
 
+// taskRef is what the rails check a redispatch of a task as: its TaskSpec and queue.
+type taskRef struct{ taskSpec, queue string }
+
 var _ rules.Rails = (*storeRails)(nil)
 
 func newStoreRails(ctx context.Context, s store.Store, ks KillSwitches, in railsInput) (*storeRails, error) {
-	r := &storeRails{pausedQueues: map[string]bool{}, overBudget: map[string]string{}, active: map[string]int{}, runCap: in.runCap}
+	r := &storeRails{pausedQueues: map[string]bool{}, overBudget: map[string]string{}, active: map[string]int{},
+		byID: map[string]taskRef{}, runCap: in.runCap}
 	if r.runCap <= 0 {
 		r.runCap = DefaultRunCap
 	}
 	for _, t := range in.tasks {
+		r.byID[t.Metadata.ID] = taskRef{taskSpec: t.Spec.TaskSpec.Name, queue: t.Spec.Queue}
 		if t.Metadata.Provenance != nil && t.Metadata.Provenance.Event == in.event {
 			continue
 		}
@@ -179,20 +188,29 @@ func (r *storeRails) Check(a rules.ActionIntent) v1alpha1.RailVerdict {
 	case a.Cancel != nil:
 		r.active[a.Cancel.TaskSpec] = 0
 	case a.Dispatch != nil:
-		d := a.Dispatch
-		switch {
-		case r.pausedQueues[d.Queue]:
-			return rules.Suppressed(rules.RailKillSwitch, "paused: queue "+d.Queue)
-		case r.tasks >= r.runCap:
-			return rules.Suppressed(rules.RailRunCap, fmt.Sprintf("the work item has %d tasks (cap %d)", r.tasks, r.runCap))
-		case r.active[d.TaskSpec] > 0:
-			return rules.Suppressed(rules.RailActiveRun, "a "+d.TaskSpec+" task is already active")
+		return r.dispatch(a.Dispatch.TaskSpec, a.Dispatch.Queue)
+	case a.Redispatch != nil:
+		if t, ok := r.byID[a.Redispatch.Task]; ok {
+			return r.dispatch(t.taskSpec, t.queue)
 		}
-		r.tasks++
-		r.active[d.TaskSpec]++
-		if reason, ok := r.overBudget[d.Queue]; ok {
-			return rules.Deferred(rules.RailBudget, reason)
-		}
+	}
+	return rules.Allowed()
+}
+
+// dispatch checks a new task of taskSpec in queue, counting it when it isn't suppressed.
+func (r *storeRails) dispatch(taskSpec, queue string) v1alpha1.RailVerdict {
+	switch {
+	case r.pausedQueues[queue]:
+		return rules.Suppressed(rules.RailKillSwitch, "paused: queue "+queue)
+	case r.tasks >= r.runCap:
+		return rules.Suppressed(rules.RailRunCap, fmt.Sprintf("the work item has %d tasks (cap %d)", r.tasks, r.runCap))
+	case r.active[taskSpec] > 0:
+		return rules.Suppressed(rules.RailActiveRun, "a "+taskSpec+" task is already active")
+	}
+	r.tasks++
+	r.active[taskSpec]++
+	if reason, ok := r.overBudget[queue]; ok {
+		return rules.Deferred(rules.RailBudget, reason)
 	}
 	return rules.Allowed()
 }

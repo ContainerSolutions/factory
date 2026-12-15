@@ -77,6 +77,8 @@ type RunSummary struct {
 	Result  map[string]any `json:"result,omitzero"`
 	Agent   string         `json:"agent,omitzero"`
 	Harness *RunHarness    `json:"harness,omitzero"`
+	// Questions are the questions the run posted with question.ask (run.questions).
+	Questions []v1alpha1.QuestionRef `json:"questions,omitzero"`
 }
 
 // RunHarness is the harness a run used.
