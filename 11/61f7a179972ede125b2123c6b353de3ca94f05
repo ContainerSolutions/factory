@@ -1,0 +1,4 @@
+lisa-design:
+- question ask has no --target: the dispatcher forces the work item's primary object (HL-4), so a target param would only mislead the model.
+- The tool comes from the shared op table (internal/agent/effector/ops.go), so the CLI verb `factory question ask` and the MCP tool `question_ask` are one entry; the MCP server lives in internal/agent/effector/mcp.go (the spec named cmd/factory-agent/mcp.go).
+- Policy stays the dispatcher's: the generic local precheck (effects.allow) still applies as fast feedback, nothing question-specific was added client-side.
