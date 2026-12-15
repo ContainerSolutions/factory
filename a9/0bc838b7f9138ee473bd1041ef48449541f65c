@@ -1,0 +1,6 @@
+lisa-design:
+- redispatch.task is a plain string (a literal task id or "=CEL"), like effect.target, not ExprOr[string]: a task id is itself a string, so ExprOr's "object form" has nothing to add.
+- redispatch.guidance is a string field: "=CEL" may evaluate to a string or to a list of event.comments maps; the dispatcher (HL-4) renders the list. A literal string is the text.
+- event.comments entries are documented by v1alpha1.DiscussionComment but stored as plain JSON facts (facts are free-form); the truncation flag is event.truncated, as the spec names it.
+- Task.spec.guidance and Run.status.questions are new optional stored fields: store.ReadableSchema bumps to 2 (SchemaVersion stays 1), per internal/store/schema.go's expand-then-write; TestViewPastReadableSchema now writes at ReadableSchema+1 so it stays past what this release reads.
+- The effector test's "every API op has a CLI case" skips question.ask until HL-5 adds the question_ask verb (HL-5 removes the skip).
