@@ -103,3 +103,58 @@ func TestBaseTooling(t *testing.T) {
 		})
 	}
 }
+
+// The offers follow the config's harnessOrder, each with its quota.
+func TestRunOrderAndQuota(t *testing.T) {
+	cfg := testConfig()
+	cfg.HarnessOrder = []string{"codex"}
+	q := &v1alpha1.HarnessQuota{MaxRunsPerDay: 10, MaxWeeklyPlanShare: 0.1}
+	h := cfg.Harnesses["claude-code"]
+	h.Quota = q
+	cfg.Harnesses["claude-code"] = h
+	rep := Run(context.Background(), cfg, Options{})
+	var names []string
+	for _, off := range rep.Capabilities.Harnesses {
+		names = append(names, off.Name)
+	}
+	if !reflect.DeepEqual(names, []string{"codex", "claude-code"}) {
+		t.Fatalf("offers %v, want codex then claude-code", names)
+	}
+	if got := rep.Capabilities.Harnesses[1].Quota; got != q {
+		t.Errorf("claude-code quota = %+v, want %+v", got, q)
+	}
+	if rep.Capabilities.Harnesses[0].Quota != nil {
+		t.Errorf("codex quota = %+v, want none", rep.Capabilities.Harnesses[0].Quota)
+	}
+}
+
+// A quota key whose harness reports nothing on its login gets a startup warning.
+func TestQuotaWarnings(t *testing.T) {
+	both := &v1alpha1.HarnessQuota{MaxUSDPerDay: 10, MaxWeeklyPlanShare: 0.1}
+	tests := []struct {
+		name string
+		off  v1alpha1.HarnessOffer
+		want []string
+	}{
+		{"claude-code subscription", v1alpha1.HarnessOffer{Name: "claude-code", Auth: "subscription", Quota: both}, nil},
+		{"claude-code api key", v1alpha1.HarnessOffer{Name: "claude-code", Auth: "apiKey", Quota: both}, []string{"maxWeeklyPlanShare"}},
+		{"codex chatgpt", v1alpha1.HarnessOffer{Name: "codex", Auth: "subscription", Quota: both}, nil},
+		{"codex api key", v1alpha1.HarnessOffer{Name: "codex", Auth: "apiKey", Quota: both}, []string{"maxUSDPerDay", "maxWeeklyPlanShare"}},
+		{"opencode self-hosted", v1alpha1.HarnessOffer{Name: "opencode", Auth: "selfHosted", Quota: both}, []string{"maxUSDPerDay", "maxWeeklyPlanShare"}},
+		{"runs and tokens only", v1alpha1.HarnessOffer{Name: "codex", Auth: "apiKey", Quota: &v1alpha1.HarnessQuota{MaxRunsPerDay: 1, MaxTokensPerDay: 1}}, nil},
+		{"no quota", v1alpha1.HarnessOffer{Name: "codex", Auth: "apiKey"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := QuotaWarnings([]v1alpha1.HarnessOffer{tt.off})
+			if len(got) != len(tt.want) {
+				t.Fatalf("warnings %q, want ones for %v", got, tt.want)
+			}
+			for i, k := range tt.want {
+				if !strings.Contains(got[i], "quota."+k) {
+					t.Errorf("warning %q, want %s", got[i], k)
+				}
+			}
+		})
+	}
+}

@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"os/exec"
 	"slices"
-	"sort"
 
 	"github.com/ContainerSolutions/factory/internal/agent/config"
 	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
@@ -88,16 +87,12 @@ func (r Report) Ready() (bool, []string) {
 	return len(why) == 0, why
 }
 
-// Run probes every configured harness and the base tooling. Harnesses are offered in name
-// order; labels are advertised as configured, in their order.
+// Run probes every configured harness and the base tooling. Harnesses are offered in the
+// config's order (harnessOrder, then the others by name), each with its quota; labels are
+// advertised as configured, in their order.
 func Run(ctx context.Context, cfg *config.Config, o Options) Report {
 	var rep Report
-	names := make([]string, 0, len(cfg.Harnesses))
-	for n := range cfg.Harnesses {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	for _, n := range names {
+	for _, n := range cfg.HarnessNames() {
 		p := o.Harnesses[n]
 		if p == nil {
 			p = Configured{Name: n}
@@ -108,6 +103,7 @@ func Run(ctx context.Context, cfg *config.Config, o Options) Report {
 			continue
 		}
 		off.Name = n
+		off.Quota = cfg.Harnesses[n].Quota
 		rep.Capabilities.Harnesses = append(rep.Capabilities.Harnesses, off)
 	}
 	rep.Capabilities.Labels = slices.Clone(cfg.Labels)
@@ -150,4 +146,44 @@ func (b BaseTooling) Check(context.Context) []Tool {
 		out = append(out, t)
 	}
 	return out
+}
+
+// QuotaWarnings are the offers' quota keys whose harness reports nothing to count them with on
+// its login (the offer's auth): maxUSDPerDay needs a cost or an estimate, maxWeeklyPlanShare
+// plan-usage readings. Such a cap never moves. The agent logs them once at startup.
+//
+//   - claude-code: a cost on any login (total_cost_usd); plan readings on a subscription.
+//   - codex: both on a ChatGPT login (subscription: thread_usage and chatgpt.com's headers);
+//     nothing on an API key.
+//   - opencode: step costs unless self-hosted (an unpriced model costs 0); plan readings only
+//     on a ChatGPT login (subscription).
+func QuotaWarnings(offers []v1alpha1.HarnessOffer) []string {
+	var out []string
+	for _, off := range offers {
+		q := off.Quota
+		if q == nil {
+			continue
+		}
+		cost, plan := quotaSources(off.Name, off.Auth)
+		if q.MaxUSDPerDay > 0 && !cost {
+			out = append(out, fmt.Sprintf("harnesses.%s.quota.maxUSDPerDay: %s on %s auth reports no cost; the cap won't move", off.Name, off.Name, off.Auth))
+		}
+		if q.MaxWeeklyPlanShare > 0 && !plan {
+			out = append(out, fmt.Sprintf("harnesses.%s.quota.maxWeeklyPlanShare: %s on %s auth reports no plan usage; the cap won't move", off.Name, off.Name, off.Auth))
+		}
+	}
+	return out
+}
+
+// quotaSources says whether a harness on an auth reports a cost and plan-usage readings.
+func quotaSources(name, auth string) (cost, plan bool) {
+	switch name {
+	case config.HarnessClaudeCode:
+		return true, auth == "subscription"
+	case config.HarnessCodex:
+		return auth == "subscription", auth == "subscription"
+	case config.HarnessOpenCode:
+		return auth != "selfHosted", auth == "subscription"
+	}
+	return false, false
 }

@@ -101,6 +101,9 @@ func runAgentLoop(ctx context.Context, stderr io.Writer, d workerDeps, l agentLo
 	for _, dr := range rep.Dropped {
 		log.Warn("not advertised: its probe failed", "kind", dr.Kind, "name", dr.Name, "reason", dr.Reason)
 	}
+	for _, w := range probe.QuotaWarnings(rep.Capabilities.Harnesses) {
+		log.Warn(w)
+	}
 	if ok, why := rep.Ready(); !ok {
 		log.Error("the "+l.name+" can't start", "why", strings.Join(why, "; "))
 		return 1
