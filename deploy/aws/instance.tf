@@ -62,8 +62,8 @@ resource "aws_cloudwatch_log_group" "factory" {
 resource "aws_ssm_parameter" "image" {
   name = "/factory/prod/image"
   type = "String"
-  # factory v0.7.1
-  insecure_value = "ghcr.io/containersolutions/factory@sha256:e74f855a8fc1b13646a0cc65d6a53d17602a4dfb7bb2a1887c3e1fd188bb28a9"
+  # factory v0.8.0
+  insecure_value = "ghcr.io/containersolutions/factory@sha256:814f0711e31763a07d75bdc13dc4c4662f6483220c04d2a5045ce47d8d25f9b0"
 }
 
 resource "aws_ssm_parameter" "caddy_image" {
