@@ -2044,6 +2044,12 @@ components:
           type: string
           format: date-time
           description: With `throttled`, when the harness's limit resets.
+        harness:
+          type: string
+          description: >-
+            With `throttled`, the harness whose limit was hit: only that harness is throttled,
+            and the agent goes `Throttled` once every harness it offers is. Without it, the
+            whole agent is throttled.
         message:
           type: string
     TaskContext:
@@ -2864,6 +2870,13 @@ components:
             type: string
         today:
           $ref: '#/components/schemas/AgentUsage'
+        harnesses:
+          description: |-
+            Harnesses is each offered harness's state, by name: its throttle and its use against
+            its quota.
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/HarnessStatus'
       additionalProperties: false
     AgentUsage:
       x-go-type: v1alpha1.AgentUsage
@@ -3748,6 +3761,8 @@ components:
           type: array
           items:
             type: string
+        quota:
+          $ref: '#/components/schemas/HarnessQuota'
       additionalProperties: false
     HarnessPolicy:
       x-go-type: v1alpha1.HarnessPolicy
@@ -3763,6 +3778,24 @@ components:
             $ref: '#/components/schemas/HarnessConstraint'
         default:
           $ref: '#/components/schemas/HarnessRequest'
+      additionalProperties: false
+    HarnessQuota:
+      x-go-type: v1alpha1.HarnessQuota
+      x-go-type-import:
+        path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
+      description: HarnessQuota caps one harness of one agent.
+      type: object
+      properties:
+        maxRunsPerDay:
+          type: integer
+        maxTokensPerDay:
+          type: integer
+        maxUSDPerDay:
+          description: MaxUSDPerDay counts costUSD, else estimatedCostUSD.
+          type: number
+        maxWeeklyPlanShare:
+          description: MaxWeeklyPlanShare is the factory's share (0–1) of the plan's seven-day window.
+          type: number
       additionalProperties: false
     HarnessRequest:
       x-go-type: v1alpha1.HarnessRequest
@@ -3798,6 +3831,43 @@ components:
           type: string
         reasoningEffort:
           type: string
+      additionalProperties: false
+    HarnessStatus:
+      x-go-type: v1alpha1.HarnessStatus
+      x-go-type-import:
+        path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
+      description: 'HarnessStatus is one harness of an agent: throttled (null unless its plan limit is hit), today''s use (UTC day) and the factory''s share of the plan''s current window.'
+      type: object
+      required:
+        - throttledUntil
+        - today
+      properties:
+        throttledUntil:
+          type: string
+          format: date-time
+          nullable: true
+        today:
+          $ref: '#/components/schemas/HarnessUsage'
+        planShare:
+          $ref: '#/components/schemas/PlanShare'
+      additionalProperties: false
+    HarnessUsage:
+      x-go-type: v1alpha1.HarnessUsage
+      x-go-type-import:
+        path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
+      description: HarnessUsage is a harness's use today.
+      type: object
+      required:
+        - runs
+        - tokens
+        - usd
+      properties:
+        runs:
+          type: integer
+        tokens:
+          type: integer
+        usd:
+          type: number
       additionalProperties: false
     InlineRule:
       x-go-type: v1alpha1.InlineRule
@@ -4096,6 +4166,56 @@ components:
           items:
             type: string
       additionalProperties: false
+    PlanShare:
+      x-go-type: v1alpha1.PlanShare
+      x-go-type-import:
+        path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
+      description: 'PlanShare is the factory''s share (0–1) of a plan window: the sum of its runs'' utilisation increase since the window last reset (resetsAt changed).'
+      type: object
+      required:
+        - window
+        - share
+        - resetsAt
+      properties:
+        window:
+          $ref: '#/components/schemas/PlanWindow'
+        share:
+          type: number
+        resetsAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    PlanUsage:
+      x-go-type: v1alpha1.PlanUsage
+      x-go-type-import:
+        path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
+      description: PlanUsage is one window's utilisation (0–1) at the run's first and last readings.
+      type: object
+      required:
+        - window
+        - first
+        - last
+        - resetsAt
+      properties:
+        window:
+          $ref: '#/components/schemas/PlanWindow'
+        first:
+          type: number
+        last:
+          type: number
+        resetsAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    PlanWindow:
+      x-go-type: v1alpha1.PlanWindow
+      x-go-type-import:
+        path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
+      description: PlanWindow is a plan's rate-limit window.
+      type: string
+      enum:
+        - five_hour
+        - seven_day
     Pool:
       x-go-type: v1alpha1.Pool
       x-go-type-import:
@@ -4522,6 +4642,14 @@ components:
           $ref: '#/components/schemas/EffectiveConfig'
         usage:
           $ref: '#/components/schemas/Usage'
+        planUsage:
+          description: |-
+            PlanUsage is the plan's utilisation the harness reported during the run, per window,
+            when it reports one: the dispatcher sums last − first of seven_day into the agent's
+            weekly plan share.
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanUsage'
       additionalProperties: false
     ResyncPolicy:
       x-go-type: v1alpha1.ResyncPolicy
@@ -5300,6 +5428,8 @@ components:
         costUSD:
           type: number
           nullable: true
+        estimatedCostUSD:
+          type: number
       additionalProperties: false
     VersionSource:
       x-go-type: v1alpha1.VersionSource

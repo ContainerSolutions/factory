@@ -495,6 +495,32 @@ type AgentStatus struct {
 	LastHeartbeat  time.Time   `json:"lastHeartbeat,omitzero"`
 	Running        []string    `json:"running,omitzero"`
 	Today          *AgentUsage `json:"today,omitzero"`
+	// Harnesses is each offered harness's state, by name: its throttle and its use against
+	// its quota.
+	Harnesses map[string]HarnessStatus `json:"harnesses,omitzero"`
+}
+
+// HarnessStatus is one harness of an agent: throttled (null unless its plan limit is hit),
+// today's use (UTC day) and the factory's share of the plan's current window.
+type HarnessStatus struct {
+	ThrottledUntil *time.Time   `json:"throttledUntil" jsonschema:"nullable"`
+	Today          HarnessUsage `json:"today"`
+	PlanShare      *PlanShare   `json:"planShare,omitzero"`
+}
+
+// HarnessUsage is a harness's use today. USD counts costUSD, else estimatedCostUSD.
+type HarnessUsage struct {
+	Runs   int     `json:"runs"`
+	Tokens int64   `json:"tokens"`
+	USD    float64 `json:"usd"`
+}
+
+// PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation
+// increase since the window last reset (resetsAt changed).
+type PlanShare struct {
+	Window   PlanWindow `json:"window"`
+	Share    float64    `json:"share"`
+	ResetsAt time.Time  `json:"resetsAt"`
 }
 
 // AgentUsage is the agent's usage today, checked against its lending.

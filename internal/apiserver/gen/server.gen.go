@@ -314,6 +314,8 @@ func (e RuleMatchResult) Valid() bool {
 
 // AbandonRequest Why the task is handed back.
 type AbandonRequest struct {
+	// Harness With `throttled`, the harness whose limit was hit: only that harness is throttled, and the agent goes `Throttled` once every harness it offers is. Without it, the whole agent is throttled.
+	Harness *string              `json:"harness,omitempty"`
 	Message *string              `json:"message,omitempty"`
 	Reason  AbandonRequestReason `json:"reason"`
 
@@ -811,11 +813,20 @@ type HarnessOffer = v1alpha1.HarnessOffer
 // HarnessPolicy HarnessPolicy is a TaskSpec's harness constraints and default request.
 type HarnessPolicy = v1alpha1.HarnessPolicy
 
+// HarnessQuota HarnessQuota caps one harness of one agent.
+type HarnessQuota = v1alpha1.HarnessQuota
+
 // HarnessRequest HarnessRequest asks for a harness and config.
 type HarnessRequest = v1alpha1.HarnessRequest
 
 // HarnessResolved HarnessResolved is the concrete harness config chosen when an agent leased the task.
 type HarnessResolved = v1alpha1.HarnessResolved
+
+// HarnessStatus HarnessStatus is one harness of an agent: throttled (null unless its plan limit is hit), today's use (UTC day) and the factory's share of the plan's current window.
+type HarnessStatus = v1alpha1.HarnessStatus
+
+// HarnessUsage HarnessUsage is a harness's use today.
+type HarnessUsage = v1alpha1.HarnessUsage
 
 // HeartbeatRequest Progress events and usage deltas since the previous heartbeat.
 type HeartbeatRequest struct {
@@ -947,6 +958,15 @@ type PendingTask struct {
 	Since  *time.Time `json:"since,omitempty"`
 	Task   string     `json:"task"`
 }
+
+// PlanShare PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt changed).
+type PlanShare = v1alpha1.PlanShare
+
+// PlanUsage PlanUsage is one window's utilisation (0–1) at the run's first and last readings.
+type PlanUsage = v1alpha1.PlanUsage
+
+// PlanWindow PlanWindow is a plan's rate-limit window.
+type PlanWindow = v1alpha1.PlanWindow
 
 // Pool Pool is who takes tasks out of queues and how capacity scales.
 type Pool = v1alpha1.Pool
