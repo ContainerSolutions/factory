@@ -1,0 +1,2 @@
+lisa-design:
+- topUp: a total with no tokens and no cost is unreported (moved here from #303 for workstream ownership: internal/scheduler is dispatcher-runtime's). The host-made harness block of #303 is the case; TestHarnessCounters checks the heartbeats stand and no warning is logged.
