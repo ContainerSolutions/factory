@@ -294,7 +294,10 @@ type RecompileOptions struct {
 	// GuidanceLabel names the label whose removal gave a rule's guidance, for the prompt's
 	// line saying where the guidance came from; optional.
 	GuidanceLabel string
-	Now           time.Time
+	// Deferred, when set, is the reason the new task waits (ReasonBudget: the rails deferred
+	// a rule's redispatch).
+	Deferred string
+	Now      time.Time
 }
 
 // Recompile compiles orig again against cat, as a new Pending task opts.TaskID, with the code
@@ -335,7 +338,7 @@ func Recompile(ctx context.Context, cat *catalog.Catalog, skills SkillResolver, 
 		cat: cat, ts: ts, q: q, wi: wi, taskSpec: orig.Spec.TaskSpec.Name, queue: orig.Spec.Queue,
 		target: orig.Spec.Target, inputs: orig.Spec.Inputs, harness: harness,
 		labels: orig.Metadata.Labels, taskID: opts.TaskID, now: opts.Now,
-		guidance: opts.Guidance, guidanceLabel: opts.GuidanceLabel,
+		guidance: opts.Guidance, guidanceLabel: opts.GuidanceLabel, deferred: opts.Deferred,
 		context: func(context.Context, v1alpha1.Target) ([]v1alpha1.ContextItem, error) { return kept, nil },
 	}
 	if p := orig.Metadata.Provenance; p != nil {

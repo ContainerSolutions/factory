@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
+	"github.com/ContainerSolutions/factory/internal/rules"
 	"github.com/ContainerSolutions/factory/internal/store"
 )
 
@@ -52,8 +53,12 @@ func (a *applier) redispatch(ctx context.Context, ac *applyCtx, d applied) (stri
 	if ac.ev.Type == v1alpha1.EventIssueUnlabeled || ac.ev.Type == v1alpha1.EventPRUnlabeled {
 		label, _ = ac.ev.Data.Facts["label"].(string)
 	}
+	deferred := ""
+	if d.verdict.Verdict == rules.VerdictDeferred {
+		deferred = ReasonBudget
+	}
 	task, prompt, err := Recompile(ctx, ac.cat, a.skills, ac.wi, &orig, RecompileOptions{
-		TaskID: taskID, Guidance: guidance, GuidanceLabel: label, Now: ac.now,
+		TaskID: taskID, Guidance: guidance, GuidanceLabel: label, Deferred: deferred, Now: ac.now,
 	})
 	if errors.Is(err, ErrInvalidDispatch) {
 		return "skipped: " + err.Error(), nil
@@ -70,7 +75,7 @@ func (a *applier) redispatch(ctx context.Context, ac *applyCtx, d applied) (stri
 		return "", fmt.Errorf("create task %s: %w", taskID, err)
 	}
 	a.log.InfoContext(ctx, "task redispatched by a rule", "task", r.Task, "newTask", taskID, "taskSpec", task.Spec.TaskSpec.Name,
-		"workItem", ac.wi.Metadata.Name, "rule", d.rule, "guidance", guidance != nil)
+		"workItem", ac.wi.Metadata.Name, "rule", d.rule, "guidance", guidance != nil, "reason", deferred)
 	return "", nil
 }
 

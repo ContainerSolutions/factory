@@ -449,6 +449,10 @@ func TestStoreRailsCheck(t *testing.T) {
 	dispatch := func(spec, queue string) rules.ActionIntent {
 		return rules.ActionIntent{Dispatch: &rules.Dispatch{TaskSpec: spec, Queue: queue}}
 	}
+	redispatch := func(task string) rules.ActionIntent {
+		return rules.ActionIntent{Redispatch: &rules.Redispatch{Task: task}}
+	}
+	known := map[string]taskRef{"tsk_a": {taskSpec: "a", queue: "q"}, "tsk_b": {taskSpec: "b", queue: "q"}}
 	tests := []struct {
 		name  string
 		rails storeRails
@@ -468,6 +472,19 @@ func TestStoreRailsCheck(t *testing.T) {
 		{"budget", storeRails{runCap: 20, active: map[string]int{}, overBudget: map[string]string{"q": "spent"}},
 			[]rules.ActionIntent{dispatch("a", "q"), dispatch("a", "q")}, []string{"budget:deferred", "active-run:suppressed"}},
 		{"stopped", storeRails{stopped: "label"}, []rules.ActionIntent{{Set: &rules.Set{Key: "k"}}}, []string{"kill-switch:suppressed"}},
+		// A redispatch is a dispatch of its task's TaskSpec to its task's queue.
+		{"redispatch: paused queue", storeRails{runCap: 20, byID: known, pausedQueues: map[string]bool{"q": true}},
+			[]rules.ActionIntent{redispatch("tsk_a")}, []string{"kill-switch:suppressed"}},
+		{"redispatch: run cap", storeRails{tasks: 20, runCap: 20, byID: known}, []rules.ActionIntent{redispatch("tsk_a")}, []string{"run-cap:suppressed"}},
+		{"redispatch: an active run of the TaskSpec", storeRails{runCap: 20, byID: known, active: map[string]int{"a": 1}},
+			[]rules.ActionIntent{redispatch("tsk_a"), redispatch("tsk_b")}, []string{"active-run:suppressed", ":allowed"}},
+		{"redispatch is counted", storeRails{tasks: 18, runCap: 20, byID: known},
+			[]rules.ActionIntent{redispatch("tsk_a"), dispatch("a", "q"), dispatch("b", "q"), redispatch("tsk_b")},
+			[]string{":allowed", "active-run:suppressed", ":allowed", "run-cap:suppressed"}},
+		{"redispatch: budget", storeRails{runCap: 20, byID: known, overBudget: map[string]string{"q": "spent"}},
+			[]rules.ActionIntent{redispatch("tsk_a")}, []string{"budget:deferred"}},
+		{"redispatch of a task the rails don't know", storeRails{tasks: 20, runCap: 20, byID: known},
+			[]rules.ActionIntent{redispatch("tsk_nope")}, []string{":allowed"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

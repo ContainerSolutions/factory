@@ -107,6 +107,43 @@ func TestRuleRedispatch(t *testing.T) {
 		}
 	})
 
+	t.Run("the rails suppress a redispatch while a redispatched task is active", func(t *testing.T) {
+		// "ok" left a Pending plan-epic task; the rails see the item's tasks as stored.
+		railsFor := func(t *testing.T, event string) *storeRails {
+			t.Helper()
+			r, err := newStoreRails(e.ctx, e.st, nil, railsInput{cat: e.cat, event: event, workItem: wi, tasks: e.tasks(wi.Metadata.Name), now: e.clk.Now()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return r
+		}
+		again := rules.ActionIntent{Redispatch: &rules.Redispatch{Task: finished}}
+		for _, phase := range []v1alpha1.TaskPhase{v1alpha1.TaskPending, v1alpha1.TaskRunning} {
+			redispatched := e.task(objectID("tsk", "evt/ok/resume/0"))
+			redispatched.Status.Phase = phase
+			if err := e.st.Update(e.ctx, redispatched); err != nil {
+				t.Fatal(err)
+			}
+			if v := railsFor(t, "later").Check(again); v.Verdict != rules.VerdictSuppressed || v.Rail != rules.RailActiveRun {
+				t.Errorf("%s: verdict %+v, want suppressed by the active run", phase, v)
+			}
+		}
+	})
+
+	t.Run("a deferred redispatch waits for the budget", func(t *testing.T) {
+		key := "evt/budget/resume/0"
+		_, err := e.rule.apply.redispatch(e.ctx, &applyCtx{cat: e.cat, ev: event("budget", false), wi: wi, now: e.clk.Now()}, applied{
+			ruleSet: "rs", rule: "resume", key: key, verdict: rules.Deferred(rules.RailBudget, "queue q: spent"),
+			action: rules.ActionIntent{Redispatch: &rules.Redispatch{Task: finished}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tk := e.task(objectID("tsk", key)); tk.Status.Phase != v1alpha1.TaskPending || tk.Status.Reason != ReasonBudget {
+			t.Errorf("status %+v, want Pending for the budget", tk.Status)
+		}
+	})
+
 	t.Run("text guidance", func(t *testing.T) {
 		_, id := apply(t, event("text", false), wi, finished, "Use the v2 layout.")
 		var task v1alpha1.Task
