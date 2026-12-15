@@ -166,6 +166,7 @@ func TestPhases(t *testing.T) {
 		{"schema-unknown-field", CodeSchema, map[string]string{"rules/work.yaml": rule(ruleHead + "  when: x\n  actions: [{ set: { work: a } }]\n")}},
 		{"schema-enum", CodeSchema, map[string]string{"pools/local.yaml": "kind: Pool\nmetadata: { name: local }\nspec: { mode: lent }\n"}},
 		{"schema-duration", CodeSchema, map[string]string{"pools/local.yaml": "kind: Pool\nmetadata: { name: local }\nspec: { mode: registered, lease: { ttl: 5 minutes } }\n"}},
+		{"redispatch-no-task", CodeSchema, map[string]string{"rules/work.yaml": rule(ruleHead + "  actions: [{ redispatch: { guidance: \"=event.text\" } }]\n")}},
 		{"schema-second-document", CodeSchema, map[string]string{"queues/q.yaml": base["queues/q.yaml"] + "---\nkind: Queue\nmetadata: { name: q2 }\nspec: { pool: local, concurrency: lots }\n"}},
 
 		// Phase 2.
@@ -205,6 +206,7 @@ func TestPhases(t *testing.T) {
 		{"where-syntax", CodeWhere, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"actor.tier =="`, 1)}},
 		{"where-not-bool", CodeWhere, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"size(event.labels)"`, 1)}},
 		{"value-syntax", CodeExpr, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"=event.object.ref"`, `"=event.object.ref +"`, 1)}},
+		{"redispatch-guidance-field", CodeField, map[string]string{"rules/work.yaml": rule(ruleHead + "  actions: [{ redispatch: { task: \"=item.state.escalatedTask\", guidance: \"=event.coments\" } }]\n")}},
 		{"unknown-field", CodeField, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"event.release.tagg == 'v1'"`, 1)}},
 		{"cost", CodeCost, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"event.labels.all(a, event.labels.all(b, event.labels.all(c, a == b && b == c)))"`, 1)}},
 		{"now-without-schedule", CodeNowInWhere, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"now > timestamp('2026-01-01T00:00:00Z')"`, 1)}},

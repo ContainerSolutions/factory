@@ -1,0 +1,39 @@
+{
+  "kind": "Event",
+  "id": "gh-42/0",
+  "source": "gh",
+  "type": "issue.unlabeled",
+  "time": "2026-10-16T12:00:00Z",
+  "data": {
+    "provider": "gh",
+    "actor": {
+      "id": "gh:octocat",
+      "tier": "maintainer"
+    },
+    "object": {
+      "provider": "gh",
+      "kind": "issue",
+      "ref": "org/repo#5"
+    },
+    "facts": {
+      "label": "needs-human",
+      "issue": {
+        "labels": []
+      },
+      "comments": [
+        {
+          "author": { "login": "octocat", "tier": "maintainer" },
+          "createdAt": "2026-10-16T11:30:00Z",
+          "body": "Keep the old page and add a redirect.",
+          "url": "https://github.com/org/repo/issues/5#issuecomment-1"
+        },
+        {
+          "author": { "login": "hubot", "tier": "member" },
+          "createdAt": "2026-10-16T11:45:00Z",
+          "body": "Agreed, and link the ADR.",
+          "url": "https://github.com/org/repo/issues/5#issuecomment-2"
+        }
+      ]
+    }
+  }
+}

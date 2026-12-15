@@ -176,6 +176,8 @@ func decisionID(d Decision) string {
 		name = string(a.Effect.Op)
 	case a.Debounce != nil:
 		name = a.Debounce.Key
+	case a.Redispatch != nil:
+		name = a.Redispatch.Task
 	case a.Unsupported != nil:
 		name = a.Unsupported.Action
 	}

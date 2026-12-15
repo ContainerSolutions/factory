@@ -1,0 +1,57 @@
+{
+  "event": "gh-42/0",
+  "workItem": "wi-5",
+  "matches": [
+    {
+      "ruleSet": "b-loose",
+      "rule": "resume-on-needs-human-removed",
+      "result": "matched",
+      "inputs": [
+        "event",
+        "item"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "ruleSet": "b-loose",
+      "rule": "resume-on-needs-human-removed",
+      "action": {
+        "redispatch": {
+          "task": "tsk-review-1",
+          "guidance": [
+            {
+              "author": {
+                "login": "octocat",
+                "tier": "maintainer"
+              },
+              "body": "Keep the old page and add a redirect.",
+              "createdAt": "2026-10-16T11:30:00Z",
+              "url": "https://github.com/org/repo/issues/5#issuecomment-1"
+            },
+            {
+              "author": {
+                "login": "hubot",
+                "tier": "member"
+              },
+              "body": "Agreed, and link the ADR.",
+              "createdAt": "2026-10-16T11:45:00Z",
+              "url": "https://github.com/org/repo/issues/5#issuecomment-2"
+            }
+          ]
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "event",
+        "item"
+      ]
+    }
+  ],
+  "stateAfter": {
+    "escalatedTask": "tsk-review-1"
+  }
+}

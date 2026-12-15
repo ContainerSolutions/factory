@@ -24,6 +24,8 @@ type ActionIntent struct {
 	Link     *Link     `json:"link,omitzero"`
 	Effect   *Effect   `json:"effect,omitzero"`
 	Debounce *Debounce `json:"debounce,omitzero"`
+	// Redispatch compiles one of the work item's tasks again (the redispatch action).
+	Redispatch *Redispatch `json:"redispatch,omitzero"`
 	// Unsupported is an action the engine accepts but doesn't run (requestApproval, Q18).
 	Unsupported *Unsupported `json:"unsupported,omitzero"`
 }
@@ -37,6 +39,7 @@ const (
 	KindLink        = "link"
 	KindEffect      = "effect"
 	KindDebounce    = "debounce"
+	KindRedispatch  = "redispatch"
 	KindUnsupported = "unsupported"
 )
 
@@ -57,6 +60,8 @@ func (a ActionIntent) Kind() string {
 		return KindEffect
 	case a.Debounce != nil:
 		return KindDebounce
+	case a.Redispatch != nil:
+		return KindRedispatch
 	case a.Unsupported != nil:
 		return KindUnsupported
 	default:
@@ -81,6 +86,8 @@ func (a ActionIntent) String() string {
 		return "effect " + string(a.Effect.Op)
 	case a.Debounce != nil:
 		return "debounce " + a.Debounce.Key
+	case a.Redispatch != nil:
+		return "redispatch " + a.Redispatch.Task
 	case a.Unsupported != nil:
 		return "unsupported " + a.Unsupported.Action
 	default:
@@ -128,6 +135,14 @@ type Effect struct {
 	Op     v1alpha1.EffectOp `json:"op"`
 	Target string            `json:"target,omitzero"`
 	Args   map[string]any    `json:"args,omitzero"`
+}
+
+// Redispatch redispatches the work item's task Task with optional guidance: the evaluated
+// guidance, a string or a list of comment maps in event.comments' shape
+// (v1alpha1.DiscussionComment), which the controller renders as the discussion.
+type Redispatch struct {
+	Task     string `json:"task"`
+	Guidance any    `json:"guidance,omitzero"`
 }
 
 // Debounce holds a debounced rule's actions until Until. The controller keeps one pending
@@ -234,9 +249,48 @@ func materialise(ctx context.Context, c *catalog.Catalog, ca catalog.CompiledAct
 			return nil, fmt.Errorf("unknown effect op %q", x.Op)
 		}
 		return []ActionIntent{{Effect: &Effect{Op: x.Op, Target: x.Target, Args: x.Args}}}, nil
+	case "redispatch":
+		r, err := redispatchIntent(tree)
+		if err != nil {
+			return nil, err
+		}
+		return []ActionIntent{{Redispatch: r}}, nil
 	default:
 		return nil, fmt.Errorf("unknown action type %q", ca.Type)
 	}
+}
+
+// redispatchIntent reads an evaluated redispatch: task a non-empty string, guidance absent, a
+// string or a list of comment maps.
+func redispatchIntent(tree any) (*Redispatch, error) {
+	m, ok := tree.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("redispatch is %T, want a map", tree)
+	}
+	task, _ := m["task"].(string)
+	if task == "" {
+		return nil, fmt.Errorf("redispatch task is %v, want a task id", m["task"])
+	}
+	r := &Redispatch{Task: task}
+	switch g := m["guidance"].(type) {
+	case nil:
+	case string:
+		if g != "" {
+			r.Guidance = g
+		}
+	case []any:
+		for i, c := range g {
+			if _, ok := c.(map[string]any); !ok {
+				return nil, fmt.Errorf("redispatch guidance[%d] is %T, want a comment map", i, c)
+			}
+		}
+		if len(g) > 0 {
+			r.Guidance = g
+		}
+	default:
+		return nil, fmt.Errorf("redispatch guidance is %T, want a string or a list of comments", g)
+	}
+	return r, nil
 }
 
 func dispatchIntent(c *catalog.Catalog, tree any) (*Dispatch, error) {

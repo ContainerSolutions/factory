@@ -25,6 +25,9 @@ func TestUnknownFields(t *testing.T) {
 		{"actor.tier == 'maintainer' && actor.teir == 'x' && provider.labels.family == 'github'", []string{"actor.teir"}},
 		{"item.count('implement') < 3 && item.lastRun('merge').anything == 1", nil},
 		{"{'a': event.objct}.a == 1", []string{"event.objct"}},
+		{"event.comments.exists(c, c.author.login == 'x' && c.author.tier == 'maintainer' && c.body != '' && c.url != '' && c.createdAt != '') && !event.truncated", nil},
+		{"event.comments[0].author.name == 'x' || event.comments[0].text == ''", []string{"event.comments[].author.name", "event.comments[].text"}},
+		{"run.questions.size() > 0 && run.questions[0].url != '' && run.questions[0].at != '' && run.questions[0].body == ''", []string{"run.questions[].body"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.src, func(t *testing.T) {

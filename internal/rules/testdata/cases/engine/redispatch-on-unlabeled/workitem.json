@@ -1,0 +1,14 @@
+{
+  "id": "wi-5",
+  "links": [
+    {
+      "provider": "gh",
+      "ref": "org/repo#5",
+      "kind": "issue",
+      "primary": true
+    }
+  ],
+  "state": {
+    "escalatedTask": "tsk-review-1"
+  }
+}
