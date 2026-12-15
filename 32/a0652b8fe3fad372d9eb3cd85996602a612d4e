@@ -9,3 +9,7 @@ lisa-selfreview:
 
 lisa-design:
 - Correction (coordinator, from the owner): codex and opencode report cost and plan usage too, so config no longer refuses maxUSDPerDay or maxWeeklyPlanShare on them, and the contracts' planUsage/estimatedCostUSD wording is harness-neutral.
+
+lisa-design:
+- Spec revision 2 (codex/opencode sources): the gateway reads chatgpt.com's x-codex-* headers (plan.go) and the workspace runner merges them into the Result, the gateway's window replacing the VM's; codex asks wham/usage/thread_usage/query after the Run (usage.go; only vmrun sets ChatGPTBase, so tests never reach chatgpt.com); opencode sums positive step_finish.part.cost. A PlanTracker in package harness is shared by the pipeline monitor and the gateway. Startup warnings (probe.QuotaWarnings) replace the config refusal.
+- chatgpt.com's allow list gains /backend-api/wham/usage/thread_usage/query (exact).
