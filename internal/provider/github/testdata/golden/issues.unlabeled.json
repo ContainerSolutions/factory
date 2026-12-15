@@ -1,0 +1,52 @@
+[
+  {
+    "kind": "Event",
+    "id": "gh-issues-unlabeled/0",
+    "source": "github-public",
+    "type": "issue.unlabeled",
+    "subject": "compliance-framework/docs#42",
+    "time": "2026-10-16T11:00:00Z",
+    "data": {
+      "provider": "github-public",
+      "actor": {
+        "id": "github-public:admin",
+        "tier": "maintainer"
+      },
+      "object": {
+        "provider": "github-public",
+        "kind": "issue",
+        "ref": "compliance-framework/docs#42"
+      },
+      "repo": "compliance-framework/docs",
+      "contentRef": "github://compliance-framework/docs/issues/42#body",
+      "facts": {
+        "comments": [
+          {
+            "author": {
+              "login": "admin",
+              "tier": "maintainer"
+            },
+            "body": "Keep the old page and add a redirect.",
+            "createdAt": "2026-10-16T09:00:00Z",
+            "url": "https://github.test/compliance-framework/docs/issues/42#issuecomment-3"
+          },
+          {
+            "author": {
+              "login": "admin",
+              "tier": "maintainer"
+            },
+            "body": "And link the ADR.",
+            "createdAt": "2026-10-16T10:00:00Z",
+            "url": "https://github.test/compliance-framework/docs/issues/42#issuecomment-6"
+          }
+        ],
+        "issue": {
+          "body": "github://compliance-framework/docs/issues/42#body",
+          "labels": [],
+          "title": "Broken link"
+        },
+        "label": "needs-human"
+      }
+    }
+  }
+]

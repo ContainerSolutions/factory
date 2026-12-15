@@ -26,6 +26,18 @@ type Comment struct {
 	ID     int64
 	Author User
 	Body   string
+	// Association is the REST author_association (MEMBER, OWNER, NONE, …); CreatedAt the
+	// REST created_at (zero: not written).
+	Association string
+	CreatedAt   time.Time
+}
+
+// LabelEvent is one labeled or unlabeled entry of an issue's or PR's events (GET
+// …/issues/{number}/events), oldest first.
+type LabelEvent struct {
+	Label   string
+	Removed bool
+	At      time.Time
 }
 
 // Review is one review of a PR. State is APPROVED, CHANGES_REQUESTED or COMMENTED.
@@ -78,6 +90,8 @@ type Object struct {
 	HeadRef  string
 	Base     string
 	Comments []Comment
+	// LabelEvents are the object's label events, oldest first (…/issues/{number}/events).
+	LabelEvents []LabelEvent
 	// SubIssues are the numbers of the issue's sub-issues (in the same repo).
 	SubIssues []int
 	Reviews   []Review
@@ -119,6 +133,7 @@ const (
 func (o Object) clone() Object {
 	o.Labels = slices.Clone(o.Labels)
 	o.Comments = slices.Clone(o.Comments)
+	o.LabelEvents = slices.Clone(o.LabelEvents)
 	o.SubIssues = slices.Clone(o.SubIssues)
 	o.Reviews = slices.Clone(o.Reviews)
 	for i := range o.Reviews {
@@ -407,6 +422,31 @@ func (s *Server) handleComments(w http.ResponseWriter, r *http.Request) {
 	items := make([]any, len(o.Comments))
 	for i, c := range o.Comments {
 		items[i] = restComment(o, c)
+	}
+	s.mu.Unlock()
+	s.page(w, r, items)
+}
+
+func (s *Server) handleIssueEvents(w http.ResponseWriter, r *http.Request) {
+	m, ok := s.beginToken(w, r, RouteIssueEvents)
+	if !ok {
+		return
+	}
+	o, ok := s.lookupObject(w, r)
+	if !ok || !allowRepoAny(w, m, r.PathValue("owner"), r.PathValue("repo"), objectPerms(o), "read") {
+		return
+	}
+	s.mu.Lock()
+	items := make([]any, len(o.LabelEvents))
+	for i, e := range o.LabelEvents {
+		event := "labeled"
+		if e.Removed {
+			event = "unlabeled"
+		}
+		items[i] = map[string]any{
+			"id": i + 1, "event": event, "label": map[string]any{"name": e.Label},
+			"created_at": e.At.UTC().Format(time.RFC3339),
+		}
 	}
 	s.mu.Unlock()
 	s.page(w, r, items)

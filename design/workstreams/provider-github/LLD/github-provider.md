@@ -43,10 +43,10 @@ Mapping (GitHub event/action → neutral type; facts added under `event.*`):
 
 | GitHub | Neutral type | Facts |
 |---|---|---|
-| `issues.opened` / `closed` / `reopened` / `labeled` | `issue.opened` / `issue.closed` / `issue.reopened` / `issue.labeled` | `issue{title, labels, body (by ref)}`, `label` |
+| `issues.opened` / `closed` / `reopened` / `labeled` / `unlabeled` | `issue.opened` / `issue.closed` / `issue.reopened` / `issue.labeled` / `issue.unlabeled` | `issue{title, labels, body (by ref)}`, `label`; on `unlabeled` also `comments`, `truncated` (§Discussion on unlabeled) |
 | `issues.closed` in `compliance-framework/workflows` with a `<!-- train-state` block | `issue.closed` | **`train{month, manifest, dryRun, repos[]{name, versions, bump}}`** (extractor `ccf-train`: parses the hidden JSON; `bump` computed from each repo's previous final release vs released version). The train writes `dry_run` with `omitempty`, so **real trains omit it**: the extractor maps `dry_run` → `dryRun` and **defaults it to `false`**; likewise `repos` → `[]`. A body without `manifest` yields no `train` fact. Fixtures use a real train body (with and without `dry_run`) |
 | `issue_comment.created` | `issue.commented` (or PR comment → same type with `object.kind: pr`) | `text` (by ref) |
-| `pull_request.opened` / `synchronize` / `ready_for_review` / `labeled` / `closed` (merged) / `closed` / `reopened` | `pr.opened` / `pr.updated` / `pr.ready_for_review` / `pr.labeled` / `pr.merged` / `pr.closed` / `pr.reopened` | `pr{draft, head, base}`, `label` |
+| `pull_request.opened` / `synchronize` / `ready_for_review` / `labeled` / `unlabeled` / `closed` (merged) / `closed` / `reopened` | `pr.opened` / `pr.updated` / `pr.ready_for_review` / `pr.labeled` / `pr.unlabeled` / `pr.merged` / `pr.closed` / `pr.reopened` | `pr{draft, head, base}`, `label`; on `unlabeled` also `comments`, `truncated` (§Discussion on unlabeled) |
 | `pull_request_review.submitted` | `pr.review.submitted` | `review{state (lower-case), commit}` |
 | `check_suite.completed` | `pr.checks.completed` (one per associated PR; IDs `gh-<delivery>/<n>`) | `checks{state}` |
 | `release.published` | `release.published` | `release{tag, previousTag, semver{…, bump}, prerelease}` (`previousTag` = previous **final** release by semver) |
@@ -63,6 +63,10 @@ Actor (`event.actor`):
 | `tier` | first matching Provider `trust` rule: Group (`orgRole admin` via `GET /orgs/{org}/memberships/{user}` → `role == admin`, cached 10 min), `authorAssociation`, `bots`; else `anyone` |
 
 `data.effect`: on an event that creates an object (`pr.opened`, `issue.opened`, a comment, a review), the percent-decoded key of the object's `<!-- factory:effect <key> -->` marker, only when the factory's own App authored it (a marker in anyone else's text is forgeable and ignored); never on `pr.updated` and the like.
+
+### Discussion on unlabeled
+
+Every `issue.unlabeled` and `pr.unlabeled` (rare) reads the object's discussion with the read identity, read-only: the latest time the removed label was added (`GET …/issues/{n}/events`, the newest `labeled` event of that name, compared case-insensitively; at most 10 pages), then the issue-conversation comments (`GET …/issues/{n}/comments`, which covers PRs; at most 30 pages) created after it. A comment counts only when its author's tier (the same `Tier` resolution as `actor.tier`, with the comment's `author_association`) is `member` or `maintainer`; bots, the factory's own Apps among them, and everyone else are dropped. `event.comments` is the list, oldest first, each `{author{login, tier}, createdAt, body, url}`; bodies total at most 32 KiB (`MaxDiscussionBytes`), dropping the oldest first, and then `event.truncated: true`. These bodies are inlined because only members' and maintainers' text is kept. A read that fails leaves `comments: []` and logs a warning (the object and label, never comment text, which is logged at debug at most); the event is still emitted.
 
 Untrusted text (issue/PR bodies, comments) is stored as **content refs** (`github://owner/repo/issues/42#body`, `…#comment-123`), not inline; CEL gets `event.text`/`issue.body` only for **trusted** sources needed by rules (the train issue in `workflows`) — the normaliser inlines bodies only when the actor tier is `maintainer` or `bot` from the allow-list; otherwise the field is the ref string.
 

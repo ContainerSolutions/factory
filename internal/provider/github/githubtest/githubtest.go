@@ -110,6 +110,7 @@ const (
 	RouteInstallationRepos = "installation_repos"
 	RouteIssue             = "issue"
 	RouteComments          = "comments"
+	RouteIssueEvents       = "issue_events"
 	RouteCreateComment     = "create_comment"
 	RouteUpdateComment     = "update_comment"
 	RouteAddLabels         = "add_labels"

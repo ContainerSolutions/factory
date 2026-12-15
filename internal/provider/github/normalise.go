@@ -136,10 +136,10 @@ func neutralType(event string, e *envelope) (v1alpha1.EventType, error) {
 	case "issues":
 		t = map[string]v1alpha1.EventType{
 			"opened": v1alpha1.EventIssueOpened, "closed": v1alpha1.EventIssueClosed, "labeled": v1alpha1.EventIssueLabeled,
-			"reopened": v1alpha1.EventIssueReopened,
+			"reopened": v1alpha1.EventIssueReopened, "unlabeled": v1alpha1.EventIssueUnlabeled,
 		}[e.Action]
 		need["issue"] = e.Issue != nil
-		need["label"] = e.Label != nil || t != v1alpha1.EventIssueLabeled
+		need["label"] = e.Label != nil || (t != v1alpha1.EventIssueLabeled && t != v1alpha1.EventIssueUnlabeled)
 	case "issue_comment":
 		if e.Action == "created" {
 			t = v1alpha1.EventIssueCommented
@@ -149,10 +149,10 @@ func neutralType(event string, e *envelope) (v1alpha1.EventType, error) {
 		t = map[string]v1alpha1.EventType{
 			"opened": v1alpha1.EventPROpened, "synchronize": v1alpha1.EventPRUpdated,
 			"ready_for_review": v1alpha1.EventPRReadyForReview, "labeled": v1alpha1.EventPRLabeled,
-			"closed": v1alpha1.EventPRClosed, "reopened": v1alpha1.EventPRReopened,
+			"closed": v1alpha1.EventPRClosed, "reopened": v1alpha1.EventPRReopened, "unlabeled": v1alpha1.EventPRUnlabeled,
 		}[e.Action]
 		need["pull_request"] = e.PullRequest != nil
-		need["label"] = e.Label != nil || t != v1alpha1.EventPRLabeled
+		need["label"] = e.Label != nil || (t != v1alpha1.EventPRLabeled && t != v1alpha1.EventPRUnlabeled)
 		if t == v1alpha1.EventPRClosed && e.PullRequest != nil && e.PullRequest.Merged {
 			t = v1alpha1.EventPRMerged
 		}
@@ -202,7 +202,8 @@ func (c *Conn) drafts(ctx context.Context, typ v1alpha1.EventType, e *envelope, 
 		sender = e.Sender.Login
 	}
 	switch typ {
-	case v1alpha1.EventIssueOpened, v1alpha1.EventIssueClosed, v1alpha1.EventIssueReopened, v1alpha1.EventIssueLabeled:
+	case v1alpha1.EventIssueOpened, v1alpha1.EventIssueClosed, v1alpha1.EventIssueReopened, v1alpha1.EventIssueLabeled,
+		v1alpha1.EventIssueUnlabeled:
 		is := e.Issue
 		ref := fmt.Sprintf("github://%s/issues/%d#body", repo, is.Number)
 		body := ""
@@ -214,8 +215,12 @@ func (c *Conn) drafts(ctx context.Context, typ v1alpha1.EventType, e *envelope, 
 			"labels": labelNames(is.Labels),
 			"body":   inline(actor, sameLogin(is.User.Login, sender), body, ref),
 		}}
-		if typ == v1alpha1.EventIssueLabeled {
+		switch typ {
+		case v1alpha1.EventIssueLabeled:
 			facts["label"] = e.Label.Name
+		case v1alpha1.EventIssueUnlabeled:
+			facts["label"] = e.Label.Name
+			c.addDiscussion(ctx, facts, repo, is.Number, e.Label.Name)
 		}
 		if typ == v1alpha1.EventIssueClosed && c.isTrainRepo(repo) {
 			if train, ok := trainFacts(body); ok {
@@ -247,11 +252,16 @@ func (c *Conn) drafts(ctx context.Context, typ v1alpha1.EventType, e *envelope, 
 		return []draft{{obj: c.ref(kind, fmt.Sprintf("%s#%d", repo, is.Number)), facts: facts, contentRef: ref, effect: key}}, nil
 
 	case v1alpha1.EventPROpened, v1alpha1.EventPRUpdated, v1alpha1.EventPRReadyForReview,
-		v1alpha1.EventPRLabeled, v1alpha1.EventPRMerged, v1alpha1.EventPRClosed, v1alpha1.EventPRReopened:
+		v1alpha1.EventPRLabeled, v1alpha1.EventPRMerged, v1alpha1.EventPRClosed, v1alpha1.EventPRReopened,
+		v1alpha1.EventPRUnlabeled:
 		pr := e.PullRequest
 		facts := map[string]any{"pr": map[string]any{"draft": pr.Draft, "head": pr.Head.SHA, "base": pr.Base.Ref}}
-		if typ == v1alpha1.EventPRLabeled {
+		switch typ {
+		case v1alpha1.EventPRLabeled:
 			facts["label"] = e.Label.Name
+		case v1alpha1.EventPRUnlabeled:
+			facts["label"] = e.Label.Name
+			c.addDiscussion(ctx, facts, repo, pr.Number, e.Label.Name)
 		}
 		d := draft{
 			obj: c.ref(provider.KindPR, fmt.Sprintf("%s#%d", repo, pr.Number)), facts: facts,

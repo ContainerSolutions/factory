@@ -71,6 +71,26 @@ func worldEnv(t *testing.T) *env {
 		githubtest.PullRequest{Number: 91, MergedAt: t0.Add(-3 * time.Hour), MergeCommit: "m91", Base: "main"},
 	)
 	s.SetAncestor(docs, "m91", deployed)
+	// docs#42's discussion for issues.unlabeled: needs-human added twice, so only the comments
+	// after the second add count, and of those only people with a discussion tier (admin is a
+	// maintainer; alice's tier is docs, someone's anyone, the factory's App a bot).
+	factoryBot := githubtest.User{Login: "ccf-factory[bot]", Bot: true}
+	s.AddObject(githubtest.Object{Repo: docs, Number: 42, Title: "Broken link", Author: githubtest.User{Login: "someone"},
+		LabelEvents: []githubtest.LabelEvent{
+			{Label: "needs-human", At: t0.Add(-5 * time.Hour)},
+			{Label: "needs-human", Removed: true, At: t0.Add(-4 * time.Hour)},
+			{Label: "Needs-Human", At: t0.Add(-3 * time.Hour)},
+			{Label: "bug", At: t0.Add(-time.Hour)},
+		},
+		Comments: []githubtest.Comment{
+			{Author: githubtest.User{Login: "admin"}, Association: "OWNER", CreatedAt: t0.Add(-4*time.Hour - 30*time.Minute), Body: "before the escalation"},
+			{Author: factoryBot, CreatedAt: t0.Add(-3*time.Hour + time.Minute), Body: "Needs a human: which page wins?"},
+			{Author: githubtest.User{Login: "admin"}, Association: "OWNER", CreatedAt: t0.Add(-2 * time.Hour), Body: "Keep the old page and add a redirect."},
+			{Author: githubtest.User{Login: "someone"}, Association: "NONE", CreatedAt: t0.Add(-90 * time.Minute), Body: "+1"},
+			{Author: githubtest.User{Login: "alice"}, Association: "MEMBER", CreatedAt: t0.Add(-80 * time.Minute), Body: "docs team view"},
+			{Author: githubtest.User{Login: "admin"}, Association: "OWNER", CreatedAt: t0.Add(-time.Hour), Body: "And link the ADR."},
+		},
+	})
 	return e
 }
 
@@ -198,6 +218,19 @@ func TestNormaliseRows(t *testing.T) {
 			actor: v1alpha1.Actor{ID: prov + ":admin", Tier: "maintainer"}, facts: map[string]any{
 				"label": "bug", "issue": map[string]any{"title": "Broken link", "labels": []any{"bug"}, "body": "github://" + docs + "/issues/42#body"},
 			}},
+		// The maintainers' discussion since needs-human was last added; docs#42's comments are
+		// set up in worldEnv.
+		"issues.unlabeled": {typ: v1alpha1.EventIssueUnlabeled, refs: []string{docs + "#42"},
+			actor: v1alpha1.Actor{ID: prov + ":admin", Tier: "maintainer"}, facts: map[string]any{
+				"label": "needs-human",
+				"comments": []any{
+					map[string]any{"author": map[string]any{"login": "admin", "tier": "maintainer"}, "createdAt": "2026-10-16T09:00:00Z",
+						"body": "Keep the old page and add a redirect.", "url": githubtest.WebURL + "/" + docs + "/issues/42#issuecomment-3"},
+					map[string]any{"author": map[string]any{"login": "admin", "tier": "maintainer"}, "createdAt": "2026-10-16T10:00:00Z",
+						"body": "And link the ADR.", "url": githubtest.WebURL + "/" + docs + "/issues/42#issuecomment-6"},
+				},
+				"truncated": nil,
+			}},
 		"issues.closed": {typ: v1alpha1.EventIssueClosed, refs: []string{docs + "#42"},
 			actor: v1alpha1.Actor{ID: prov + ":alice", Tier: "docs"}},
 		"issues.closed-train": {typ: v1alpha1.EventIssueClosed, refs: []string{org + "/workflows#123"},
@@ -235,8 +268,11 @@ func TestNormaliseRows(t *testing.T) {
 		"pull_request.synchronize":      {typ: v1alpha1.EventPRUpdated, refs: []string{docs + "#57"}, actor: factory("ccf-factory[bot]", "author")},
 		"pull_request.ready_for_review": {typ: v1alpha1.EventPRReadyForReview, refs: []string{docs + "#88"}},
 		"pull_request.labeled":          {typ: v1alpha1.EventPRLabeled, refs: []string{docs + "#88"}, facts: map[string]any{"label": "documentation"}},
-		"pull_request.closed-merged":    {typ: v1alpha1.EventPRMerged, refs: []string{docs + "#57"}},
-		"pull_request.closed":           {typ: v1alpha1.EventPRClosed, refs: []string{docs + "#88"}},
+		// docs#88 isn't in the world: reading the discussion fails, so comments is empty and
+		// the event is still emitted.
+		"pull_request.unlabeled":     {typ: v1alpha1.EventPRUnlabeled, refs: []string{docs + "#88"}, facts: map[string]any{"label": "needs-human", "comments": []any{}}},
+		"pull_request.closed-merged": {typ: v1alpha1.EventPRMerged, refs: []string{docs + "#57"}},
+		"pull_request.closed":        {typ: v1alpha1.EventPRClosed, refs: []string{docs + "#88"}},
 		"pull_request.reopened": {typ: v1alpha1.EventPRReopened, refs: []string{docs + "#88"}, facts: map[string]any{
 			"pr": map[string]any{"draft": false, "head": "c4r01c4r01c4r01c4r01c4r01c4r01c4r01c4r0", "base": "main"},
 		}},
