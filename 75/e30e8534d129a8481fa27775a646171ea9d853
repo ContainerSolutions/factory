@@ -13,3 +13,6 @@ lisa-design:
 lisa-design:
 - Spec revision 2 (codex/opencode sources): the gateway reads chatgpt.com's x-codex-* headers (plan.go) and the workspace runner merges them into the Result, the gateway's window replacing the VM's; codex asks wham/usage/thread_usage/query after the Run (usage.go; only vmrun sets ChatGPTBase, so tests never reach chatgpt.com); opencode sums positive step_finish.part.cost. A PlanTracker in package harness is shared by the pipeline monitor and the gateway. Startup warnings (probe.QuotaWarnings) replace the config refusal.
 - chatgpt.com's allow list gains /backend-api/wham/usage/thread_usage/query (exact).
+
+lisa-design:
+- Split for CORE-SIZE-001: this commit keeps harnessOrder, the quota config and startup warnings, the probe order and the worker's per-harness throttle. The harness-stream readings and the PlanTracker moved to fx/hb-3b-agent-readings, the gateway's readings and codex's thread cost to fx/hb-3c-agent-gateway. The design notes above cover all three.
