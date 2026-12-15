@@ -570,25 +570,41 @@ func estimatedUSD(total v1alpha1.Usage) float64 {
 	return max(0, *total.EstimatedCostUSD)
 }
 
-// addPlanShare adds the run's seven-day plan utilisation increase (last − first) to its
-// harness's plan share on the agent, starting over when the window's resetsAt changed.
+// nextPlanShare adds a run's seven-day reading p to the share cur. The reading covers the
+// whole plan, so runs that overlap on one harness see the same use: only the part above the
+// highest reading counted in the window is added. A later resetsAt starts the window over; a
+// reading from an older window is ignored (false).
+func nextPlanShare(cur *v1alpha1.PlanShare, p v1alpha1.PlanUsage) (v1alpha1.PlanShare, bool) {
+	resets := p.ResetsAt.UTC()
+	share := v1alpha1.PlanShare{Window: v1alpha1.PlanSevenDay, ResetsAt: resets}
+	if cur != nil && cur.Window == v1alpha1.PlanSevenDay && !resets.After(cur.ResetsAt) {
+		if resets.Before(cur.ResetsAt) {
+			return v1alpha1.PlanShare{}, false
+		}
+		share = *cur
+	}
+	share.Share += max(0, p.Last-max(p.First, share.Highest))
+	share.Highest = max(share.Highest, p.Last)
+	return share, cur == nil || share != *cur
+}
+
+// addPlanShare adds the run's seven-day plan readings to its harness's plan share on the
+// agent (nextPlanShare).
 func (s *Scheduler) addPlanShare(ctx context.Context, l *Lease, usage []v1alpha1.PlanUsage) {
 	for _, p := range usage {
 		if p.Window != v1alpha1.PlanSevenDay || p.ResetsAt.IsZero() || l.Spec.Harness == "" {
 			continue
 		}
-		d := max(0, p.Last-p.First)
 		if _, err := s.syncAgent(ctx, l.Spec.Agent, func(a *v1alpha1.Agent) bool {
 			st := a.Status
 			if st.Harnesses == nil {
 				st.Harnesses = map[string]v1alpha1.HarnessStatus{}
 			}
 			hs := st.Harnesses[l.Spec.Harness]
-			share := v1alpha1.PlanShare{Window: v1alpha1.PlanSevenDay, ResetsAt: p.ResetsAt.UTC()}
-			if hs.PlanShare != nil && hs.PlanShare.ResetsAt.Equal(p.ResetsAt) {
-				share = *hs.PlanShare
+			share, ok := nextPlanShare(hs.PlanShare, p)
+			if !ok {
+				return false
 			}
-			share.Share += d
 			hs.PlanShare = &share
 			st.Harnesses[l.Spec.Harness] = hs
 			return true

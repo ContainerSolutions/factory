@@ -1,6 +1,8 @@
 package scheduler
 
 import (
+	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -188,7 +190,7 @@ func TestHarnessThrottle(t *testing.T) {
 
 // TestHarnessCounters: a run is charged to its harness's day (runs at lease; tokens and
 // costUSD, else estimatedCostUSD, at complete), mirrored on status.harnesses, and its
-// seven-day plan usage adds to the plan share until the window's resetsAt changes.
+// seven-day plan usage adds to the plan share until the window's resetsAt moves later.
 func TestHarnessCounters(t *testing.T) {
 	e := newEnv(t)
 	unpinned(e)
@@ -240,5 +242,51 @@ func TestHarnessCounters(t *testing.T) {
 	}
 	if got := e.getAgent(a).Status.Harnesses["codex"].Today; got != (v1alpha1.HarnessUsage{}) {
 		t.Fatalf("codex today on the next day = %+v", got)
+	}
+}
+
+// TestPlanShare: each run's seven-day reading adds only the plan use above the highest
+// reading counted in the window, so overlapping runs on one harness count it once; a later
+// resetsAt starts the window over, and a late run from an older window changes nothing.
+func TestPlanShare(t *testing.T) {
+	r := t0.Add(72 * time.Hour)
+	next := r.Add(7 * 24 * time.Hour)
+	read := func(first, last float64, resets time.Time) v1alpha1.PlanUsage {
+		return v1alpha1.PlanUsage{Window: v1alpha1.PlanSevenDay, First: first, Last: last, ResetsAt: resets}
+	}
+	tests := []struct {
+		name  string
+		runs  []v1alpha1.PlanUsage
+		share float64
+		high  float64
+		reset time.Time
+	}{
+		{"one run", []v1alpha1.PlanUsage{read(0.2, 0.25, r)}, 0.05, 0.25, r},
+		{"runs one after another", []v1alpha1.PlanUsage{read(0.2, 0.25, r), read(0.25, 0.3, r)}, 0.1, 0.3, r},
+		{"two overlapping runs", []v1alpha1.PlanUsage{read(0.2, 0.3, r), read(0.2, 0.3, r)}, 0.1, 0.3, r},
+		{"overlapping, the second ends later", []v1alpha1.PlanUsage{read(0.2, 0.3, r), read(0.25, 0.35, r)}, 0.15, 0.35, r},
+		{"the window reset", []v1alpha1.PlanUsage{read(0.2, 0.3, r), read(0.01, 0.03, next)}, 0.02, 0.03, next},
+		{"a late run from the old window", []v1alpha1.PlanUsage{read(0.01, 0.03, next), read(0.2, 0.3, r)}, 0.02, 0.03, next},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			unpinned(e)
+			a, _ := e.register("gus", "mbp", &v1alpha1.Lending{Unlimited: true}, codexOffer, claudeOffer)
+			for i, p := range tt.runs {
+				id := fmt.Sprintf("tsk_%d", i+1)
+				e.task(id, "implement", nil)
+				g := e.mustLease(a, id)
+				if _, err := e.s.Complete(e.ctx, a, g.Lease.ID, v1alpha1.Result{
+					Status: v1alpha1.ResultDone, Harness: &v1alpha1.ResultHarness{PlanUsage: []v1alpha1.PlanUsage{p}},
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p := e.getAgent(a).Status.Harnesses["codex"].PlanShare
+			if p == nil || math.Abs(p.Share-tt.share) > 1e-9 || math.Abs(p.Highest-tt.high) > 1e-9 || !p.ResetsAt.Equal(tt.reset) {
+				t.Fatalf("plan share = %+v, want share %v highest %v until %v", p, tt.share, tt.high, tt.reset)
+			}
+		})
 	}
 }
