@@ -12,12 +12,15 @@ import (
 
 // Budget counter scopes: budget.<scope>.<name>.<YYYY-MM-DD>. The agent scope holds an
 // agent's daily usage, checked against its lending (maxRunsPerDay, maxTokensPerDay) and
-// mirrored on Agent.status.today.
+// mirrored on Agent.status.today. The harness scope holds one harness of one agent
+// (<agent>.<harness>), checked against the offer's quota and mirrored on
+// Agent.status.harnesses[h].today; its usd counts costUSD, else estimatedCostUSD.
 const (
 	ScopeQueue   = "queue"
 	ScopeRuleSet = "ruleset"
 	ScopeGlobal  = "global"
 	ScopeAgent   = "agent"
+	ScopeHarness = "harness"
 )
 
 // maxCAS bounds the compare-and-swap retries of one update.
@@ -26,6 +29,11 @@ const maxCAS = 32
 // CounterName is the BudgetCounter of scope/name on t's UTC day.
 func CounterName(scope, name string, t time.Time) string {
 	return "budget." + scope + "." + name + "." + t.UTC().Format(time.DateOnly)
+}
+
+// harnessCounter is the counter of agent's harness h on t's UTC day.
+func harnessCounter(agent, h string, t time.Time) string {
+	return CounterName(ScopeHarness, agent+"."+h, t)
 }
 
 // readCounter returns a counter's status; zero when it doesn't exist yet.
@@ -96,13 +104,34 @@ func spent(c v1alpha1.BudgetCounterStatus, lim *v1alpha1.Budget) string {
 }
 
 // budgetScopes are the counters a lease of t is charged to: its queue, its RuleSet (from the
-// provenance) and its agent. There is no global budget in the catalog yet.
+// provenance) and its agent. There is no global budget in the catalog yet. The agent's
+// harness counter is charged apart (its usd differs: harnessCharge).
 func budgetScopes(queue, ruleSet, agent string, now time.Time) []string {
 	names := []string{CounterName(ScopeQueue, queue, now)}
 	if ruleSet != "" {
 		names = append(names, CounterName(ScopeRuleSet, ruleSet, now))
 	}
 	return append(names, CounterName(ScopeAgent, agent, now))
+}
+
+// overQuota says which of q's caps c (the harness's day) or share (its plan share) reached
+// ("" for none). A plan share whose window has reset (now at or past resetsAt) counts 0.
+func overQuota(q *v1alpha1.HarnessQuota, c v1alpha1.BudgetCounterStatus, share *v1alpha1.PlanShare, now time.Time) string {
+	if q == nil {
+		return ""
+	}
+	switch {
+	case q.MaxRunsPerDay > 0 && c.Runs >= q.MaxRunsPerDay:
+		return fmt.Sprintf("%d of %d daily runs", c.Runs, q.MaxRunsPerDay)
+	case q.MaxTokensPerDay > 0 && c.Tokens >= q.MaxTokensPerDay:
+		return fmt.Sprintf("%d of %d daily tokens", c.Tokens, q.MaxTokensPerDay)
+	case q.MaxUSDPerDay > 0 && c.USD >= q.MaxUSDPerDay:
+		return fmt.Sprintf("$%.2f of $%.2f daily", c.USD, q.MaxUSDPerDay)
+	case q.MaxWeeklyPlanShare > 0 && share != nil && share.Window == v1alpha1.PlanSevenDay &&
+		now.Before(share.ResetsAt) && share.Share >= q.MaxWeeklyPlanShare:
+		return fmt.Sprintf("%.0f%% of %.0f%% of the weekly plan", share.Share*100, q.MaxWeeklyPlanShare*100)
+	}
+	return ""
 }
 
 // charge adds d to every counter in names. It goes on after a failure so one bad counter

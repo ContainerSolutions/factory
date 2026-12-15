@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -334,28 +335,81 @@ func capacity(a *v1alpha1.Agent, pool *v1alpha1.Pool) int {
 }
 
 // settlePhase moves an agent between Ready and Busy by its running tasks, and back from
-// Throttled once its until has passed. Draining and Offline are left alone. It reports
-// whether anything changed.
+// Throttled once its until has passed; a harness's throttle ends the same way. Draining and
+// Offline are left alone. It reports whether anything changed.
 func settlePhase(a *v1alpha1.Agent, pool *v1alpha1.Pool, now time.Time) bool {
 	st := ensureAgentStatus(a)
+	expired := expireHarnessThrottles(st, now)
 	before, beforeUntil := st.Phase, st.ThrottledUntil
 	switch st.Phase {
 	case v1alpha1.AgentThrottled:
 		if st.ThrottledUntil != nil && now.Before(*st.ThrottledUntil) {
-			return false
+			return expired
 		}
 		st.ThrottledUntil = nil
 		st.Phase = v1alpha1.AgentReady
 	case v1alpha1.AgentReady, v1alpha1.AgentBusy, "":
 	default:
-		return false
+		return expired
 	}
 	if len(st.Running) >= capacity(a, pool) {
 		st.Phase = v1alpha1.AgentBusy
 	} else {
 		st.Phase = v1alpha1.AgentReady
 	}
-	return st.Phase != before || st.ThrottledUntil != beforeUntil
+	return expired || st.Phase != before || st.ThrottledUntil != beforeUntil
+}
+
+// expireHarnessThrottles ends the harness throttles whose until has passed.
+func expireHarnessThrottles(st *v1alpha1.AgentStatus, now time.Time) bool {
+	changed := false
+	for h, hs := range st.Harnesses {
+		if hs.ThrottledUntil != nil && !now.Before(*hs.ThrottledUntil) {
+			hs.ThrottledUntil = nil
+			st.Harnesses[h] = hs
+			changed = true
+		}
+	}
+	return changed
+}
+
+// harnessThrottled reports whether the agent's harness h is throttled at now.
+func harnessThrottled(a *v1alpha1.Agent, h string, now time.Time) bool {
+	if a.Status == nil {
+		return false
+	}
+	u := a.Status.Harnesses[h].ThrottledUntil
+	return u != nil && now.Before(*u)
+}
+
+// throttleHarness throttles the agent's harness h until; once every harness it offers is
+// throttled, the agent is Throttled until the earliest of them resets.
+func throttleHarness(a *v1alpha1.Agent, h string, until, now time.Time) {
+	st := ensureAgentStatus(a)
+	if st.Harnesses == nil {
+		st.Harnesses = map[string]v1alpha1.HarnessStatus{}
+	}
+	hs := st.Harnesses[h]
+	hs.ThrottledUntil = &until
+	st.Harnesses[h] = hs
+	var earliest *time.Time
+	for _, off := range a.Spec.Capabilities.Harnesses {
+		if !harnessThrottled(a, off.Name, now) {
+			return
+		}
+		if u := st.Harnesses[off.Name].ThrottledUntil; earliest == nil || u.Before(*earliest) {
+			earliest = u
+		}
+	}
+	if earliest != nil {
+		e := *earliest
+		st.Phase, st.ThrottledUntil = v1alpha1.AgentThrottled, &e
+	}
+}
+
+// offers reports whether the agent offers harness h.
+func offers(a *v1alpha1.Agent, h string) bool {
+	return slices.ContainsFunc(a.Spec.Capabilities.Harnesses, func(o v1alpha1.HarnessOffer) bool { return o.Name == h })
 }
 
 // throttled reports whether an agent is throttled at now (a Throttled agent whose until has

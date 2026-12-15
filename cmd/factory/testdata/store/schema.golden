@@ -339,6 +339,7 @@ Lease .metadata.resourceVersion string
 Lease .spec object
 Lease .spec.agent string
 Lease .spec.auth string
+Lease .spec.harness string
 Lease .spec.heartbeat int64
 Lease .spec.issuedAt time.Time
 Lease .spec.pool string

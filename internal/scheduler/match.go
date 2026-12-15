@@ -24,8 +24,11 @@ const (
 	rowLending = 5 // the owner's lending → lending
 	rowLabels  = 6 // requires.labels ⊆ agent labels → no-capable-agent
 	rowHarness = 7 // patterns.Resolve → no-capable-agent
-	// Row 8 (anti-affinity) was removed: harness choice belongs to the TaskSpecs.
-	rowMatch = 9
+	// Row 8 (anti-affinity) was removed: harness choice belongs to the TaskSpecs. Row 8 is now
+	// a harness that resolves but is throttled or over its quota → harness-unavailable (past
+	// row 7: the agent could run the task once the harness is available again).
+	rowHarnessUnavailable = 8
+	rowMatch              = 9
 )
 
 // ReasonNotInPool is Explain's answer for an agent that isn't a candidate at all: the task's
@@ -177,8 +180,15 @@ func (sn *snapshot) check(t *v1alpha1.Task, a *v1alpha1.Agent) (verdict, error) 
 	if !hasLabels(a, t) {
 		return verdict{row: rowLabels, reason: ReasonNoCapableAgent}, nil
 	}
-	resolved, offer := resolveHarness(ts, t, a)
-	if resolved == nil {
+	unavailable, err := sn.unavailableHarnesses(a)
+	if err != nil {
+		return verdict{}, err
+	}
+	resolved, offer, blocked := resolveHarness(ts, t, a, unavailable)
+	switch {
+	case resolved == nil && blocked:
+		return verdict{row: rowHarnessUnavailable, reason: ReasonHarnessUnavailable}, nil
+	case resolved == nil:
 		return verdict{row: rowHarness, reason: ReasonNoCapableAgent}, nil
 	}
 	return verdict{row: rowMatch, resolved: resolved, offer: offer}, nil
@@ -307,19 +317,44 @@ func requestedHarness(t *v1alpha1.Task, ts *catalog.CompiledTaskSpec) string {
 	return ""
 }
 
-// resolveHarness is row 7: patterns.Resolve(TaskSpec constraints, the task's request, the
-// agent's offer). A task without a request (and a TaskSpec without a default) takes the
-// first offer the constraints allow, in the agent's order, within its lending's harnesses.
-func resolveHarness(ts *catalog.CompiledTaskSpec, t *v1alpha1.Task, a *v1alpha1.Agent) (*v1alpha1.HarnessResolved, v1alpha1.HarnessOffer) {
+// unavailableHarnesses are the agent's offered harnesses it can't run now: throttled, or
+// over a quota (runs, tokens or USD today, or the plan share of this window).
+func (sn *snapshot) unavailableHarnesses(a *v1alpha1.Agent) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, off := range a.Spec.Capabilities.Harnesses {
+		if harnessThrottled(a, off.Name, sn.now) {
+			out[off.Name] = true
+			continue
+		}
+		if off.Quota == nil {
+			continue
+		}
+		c, err := sn.counter(harnessCounter(a.Metadata.Name, off.Name, sn.now))
+		if err != nil {
+			return nil, err
+		}
+		if overQuota(off.Quota, c, a.Status.Harnesses[off.Name].PlanShare, sn.now) != "" {
+			out[off.Name] = true
+		}
+	}
+	return out, nil
+}
+
+// resolveHarness is rows 7 and 8: patterns.Resolve(TaskSpec constraints, the task's request,
+// the agent's offer). A task without a request (and a TaskSpec without a default) takes the
+// first offer the constraints allow, in the agent's order, within its lending's harnesses,
+// skipping the unavailable ones. A task whose request (or TaskSpec default) names a harness
+// gets no fallback. blocked: no offer resolved, but one would have were it available.
+func resolveHarness(ts *catalog.CompiledTaskSpec, t *v1alpha1.Task, a *v1alpha1.Agent, unavailable map[string]bool) (resolved *v1alpha1.HarnessResolved, offer v1alpha1.HarnessOffer, blocked bool) {
 	if ts == nil {
-		return nil, v1alpha1.HarnessOffer{}
+		return nil, v1alpha1.HarnessOffer{}, false
 	}
 	var reqs []patterns.Request
 	switch {
 	case t.Spec.Harness != nil && t.Spec.Harness.Request != nil:
 		r, err := patterns.RequestFrom(*t.Spec.Harness.Request)
 		if err != nil {
-			return nil, v1alpha1.HarnessOffer{}
+			return nil, v1alpha1.HarnessOffer{}, false
 		}
 		reqs = []patterns.Request{r}
 	case ts.Default != nil:
@@ -338,13 +373,17 @@ func resolveHarness(ts *catalog.CompiledTaskSpec, t *v1alpha1.Task, a *v1alpha1.
 				continue
 			}
 			r, err := patterns.Resolve(ts.Constraints, req, patterns.OfferFrom(off))
-			if err == nil {
+			switch {
+			case err != nil:
+			case unavailable[off.Name]:
+				blocked = true
+			default:
 				hr := r.HarnessResolved(off)
-				return &hr, off
+				return &hr, off, false
 			}
 		}
 	}
-	return nil, v1alpha1.HarnessOffer{}
+	return nil, v1alpha1.HarnessOffer{}, blocked
 }
 
 // preferred is the agent fairness picks for t among the agents in a long poll (minus those

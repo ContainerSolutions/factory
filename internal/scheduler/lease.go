@@ -249,7 +249,7 @@ func (s *Scheduler) commitLocked(ctx context.Context, sn *snapshot, t *v1alpha1.
 		}},
 		Spec: LeaseSpec{
 			Task: taskID, Agent: agentID, Pool: a.Spec.Pool, Queue: t.Spec.Queue, RuleSet: ruleSetOf(t),
-			Auth: v.offer.Auth, IssuedAt: now, TTL: ttl, Heartbeat: heartbeat, RunTokenHash: runHash,
+			Auth: v.offer.Auth, Harness: v.resolved.Name, IssuedAt: now, TTL: ttl, Heartbeat: heartbeat, RunTokenHash: runHash,
 		},
 		Status: LeaseStatus{ExpiresAt: st.LeaseExpiresAt},
 	}
@@ -260,7 +260,8 @@ func (s *Scheduler) commitLocked(ctx context.Context, sn *snapshot, t *v1alpha1.
 	}
 
 	s.lastLeased[agentID] = now
-	if err := charge(ctx, s.d.Store, budgetScopes(t.Spec.Queue, ruleSetOf(t), agentID, now), v1alpha1.BudgetCounterStatus{Runs: 1}); err != nil {
+	names := append(budgetScopes(t.Spec.Queue, ruleSetOf(t), agentID, now), harnessCounter(agentID, v.resolved.Name, now))
+	if err := charge(ctx, s.d.Store, names, v1alpha1.BudgetCounterStatus{Runs: 1}); err != nil {
 		s.log.WarnContext(ctx, "charge lease to budgets", "task", taskID, "err", err)
 	}
 	if _, err := s.syncAgent(ctx, agentID, nil); err != nil {
@@ -518,7 +519,7 @@ func (s *Scheduler) Heartbeat(ctx context.Context, agentID, leaseID string, req 
 	}); err != nil {
 		return nil, fmt.Errorf("renew lease %s: %w", leaseID, err)
 	}
-	s.chargeUsage(ctx, l, delta)
+	s.chargeUsage(ctx, l, delta, 0)
 	if _, err := s.syncAgent(ctx, agentID, func(a *v1alpha1.Agent) bool {
 		a.Status.LastHeartbeat = now
 		return true
@@ -538,17 +539,78 @@ func (s *Scheduler) Heartbeat(ctx context.Context, agentID, leaseID string, req 
 }
 
 // chargeUsage adds usage to the lease's budgets (USD only for apiKey runs, per the LLD) and
-// to the agent's day.
-func (s *Scheduler) chargeUsage(ctx context.Context, l *Lease, u LeaseUsage) {
+// to the agent's day, and to its harness's day with the cost or, without one, estimatedUSD
+// (a subscription run's estimate).
+func (s *Scheduler) chargeUsage(ctx context.Context, l *Lease, u LeaseUsage, estimatedUSD float64) {
+	now := s.clk.Now()
 	d := v1alpha1.BudgetCounterStatus{Tokens: u.InputTokens + u.OutputTokens}
 	if l.Spec.Auth == "apiKey" {
 		d.USD = u.CostUSD
 	}
-	if d.Tokens == 0 && d.USD == 0 {
+	if d.Tokens != 0 || d.USD != 0 {
+		if err := charge(ctx, s.d.Store, budgetScopes(l.Spec.Queue, l.Spec.RuleSet, l.Spec.Agent, now), d); err != nil {
+			s.log.WarnContext(ctx, "charge usage to budgets", "lease", l.Metadata.Name, "err", err)
+		}
+	}
+	h := v1alpha1.BudgetCounterStatus{Tokens: d.Tokens, USD: u.CostUSD + estimatedUSD}
+	if l.Spec.Harness == "" || (h.Tokens == 0 && h.USD == 0) {
 		return
 	}
-	if err := charge(ctx, s.d.Store, budgetScopes(l.Spec.Queue, l.Spec.RuleSet, l.Spec.Agent, s.clk.Now()), d); err != nil {
-		s.log.WarnContext(ctx, "charge usage to budgets", "lease", l.Metadata.Name, "err", err)
+	if _, err := addCounter(ctx, s.d.Store, harnessCounter(l.Spec.Agent, l.Spec.Harness, now), h); err != nil {
+		s.log.WarnContext(ctx, "charge usage to the harness", "lease", l.Metadata.Name, "err", err)
+	}
+}
+
+// estimatedUSD is what a run without a cost (a subscription run) counts against its
+// harness's maxUSDPerDay: its estimatedCostUSD, else nothing.
+func estimatedUSD(total v1alpha1.Usage) float64 {
+	if total.CostUSD != nil || total.EstimatedCostUSD == nil {
+		return 0
+	}
+	return max(0, *total.EstimatedCostUSD)
+}
+
+// nextPlanShare adds a run's seven-day reading p to the share cur. The reading covers the
+// whole plan, so runs that overlap on one harness see the same use: only the part above the
+// highest reading counted in the window is added. A later resetsAt starts the window over; a
+// reading from an older window is ignored (false).
+func nextPlanShare(cur *v1alpha1.PlanShare, p v1alpha1.PlanUsage) (v1alpha1.PlanShare, bool) {
+	resets := p.ResetsAt.UTC()
+	share := v1alpha1.PlanShare{Window: v1alpha1.PlanSevenDay, ResetsAt: resets}
+	if cur != nil && cur.Window == v1alpha1.PlanSevenDay && !resets.After(cur.ResetsAt) {
+		if resets.Before(cur.ResetsAt) {
+			return v1alpha1.PlanShare{}, false
+		}
+		share = *cur
+	}
+	share.Share += max(0, p.Last-max(p.First, share.Highest))
+	share.Highest = max(share.Highest, p.Last)
+	return share, cur == nil || share != *cur
+}
+
+// addPlanShare adds the run's seven-day plan readings to its harness's plan share on the
+// agent (nextPlanShare).
+func (s *Scheduler) addPlanShare(ctx context.Context, l *Lease, usage []v1alpha1.PlanUsage) {
+	for _, p := range usage {
+		if p.Window != v1alpha1.PlanSevenDay || p.ResetsAt.IsZero() || l.Spec.Harness == "" {
+			continue
+		}
+		if _, err := s.syncAgent(ctx, l.Spec.Agent, func(a *v1alpha1.Agent) bool {
+			st := a.Status
+			if st.Harnesses == nil {
+				st.Harnesses = map[string]v1alpha1.HarnessStatus{}
+			}
+			hs := st.Harnesses[l.Spec.Harness]
+			share, ok := nextPlanShare(hs.PlanShare, p)
+			if !ok {
+				return false
+			}
+			hs.PlanShare = &share
+			st.Harnesses[l.Spec.Harness] = hs
+			return true
+		}); err != nil {
+			s.log.WarnContext(ctx, "add plan share", "lease", l.Metadata.Name, "err", err)
+		}
 	}
 }
 
@@ -602,14 +664,20 @@ func (s *Scheduler) Complete(ctx context.Context, agentID, leaseID string, res v
 		return "", err
 	}
 	if res.Harness != nil {
-		s.chargeUsage(ctx, l, s.topUp(ctx, l, res.Harness.Usage))
+		s.chargeUsage(ctx, l, s.topUp(ctx, l, res.Harness.Usage), estimatedUSD(res.Harness.Usage))
+		s.addPlanShare(ctx, l, res.Harness.PlanUsage)
 	}
 	s.endLease(ctx, l, LeaseCompleted)
 	return phase, nil
 }
 
-// topUp is the usage the Result's cumulative total adds to the heartbeats' deltas.
+// topUp is the usage the Result's cumulative total adds to the heartbeats' deltas. A total
+// with no tokens and no cost wasn't reported (a harness block the agent's host made for a
+// failed run's gateway readings): the heartbeats stand.
 func (s *Scheduler) topUp(ctx context.Context, l *Lease, total v1alpha1.Usage) LeaseUsage {
+	if total.InputTokens == 0 && total.OutputTokens == 0 && total.CostUSD == nil {
+		return LeaseUsage{}
+	}
 	sum := l.Status.Usage
 	cost := 0.0
 	if total.CostUSD != nil {
@@ -631,8 +699,9 @@ func (s *Scheduler) topUp(ctx context.Context, l *Lease, total v1alpha1.Usage) L
 }
 
 // Abandon is abandonLease: the run controller returns the task to Pending (throttled: without
-// an attempt, and the agent is Throttled until req.Until) or retries or fails it per the
-// queue's retry policy; the lease ends.
+// an attempt, and the agent is Throttled until req.Until; with req.Harness only that harness
+// is, and the agent once all its harnesses are) or retries or fails it per the queue's retry
+// policy; the lease ends.
 func (s *Scheduler) Abandon(ctx context.Context, agentID, leaseID string, req AbandonRequest) error {
 	switch req.Reason {
 	case controllers.AbandonThrottled, controllers.AbandonAgentError, controllers.AbandonShutdown:
@@ -667,12 +736,16 @@ func (s *Scheduler) Abandon(ctx context.Context, agentID, leaseID string, req Ab
 			until = s.clk.Now().Add(s.opts.Throttle)
 		}
 		if _, err := s.syncAgent(ctx, agentID, func(a *v1alpha1.Agent) bool {
+			if req.Harness != "" && offers(a, req.Harness) {
+				throttleHarness(a, req.Harness, until, s.clk.Now())
+				return true
+			}
 			a.Status.Phase, a.Status.ThrottledUntil = v1alpha1.AgentThrottled, &until
 			return true
 		}); err != nil {
 			return err
 		}
-		s.log.InfoContext(ctx, "agent throttled", "agent", agentID, "until", until)
+		s.log.InfoContext(ctx, "agent throttled", "agent", agentID, "harness", req.Harness, "until", until)
 	}
 	return nil
 }
@@ -724,11 +797,46 @@ func (s *Scheduler) syncAgent(ctx context.Context, agentID string, mutate func(*
 		if u := (v1alpha1.AgentUsage{Runs: today.Runs, Tokens: today.Tokens}); st.Today == nil || *st.Today != u {
 			st.Today, changed = &u, true
 		}
+		mirrored, err := s.mirrorHarnesses(ctx, a, now)
+		if err != nil {
+			return false, err
+		}
+		changed = changed || mirrored
 		if settlePhase(a, pools[a.Spec.Pool], now) {
 			changed = true
 		}
 		return changed, nil
 	})
+}
+
+// mirrorHarnesses keeps status.harnesses to the agent's offers: each one's day counter as its
+// today, and no entry for a harness it no longer offers.
+func (s *Scheduler) mirrorHarnesses(ctx context.Context, a *v1alpha1.Agent, now time.Time) (bool, error) {
+	st, changed := a.Status, false
+	for h := range st.Harnesses {
+		if !offers(a, h) {
+			delete(st.Harnesses, h)
+			changed = true
+		}
+	}
+	for _, off := range a.Spec.Capabilities.Harnesses {
+		c, err := readCounter(ctx, s.d.Store, harnessCounter(a.Metadata.Name, off.Name, now))
+		if err != nil {
+			return false, err
+		}
+		hs, ok := st.Harnesses[off.Name]
+		u := v1alpha1.HarnessUsage(c)
+		if ok && hs.Today == u {
+			continue
+		}
+		if st.Harnesses == nil {
+			st.Harnesses = map[string]v1alpha1.HarnessStatus{}
+		}
+		hs.Today = u
+		st.Harnesses[off.Name] = hs
+		changed = true
+	}
+	return changed, nil
 }
 
 // runningTasks are the ids of the tasks leased to agentID, sorted.

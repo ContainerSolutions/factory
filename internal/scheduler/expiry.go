@@ -144,7 +144,7 @@ func mayRetry(cat *catalog.Catalog, t *v1alpha1.Task, reason v1alpha1.RetryReaso
 }
 
 // Refresh is the tick's housekeeping: agents whose token expired go Offline, throttles that
-// passed end, the agents' today mirrors follow the day, and each pending task's reason says
+// passed end (the agent's and its harnesses'), the agents' today mirrors follow the day, and each pending task's reason says
 // why no agent can take it now (the reason of the agent that got furthest down the table; a
 // task backing off after a failed mint keeps git-credential). The mint backoffs of tasks no
 // longer Pending are dropped.
@@ -187,7 +187,11 @@ func (s *Scheduler) Refresh(ctx context.Context) error {
 			return err
 		}
 		stale := a.Status.Today == nil || a.Status.Today.Runs != today.Runs || a.Status.Today.Tokens != today.Tokens
-		if stale || (a.Status.Phase == v1alpha1.AgentThrottled && !throttled(a, sn.now)) {
+		hstale, err := sn.harnessesStale(a)
+		if err != nil {
+			return err
+		}
+		if stale || hstale || (a.Status.Phase == v1alpha1.AgentThrottled && !throttled(a, sn.now)) {
 			if _, err := s.syncAgent(ctx, id, nil); err != nil {
 				return err
 			}
@@ -213,4 +217,27 @@ func (s *Scheduler) Refresh(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// harnessesStale reports whether the agent's status.harnesses needs a sync: a harness's today
+// isn't its day counter (the day changed), a harness throttle has passed, or the offers
+// changed.
+func (sn *snapshot) harnessesStale(a *v1alpha1.Agent) (bool, error) {
+	if len(a.Status.Harnesses) != len(a.Spec.Capabilities.Harnesses) {
+		return true, nil
+	}
+	for _, off := range a.Spec.Capabilities.Harnesses {
+		hs, ok := a.Status.Harnesses[off.Name]
+		if !ok || (hs.ThrottledUntil != nil && !sn.now.Before(*hs.ThrottledUntil)) {
+			return true, nil
+		}
+		c, err := sn.counter(harnessCounter(a.Metadata.Name, off.Name, sn.now))
+		if err != nil {
+			return false, err
+		}
+		if hs.Today != v1alpha1.HarnessUsage(c) {
+			return true, nil
+		}
+	}
+	return false, nil
 }

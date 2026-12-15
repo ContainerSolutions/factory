@@ -294,6 +294,9 @@ func (s *Server) AbandonLease(ctx context.Context, req gen.AbandonLeaseRequestOb
 	if req.Body.Message != nil {
 		ab.Message = *req.Body.Message
 	}
+	if req.Body.Harness != nil {
+		ab.Harness = *req.Body.Harness
+	}
 	if err := s.d.Scheduler.Abandon(ctx, agent, req.Id, ab); err != nil {
 		return nil, err
 	}
