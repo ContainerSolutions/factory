@@ -47,9 +47,11 @@ export const CLOSED_VALUE = 'closed';
 
 /**
  * A terminal result. `merged`: the merge outcome; `published`: announce-release-docs
- * (`release`); `approved`: the docs-review outcome; `no-docs-change`: the release-docs outcome
- * for a release that needs no docs; `triaged`, `duplicate`, `not-actionable`: the triage outcomes;
- * `closed`: the primary issue or PR was closed (`lifecycle`, see CLOSED_VALUE).
+ * (`release`); `approved`: the docs-review and review outcome; `no-docs-change`: the release-docs
+ * outcome for a release that needs no docs; `triaged`, `duplicate`, `not-actionable`: the triage
+ * outcomes; `closed`: the primary issue or PR was closed (`lifecycle`, see CLOSED_VALUE).
+ * On a work item with a plan, `approved` and `merged` are one sub-issue PR's, not the plan's: they
+ * count only once the plan's last PR merged (see planOpen).
  */
 export const DONE_VALUES: readonly string[] = [
   CLOSED_VALUE,
@@ -101,15 +103,34 @@ export function stateOf(item: WorkItem): Record<string, unknown> {
 }
 
 /**
+ * Whether the work item has a plan whose last PR hasn't merged. The issue-impl pack's plan keys:
+ * `stackTotal` (the plan's size; a work item without it has no plan), `stackNext` (the index of
+ * the current sub-issue), `stackPR` (its PR, `owner/repo#N`) and `stackMerged` (the last
+ * `stackPR` that merged). Each sub-issue PR is reviewed, approved and merged on its own, so the
+ * plan is open until `stackMerged` is `stackPR` on the last sub-issue.
+ */
+export function planOpen(state: Record<string, unknown>): boolean {
+  const { stackTotal, stackNext, stackPR, stackMerged } = state;
+  if (stackTotal === undefined) return false;
+  const last =
+    typeof stackNext === 'number' &&
+    typeof stackTotal === 'number' &&
+    stackNext + 1 >= stackTotal;
+  return !(last && typeof stackPR === 'string' && stackMerged === stackPR);
+}
+
+/**
  * The lane a work item belongs in: done when an admin closed it (`status.closed`) or for a closed
  * value, whatever else is set (a closed item
  * has no more work, so stale needs-human, running or open values and pending approvals don't
  * count); needs-human for any needs-human value or a pending approval; running for any running
- * value; done for at least one done value and no needs-human, running or open value; waiting
+ * value; done for at least one done value and no needs-human, running or open value, unless its
+ * plan is open (see planOpen: a sub-issue PR's approval or merge doesn't finish the plan); waiting
  * otherwise. Values in no vocabulary don't count.
  */
 export function laneOf(item: WorkItem): LaneId {
-  const values = Object.values(stateOf(item)).filter(
+  const state = stateOf(item);
+  const values = Object.values(state).filter(
     (v): v is string => typeof v === 'string',
   );
   const any = (vocabulary: readonly string[]) =>
@@ -120,7 +141,7 @@ export function laneOf(item: WorkItem): LaneId {
   );
   if (pending || any(NEEDS_HUMAN_VALUES)) return 'needs-human';
   if (any(RUNNING_VALUES)) return 'running';
-  if (any(DONE_VALUES) && !any(OPEN_VALUES)) return 'done';
+  if (any(DONE_VALUES) && !any(OPEN_VALUES) && !planOpen(state)) return 'done';
   return 'waiting';
 }
 

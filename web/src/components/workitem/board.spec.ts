@@ -44,6 +44,14 @@ const plan = [
   { issue: 'compliance-framework/docs#59' },
 ];
 const stack = { plan, stackNext: 1, stackTotal: 2 };
+// The issue-impl pack's plan (compliance-framework/factory-catalog, catalog/rules/issue-impl):
+// review-impl-pr sets `stackPR` and `review`, record-impl-pr-merged `stackMerged`, record-impl-merge
+// `merge`, build-next-issue `stackNext`.
+const impl = {
+  plan: [...plan, { issue: 'compliance-framework/docs#60' }],
+  stackTotal: 3,
+};
+const pr = (n: number) => `compliance-framework/docs#${n}`;
 
 describe('laneOf', () => {
   it.each<[string, Record<string, unknown>, LaneId]>([
@@ -68,7 +76,9 @@ describe('laneOf', () => {
     ['plan decomposed into a stack', { ...stack }, 'waiting'],
     // docs-epic: review-whole-stack, then record-review-outcome.
     ['review running', { ...stack, review: 'running' }, 'running'],
-    ['review approved', { ...stack, review: 'approved' }, 'done'],
+    // A work item with a plan (stackTotal) is done only once stackMerged is its last stackPR;
+    // docs-epic sets neither, so its plan waits until announce-ptbr-live closes the issue.
+    ['review approved', { ...stack, review: 'approved' }, 'waiting'],
     [
       'review changes requested',
       { ...stack, review: 'changes-requested' },
@@ -84,7 +94,7 @@ describe('laneOf', () => {
     [
       'merge merged',
       { ...stack, review: 'approved', merge: 'merged', announced: true },
-      'done',
+      'waiting',
     ],
     [
       'merge labelled for merge',
@@ -125,6 +135,87 @@ describe('laneOf', () => {
       'closed with a running value',
       { ...stack, review: 'running', lifecycle: 'closed' },
       'done',
+    ],
+  ])('%s', (_, values, want) => {
+    expect(laneOf(wi({ state: values }))).toBe(want);
+  });
+
+  // issue-impl: each sub-issue PR is reviewed, approved and merged on its own.
+  it.each<[string, Record<string, unknown>, LaneId]>([
+    ['non-plan approved', { review: 'approved' }, 'done'],
+    [
+      'plan PR approved, not merged',
+      { ...impl, stackNext: 0, stackPR: pr(250), review: 'approved' },
+      'waiting',
+    ],
+    [
+      'plan PR merged, more sub-issues',
+      {
+        ...impl,
+        stackNext: 0,
+        stackPR: pr(250),
+        stackMerged: pr(250),
+        review: 'approved',
+        merge: 'merged',
+      },
+      'waiting',
+    ],
+    [
+      'last PR approved, the one before merged',
+      {
+        ...impl,
+        stackNext: 2,
+        stackPR: pr(252),
+        stackMerged: pr(251),
+        review: 'approved',
+        merge: 'merged',
+      },
+      'waiting',
+    ],
+    [
+      'last PR merged',
+      {
+        ...impl,
+        stackNext: 2,
+        stackPR: pr(252),
+        stackMerged: pr(252),
+        review: 'approved',
+        merge: 'merged',
+      },
+      'done',
+    ],
+    [
+      'one-PR plan merged',
+      {
+        plan: [{ issue: pr(243) }],
+        stackNext: 0,
+        stackTotal: 1,
+        stackPR: pr(250),
+        stackMerged: pr(250),
+        review: 'approved',
+      },
+      'done',
+    ],
+    [
+      'plan item closed',
+      {
+        ...impl,
+        stackNext: 0,
+        stackPR: pr(250),
+        review: 'approved',
+        lifecycle: 'closed',
+      },
+      'done',
+    ],
+    [
+      'plan item needs-human',
+      { ...impl, stackNext: 0, stackPR: pr(250), review: 'needs-human' },
+      'needs-human',
+    ],
+    [
+      'plan PR under review',
+      { ...impl, stackNext: 1, stackPR: pr(251), review: 'running' },
+      'running',
     ],
   ])('%s', (_, values, want) => {
     expect(laneOf(wi({ state: values }))).toBe(want);
