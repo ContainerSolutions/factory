@@ -1,0 +1,12 @@
+lisa-addressed:
+---
+Comment (web/src/components/workitem/board.ts:119):
+**[Must-fix] A plan shows Done while its last sub-issue is still being implemented**
+
+When the second-to-last sub-issue PR merges, record-impl-pr-merged sets `stackMerged` to that PR and build-next-issue bumps `stackNext` to the last index on the same event, but `stackPR` still names the PR that just merged until review-impl-pr records the last sub-issue's PR when it opens. In that window the state is `stackNext + 1 == stackTotal`, `stackMerged === stackPR`, `review: approved`, `merge: merged`, which `planOpen` reads as a finished plan, so `laneOf` returns Done for the whole run of the last sub-issue's implement task. If that implement run fails or ends blocked/needs-info, nothing sets a needs-human or running value (escalate-needs-human only sets `escalatedTask`/`escalatedSpec`), so the item stays in Done for good. For docs#243 (plan of 6) that is the window between PR 5 merging and PR 6 opening. factory-catalog's own fixtures show the shape: impl-8-next-after-merge (stackNext 1, stackPR == stackMerged == docs#81).
+
+**Why:** The PR's purpose is to keep an issue-impl plan off Done until its last PR merges; this reachable state of every plan with two or more sub-issues still lands in Done, and stays there if the last implement run fails.
+**Fix:** Tell the gap from the end: the state keys alone can't (both are `stackNext = N-1, stackPR == stackMerged`), but every PR the factory opens is linked to the work item (controllers.AddLink), so the last sub-issue's PR is linked only once it opened. E.g. pass the item to planOpen and require, for `stackTotal > 1`, at least `stackTotal` linked PRs (`spec.links` with `kind === 'pr'`, not primary) before the plan counts as finished (impl-8-next-after-merge-last has 5 PR links for stackTotal 5). Add a table case for the gap: `stackNext: 2, stackTotal: 3, stackPR: pr(251), stackMerged: pr(251), review: approved, merge: merged` with two PR links → Waiting; the same with three PR links and stackPR/stackMerged = pr(252) → Done.
+**Severity basis:** no rule matched; decision tree: wrong behaviour or missing companion change.
+
+<sub>ccf-review · 9d30e59c6f43 · rules@567886e300eb</sub>
