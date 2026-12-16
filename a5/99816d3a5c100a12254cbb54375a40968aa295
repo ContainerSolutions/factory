@@ -1,0 +1,4 @@
+lisa-design:
+- Plan detection keys on stackTotal (as the spec says), not stackPR: the PoC docs-epic pack sets stackTotal but never stackPR/stackMerged, so its plans now stay in Waiting after review approved/merge merged until announce-ptbr-live closes the issue (lifecycle closed -> Done). Accepted: its whole-stack approval/merge isn't the plan's end either before the announce.
+- A finished plan only lifts the gate; it doesn't force Done: needs-human, running and open values still apply as before, and closed still wins.
+- Numbers are checked with typeof (the API returns JSON numbers); malformed plan keys read as an open plan (Waiting), never Done.
