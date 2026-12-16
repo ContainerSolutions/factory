@@ -108,15 +108,28 @@ export function stateOf(item: WorkItem): Record<string, unknown> {
  * the current sub-issue), `stackPR` (its PR, `owner/repo#N`) and `stackMerged` (the last
  * `stackPR` that merged). Each sub-issue PR is reviewed, approved and merged on its own, so the
  * plan is open until `stackMerged` is `stackPR` on the last sub-issue.
+ *
+ * When the second-to-last PR merges, build-next-issue moves `stackNext` to the last sub-issue but
+ * `stackPR` still names the merged PR until review-impl-pr records the last sub-issue's PR when it
+ * opens: the keys then look like a finished plan. Every PR the factory opens is linked to the work
+ * item, so a plan of more than one sub-issue is finished only once it has `stackTotal` linked PRs.
  */
-export function planOpen(state: Record<string, unknown>): boolean {
-  const { stackTotal, stackNext, stackPR, stackMerged } = state;
+export function planOpen(item: WorkItem): boolean {
+  const { stackTotal, stackNext, stackPR, stackMerged } = stateOf(item);
   if (stackTotal === undefined) return false;
-  const last =
-    typeof stackNext === 'number' &&
-    typeof stackTotal === 'number' &&
-    stackNext + 1 >= stackTotal;
-  return !(last && typeof stackPR === 'string' && stackMerged === stackPR);
+  if (
+    typeof stackTotal !== 'number' ||
+    typeof stackNext !== 'number' ||
+    typeof stackPR !== 'string'
+  )
+    return true;
+  if (stackNext + 1 < stackTotal || stackMerged !== stackPR) return true;
+  const prs = new Set(
+    (item.spec?.links ?? [])
+      .filter((l) => l.kind === 'pr' && !l.primary)
+      .map((l) => `${l.provider}/${l.ref}`),
+  );
+  return stackTotal > 1 && prs.size < stackTotal;
 }
 
 /**
@@ -129,8 +142,7 @@ export function planOpen(state: Record<string, unknown>): boolean {
  * otherwise. Values in no vocabulary don't count.
  */
 export function laneOf(item: WorkItem): LaneId {
-  const state = stateOf(item);
-  const values = Object.values(state).filter(
+  const values = Object.values(stateOf(item)).filter(
     (v): v is string => typeof v === 'string',
   );
   const any = (vocabulary: readonly string[]) =>
@@ -141,7 +153,7 @@ export function laneOf(item: WorkItem): LaneId {
   );
   if (pending || any(NEEDS_HUMAN_VALUES)) return 'needs-human';
   if (any(RUNNING_VALUES)) return 'running';
-  if (any(DONE_VALUES) && !any(OPEN_VALUES) && !planOpen(state)) return 'done';
+  if (any(DONE_VALUES) && !any(OPEN_VALUES) && !planOpen(item)) return 'done';
   return 'waiting';
 }
 

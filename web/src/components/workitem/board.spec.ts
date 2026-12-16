@@ -52,6 +52,11 @@ const impl = {
   stackTotal: 3,
 };
 const pr = (n: number) => `compliance-framework/docs#${n}`;
+// The work item's links: its primary issue and the sub-issue PRs the factory opened.
+const links = (...prs: number[]): WorkItem['spec']['links'] => [
+  { provider: 'github', ref: pr(243), kind: 'issue', primary: true },
+  ...prs.map((n) => ({ provider: 'github', ref: pr(n), kind: 'pr' })),
+];
 
 describe('laneOf', () => {
   it.each<[string, Record<string, unknown>, LaneId]>([
@@ -141,11 +146,12 @@ describe('laneOf', () => {
   });
 
   // issue-impl: each sub-issue PR is reviewed, approved and merged on its own.
-  it.each<[string, Record<string, unknown>, LaneId]>([
-    ['non-plan approved', { review: 'approved' }, 'done'],
+  it.each<[string, Record<string, unknown>, number[], LaneId]>([
+    ['non-plan approved', { review: 'approved' }, [], 'done'],
     [
       'plan PR approved, not merged',
       { ...impl, stackNext: 0, stackPR: pr(250), review: 'approved' },
+      [250],
       'waiting',
     ],
     [
@@ -158,6 +164,21 @@ describe('laneOf', () => {
         review: 'approved',
         merge: 'merged',
       },
+      [250],
+      'waiting',
+    ],
+    [
+      // build-next-issue moved stackNext to the last sub-issue; its PR hasn't opened yet.
+      'second-to-last PR merged, last sub-issue building',
+      {
+        ...impl,
+        stackNext: 2,
+        stackPR: pr(251),
+        stackMerged: pr(251),
+        review: 'approved',
+        merge: 'merged',
+      },
+      [250, 251],
       'waiting',
     ],
     [
@@ -170,6 +191,7 @@ describe('laneOf', () => {
         review: 'approved',
         merge: 'merged',
       },
+      [250, 251, 252],
       'waiting',
     ],
     [
@@ -182,6 +204,7 @@ describe('laneOf', () => {
         review: 'approved',
         merge: 'merged',
       },
+      [250, 251, 252],
       'done',
     ],
     [
@@ -194,6 +217,7 @@ describe('laneOf', () => {
         stackMerged: pr(250),
         review: 'approved',
       },
+      [250],
       'done',
     ],
     [
@@ -205,20 +229,25 @@ describe('laneOf', () => {
         review: 'approved',
         lifecycle: 'closed',
       },
+      [250],
       'done',
     ],
     [
       'plan item needs-human',
       { ...impl, stackNext: 0, stackPR: pr(250), review: 'needs-human' },
+      [250],
       'needs-human',
     ],
     [
       'plan PR under review',
       { ...impl, stackNext: 1, stackPR: pr(251), review: 'running' },
+      [250, 251],
       'running',
     ],
-  ])('%s', (_, values, want) => {
-    expect(laneOf(wi({ state: values }))).toBe(want);
+  ])('%s', (_, values, prs, want) => {
+    expect(
+      laneOf(wi({ state: values }, { spec: { links: links(...prs) } })),
+    ).toBe(want);
   });
 
   it.each<[string, WorkItem['status'], LaneId]>([
