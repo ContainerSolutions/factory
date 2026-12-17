@@ -277,7 +277,7 @@ func checkCron(s string) error {
 //
 // It also warns when two such RuleSets have the same order and different rules at the same
 // priority on a common event type, whose order matters (dependsOnOrder): only the RuleSets'
-// names then decide which rule runs first (CAT1201). One warning per pair of RuleSets, naming
+// names then decide which rule runs first (CAT1202). One warning per pair of RuleSets, naming
 // the first such pair of rules.
 func (v *validator) checkOverlap() {
 	for i, an := range v.ruleSetNames {
