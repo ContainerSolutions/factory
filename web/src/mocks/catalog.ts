@@ -101,7 +101,10 @@ export const rules: readonly Rule[] = [
 
 /**
  * The docs RuleSet selects the intake pack minus the maintainer rule, plus merge-approved by ref,
- * with a default and an override, its state keys and values, and one inline rule. The api RuleSet picks its two by ref.
+ * with a default and an override, its state keys and values, and one inline rule. ccf-base is
+ * the base RuleSet: the shared gate, on the repos its scope lists (as the real one does, so a
+ * new repo needs adding there). The api RuleSet picks
+ * its two by ref.
  */
 export const ruleSets: readonly Schemas['RuleSet'][] = [
   {
@@ -148,6 +151,22 @@ export const ruleSets: readonly Schemas['RuleSet'][] = [
         repos: ['compliance-framework/api', 'compliance-framework/factory'],
       },
       rules: { refs: ['implement-review-feedback', 'review-factory-prs'] },
+    },
+  },
+  {
+    kind: 'RuleSet',
+    metadata: { name: 'ccf-base' },
+    spec: {
+      providerSelector: { matchLabels: { family: 'github' } },
+      scope: {
+        repos: [
+          'compliance-framework/docs',
+          'compliance-framework/api',
+          'compliance-framework/factory',
+        ],
+      },
+      rules: { selector: { matchLabels: { pack: 'shared' } } },
+      order: -10,
     },
   },
 ];
@@ -356,6 +375,28 @@ export const catalogPipelines = ((): Schemas['CatalogPipelineList'] => {
       r.name === 'closed-gate' ? { ...r, from: 'ccf-base' } : r,
     );
     p.alsoEvaluated = [{ ruleSet: 'poc-docs-human-review', rules: 2 }];
+    // The base RuleSet's own pipeline: its gate, every flow's.
+    const gate = p.rules.find((r) => r.name === 'closed-gate');
+    if (gate) {
+      const own = { ...gate };
+      delete own.from;
+      list.items.push({
+        ruleSet: 'ccf-base',
+        file: 'rulesets/ccf-base.yaml',
+        events: ['*'],
+        rules: [own],
+        taskSpecs: [],
+        edges: [
+          {
+            from: 'event:*',
+            to: 'rule:closed-gate',
+            kind: 'trigger',
+            label: '*',
+          },
+        ],
+        state: [],
+      });
+    }
   }
   return list;
 })();
@@ -372,6 +413,39 @@ export function validateDrafts(
 ): Schemas['CatalogValidation'] {
   const diagnostics: DraftDiagnostic[] = [];
   const pipelines = structuredClone(catalogPipelines.items);
+  // A draft RuleSet is a pipeline of its own, holding the draft rules it names; a draft
+  // TaskSpec can be dispatched.
+  const drafted = docs.flatMap((d) => {
+    const all = parseAllDocuments(d.yaml);
+    return (Array.isArray(all) ? all : [])
+      .filter((x) => !x.errors.length)
+      .map((x) => x.toJS() as CatalogObject | null);
+  });
+  const draftSpecs = drafted.flatMap((o) =>
+    o?.kind === 'TaskSpec' ? [o.metadata.name] : [],
+  );
+  for (const o of drafted)
+    if (
+      o?.kind === 'RuleSet' &&
+      !pipelines.some((p) => p.ruleSet === o.metadata.name)
+    )
+      pipelines.push({
+        ruleSet: o.metadata.name,
+        events: [],
+        rules: [],
+        taskSpecs: [],
+        edges: [],
+        state: [],
+      });
+  const pipelineOf = (rule: string) =>
+    pipelines.find((p) =>
+      drafted.some(
+        (o) =>
+          o?.kind === 'RuleSet' &&
+          o.metadata.name === p.ruleSet &&
+          o.spec.rules?.refs?.includes(rule),
+      ),
+    ) ?? pipelines[0];
   for (const d of docs) {
     const parsed = parseAllDocuments(d.yaml);
     for (const doc of Array.isArray(parsed) ? parsed : []) {
@@ -388,9 +462,27 @@ export function validateDrafts(
       }
       const o = doc.toJS() as CatalogObject | null;
       if (o?.kind !== 'Rule') continue;
+      // As validate's selection phase: a rule on provider events names its provider family.
+      const providerEvents = (o.spec.on ?? []).some(
+        (e) => e !== '*' && !e.startsWith('factory.'),
+      );
+      if (providerEvents && !o.spec.providerSelector)
+        diagnostics.push({
+          code: 'CAT302',
+          severity: 'error',
+          message:
+            'spec.on: provider event types need a providerSelector (only factory.*-only rules may omit it)',
+          file: d.path,
+          field: 'spec.on',
+          object: { kind: 'Rule', name: o.metadata.name },
+        });
       o.spec.actions?.forEach((a, i) => {
         const spec = a.dispatch?.taskSpec;
-        if (spec && !taskSpecs.some((t) => t.metadata.name === spec)) {
+        if (
+          spec &&
+          !taskSpecs.some((t) => t.metadata.name === spec) &&
+          !draftSpecs.includes(spec)
+        ) {
           diagnostics.push({
             code: 'CAT200',
             severity: 'error',
@@ -401,7 +493,7 @@ export function validateDrafts(
           });
         }
       });
-      const p = pipelines[0];
+      const p = pipelineOf(o.metadata.name);
       if (!p || p.rules.some((r) => r.name === o.metadata.name)) continue;
       p.rules.push({
         name: o.metadata.name,
@@ -566,6 +658,7 @@ const exampleEvaluation = examples.get(
 function withDrafts(
   evaluation: Schemas['Evaluation'],
   drafts: Schemas['CatalogDraft'][],
+  eventType: string,
 ): Schemas['Evaluation'] {
   let out = structuredClone(evaluation);
   for (const d of drafts) {
@@ -574,6 +667,32 @@ function withDrafts(
       const fixture = rules.find(
         (r) => r.metadata.name === draft?.metadata?.name,
       );
+      if (draft?.kind === 'Rule' && !fixture) {
+        // A new rule on the event's type dispatches its first dispatch.
+        const d = draft.spec?.actions?.find((a) => a.dispatch)?.dispatch;
+        const rs = drafts
+          .flatMap((x) => parseAllDocuments(x.yaml))
+          .map((x) => x.toJS() as Schemas['RuleSet'] | null)
+          .find((x) => x?.kind === 'RuleSet');
+        if (
+          d &&
+          (draft.spec?.on as string[] | undefined)?.includes(eventType)
+        ) {
+          const ruleSet = rs?.metadata.name ?? 'docs';
+          out.matches.push({
+            ruleSet,
+            rule: draft.metadata.name,
+            result: 'matched',
+          });
+          out.decisions.push({
+            ruleSet,
+            rule: draft.metadata.name,
+            action: { type: 'dispatch', taskSpec: d.taskSpec, queue: d.queue },
+            rail: { verdict: 'Allowed' },
+          } as Schemas['EvaluationDecision']);
+        }
+        continue;
+      }
       if (draft?.kind !== 'Rule' || !fixture) continue;
       const name = fixture.metadata.name;
       if ((draft.spec?.where ?? '') !== (fixture.spec.where ?? '')) {
@@ -611,7 +730,7 @@ export const catalogHandlers: HttpHandler[] = [
   ),
   http.post(`${API_BASE}/catalog/dry-run`, async ({ request }) => {
     const body = (await request.json().catch(() => null)) as {
-      event?: { id?: unknown };
+      event?: { id?: unknown; type?: unknown };
       workItem?: unknown;
     } | null;
     const id = body?.event?.id;
@@ -630,7 +749,9 @@ export const catalogHandlers: HttpHandler[] = [
     const drafts = (body as { drafts?: Schemas['CatalogDraft'][] } | null)
       ?.drafts;
     return HttpResponse.json<Schemas['Evaluation']>(
-      drafts?.length ? withDrafts(evaluation, drafts) : evaluation,
+      drafts?.length
+        ? withDrafts(evaluation, drafts, String(body?.event?.type ?? ''))
+        : evaluation,
     );
   }),
   http.get(`${API_BASE}/catalog/files`, () =>
