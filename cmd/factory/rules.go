@@ -35,7 +35,7 @@ func rulesCommand() command {
 }
 
 func rulesUsage(w io.Writer) {
-	fmt.Fprintln(w, "usage: factory rules test [--catalog catalog] [--fixtures <catalog>/testdata] [--update] [--base-catalog dir [--fail-on-diff]] [--coverage] [--format text|json]")
+	fmt.Fprintln(w, "usage: factory rules test [--catalog catalog] [--fixtures <catalog>/testdata] [--update [--full]] [--base-catalog dir [--fail-on-diff]] [--coverage] [--format text|json]")
 }
 
 func runRules(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -111,7 +111,8 @@ func runRulesTest(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	fl.SetOutput(stderr)
 	catalogDir := fl.String("catalog", "catalog", "catalog directory")
 	fixturesDir := fl.String("fixtures", "", "fixtures directory: every directory under it with an event.json is a case (default <catalog>/testdata)")
-	update := fl.Bool("update", false, "rewrite each case's expected.json and rendered/ texts with the current decisions and renders")
+	update := fl.Bool("update", false, "rewrite each case's expected.json (compact: the candidates that didn't match left out) and rendered/ texts with the current decisions and renders")
+	full := fl.Bool("full", false, "with --update: write expected.json as the full trace, every candidate of every RuleSet")
 	baseDir := fl.String("base-catalog", "", "also evaluate every case with this catalog and print the decision diff from it to --catalog (for catalog PRs); the goldens are not read")
 	failOnDiff := fl.Bool("fail-on-diff", false, "with --base-catalog: exit 1 when any case's decisions change")
 	coverage := fl.Bool("coverage", false, "list the rules no case fires; exit 1 when a rule some RuleSet selects never fires")
@@ -139,6 +140,8 @@ func runRulesTest(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		return usageErr("--update and --base-catalog don't go together: --base-catalog doesn't read the goldens")
 	case *failOnDiff && *baseDir == "":
 		return usageErr("--fail-on-diff needs --base-catalog")
+	case *full && !*update:
+		return usageErr("--full needs --update: a case compares in the form its expected.json has")
 	}
 	defaultFixtures := *fixturesDir == ""
 	if defaultFixtures {
@@ -195,7 +198,7 @@ func runRulesTest(ctx context.Context, args []string, stdout, stderr io.Writer) 
 				cr.Status = caseChanged
 			}
 		} else {
-			cr, err = goldenCase(f, ev, *fixturesDir, *update)
+			cr, err = goldenCase(f, ev, *fixturesDir, *update, *full)
 			if err == nil {
 				cr.Rendered, cr.Failures, err = renderCase(ctx, head, f, ev, filepath.Join(*fixturesDir, filepath.FromSlash(f.Name)), *update, seen)
 			}
@@ -269,25 +272,41 @@ func loadRulesCatalog(dir string, stderr io.Writer) (*catalog.Catalog, int) {
 	return nil, exitUsage
 }
 
-// goldenCase compares one case's evaluation with its golden and, with update, rewrites the
-// golden when it differs.
-func goldenCase(f rules.Fixture, ev rules.Evaluation, fixturesDir string, update bool) (caseReport, error) {
+// goldenCase compares one case's evaluation with its golden, in the golden's form (full when it
+// lists not-matched candidates, else compact), and, with update, rewrites the golden when it
+// differs from the form update writes: compact, or full with --full.
+func goldenCase(f rules.Fixture, ev rules.Evaluation, fixturesDir string, update, full bool) (caseReport, error) {
 	cr := caseReport{Name: f.Name, Status: caseOK}
-	got, err := rules.Golden(ev)
+	g := rules.ToGolden(ev)
+	var want rules.GoldenEvaluation
+	var perr error
+	if f.Expected != nil {
+		want, perr = rules.ParseGolden(f.Expected)
+	}
+	inFull := perr == nil && want.Full()
+	outFull := inFull
+	if update {
+		outFull = full
+	}
+	got, err := g.Form(outFull).Marshal()
 	if err != nil {
 		return cr, err
 	}
 	if bytes.Equal(got, f.Expected) {
 		return cr, nil
 	}
-	if f.Expected == nil {
+	switch {
+	case f.Expected == nil:
 		cr.Status, cr.Note = caseMissing, "no "+rules.FixtureExpected+" (run with --update)"
-	} else {
+	case perr != nil:
+		cr.Status, cr.Note = caseDiffers, perr.Error()
+	default:
 		cr.Status = caseDiffers
-		if want, err := rules.ParseGolden(f.Expected); err != nil {
-			cr.Note = err.Error()
-		} else if cr.Changes = rules.DiffGolden(want, rules.ToGolden(ev)); len(cr.Changes) == 0 {
+		if cr.Changes = rules.DiffGolden(want, g.Form(inFull)); len(cr.Changes) == 0 {
 			cr.Note = rules.FixtureExpected + " differs only in formatting"
+			if inFull != outFull {
+				cr.Note = "rewrites " + rules.FixtureExpected + " in the " + formName(outFull) + " form"
+			}
 		}
 	}
 	if !update {
@@ -302,6 +321,13 @@ func goldenCase(f rules.Fixture, ev rules.Evaluation, fixturesDir string, update
 	}
 	cr.Status = caseUpdated
 	return cr, nil
+}
+
+func formName(full bool) string {
+	if full {
+		return "full"
+	}
+	return "compact"
 }
 
 // caseStatus is a case's status from its decisions' (goldenCase) and its rendered goldens' and

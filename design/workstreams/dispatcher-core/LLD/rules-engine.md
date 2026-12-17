@@ -128,16 +128,17 @@ catalog/testdata/<case>/   # a case is any directory holding an event.json, at a
   event.json           # a v1alpha1.Event (normalised) — or webhook.json + provider.json (normalised via the GH normaliser when available)
   workitem.json        # WorkItemView before
   rails.json           # optional: tripped rails (FakeRails); none = every action allowed
-  expected.json        # golden Evaluation (Matches, Decisions, StateAfter), generated with --update
+  expected.json        # golden Evaluation (Matches, Decisions, StateAfter), generated with --update: compact (below)
   rendered/            # golden texts the decisions render, <decision>-<prompt|template>-<name>.md, generated with --update
 ```
 
 ```text
-factory rules test [--catalog catalog] [--fixtures <catalog>/testdata] [--update]
+factory rules test [--catalog catalog] [--fixtures <catalog>/testdata] [--update [--full]]
                    [--base-catalog dir [--fail-on-diff]] [--coverage] [--format text|json]
 ```
 
 - Runs every case; diffs `Matches`, `Decisions` and `StateAfter` (stable ordering, inputs redacted to keys).
+- **Compact goldens (CAT-AC-3).** `expected.json` lists only the candidates whose result isn't `not-matched` (fired, errored, duplicate, suppressed by a final rule), plus every decision and the state after (`GoldenEvaluation.Compact`). A rule that newly matches is an added candidate, one that stops matching a missing one, a changed decision a changed decision: the comparison keeps its signal, only a not-matched rule whose where reads other keys and still doesn't match goes unseen. A golden that lists `not-matched` candidates is a full trace (`Full`: written with `--full`, or before the compact form) and is compared in full, so a catalog keeps passing until it migrates; a golden in which every candidate matched is the same in both forms. `--update` writes the compact form (and so migrates a full golden), `--update --full` the full trace; `--full` alone is a usage error. The engine's own cases (`internal/rules/testdata/cases`) stay full traces.
 - Cases replay with an Engine without a Clock, so `now` is the event's time.
 - The runner is `internal/rules` (`LoadFixtures`/`ReadFixture` over an `fs.FS`, `Fixture.Evaluate`, `Golden`/`ParseGolden`, `DiffGolden`). The engine's own tests (`internal/rules/testdata/cases/<catalog>/<case>`) use the same code and format.
 - A mismatch prints a **decision diff** per case, rule by rule and decision by decision (`- expected, + now`), then exits 1:

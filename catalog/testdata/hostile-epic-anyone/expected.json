@@ -1,45 +1,7 @@
 {
   "event": "gh-126/0",
   "workItem": "wi-epic",
-  "matches": [
-    {
-      "ruleSet": "poc-docs-epic",
-      "rule": "closed-gate",
-      "priority": 1000,
-      "result": "not-matched",
-      "inputs": [
-        "item"
-      ]
-    },
-    {
-      "ruleSet": "poc-docs-human-review",
-      "rule": "closed-gate",
-      "priority": 1000,
-      "result": "not-matched",
-      "inputs": [
-        "item"
-      ]
-    },
-    {
-      "ruleSet": "poc-release-docs",
-      "rule": "closed-gate",
-      "priority": 1000,
-      "result": "not-matched",
-      "inputs": [
-        "item"
-      ]
-    },
-    {
-      "ruleSet": "poc-docs-epic",
-      "rule": "plan-maintainer-epics",
-      "result": "not-matched",
-      "inputs": [
-        "actor",
-        "event",
-        "params"
-      ]
-    }
-  ],
+  "matches": [],
   "decisions": [],
   "stateAfter": {}
 }
