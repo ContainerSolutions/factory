@@ -13,6 +13,7 @@ import {
 } from '@/components/catalog/editor';
 import GroupCard from '@/components/catalog/GroupCard.vue';
 import PipelineView from '@/components/catalog/PipelineView.vue';
+import PipelineWizard from '@/components/catalog/PipelineWizard.vue';
 import EnvironmentCard from '@/components/catalog/EnvironmentCard.vue';
 import ProviderCard from '@/components/catalog/ProviderCard.vue';
 import QueuePoolCard from '@/components/catalog/QueuePoolCard.vue';
@@ -131,6 +132,9 @@ const pipelineShown = computed(() => {
   const id = pickItem(pipelineItems.value, route.query.item);
   return store.pipelines.find((p) => p.ruleSet === id);
 });
+
+/** The new-pipeline wizard's dialog. */
+const wizardOpen = ref(false);
 
 /** A rule picked in a pipeline opens it on the Rules tab. */
 function showRule(name: string): void {
@@ -350,6 +354,12 @@ async function reload(): Promise<void> {
       >
         Couldn't load the pipelines: {{ store.pipelinesError }}
       </Message>
+      <SecondaryButton
+        class="mb-4"
+        label="New pipeline"
+        data-testid="new-pipeline"
+        @click="wizardOpen = true"
+      />
       <ListDetail
         v-if="pipelineItems.length"
         :items="pipelineItems"
@@ -503,6 +513,16 @@ async function reload(): Promise<void> {
       class="border-t border-ccf-200 pt-6 dark:border-ccf-800"
       :catalog-sha="store.summary?.sha"
     />
+
+    <Dialog
+      v-model:visible="wizardOpen"
+      header="New pipeline"
+      modal
+      :draggable="false"
+      :theme="{ root: 'w-[calc(100%-2rem)] max-w-5xl' }"
+    >
+      <PipelineWizard />
+    </Dialog>
 
     <Dialog
       v-model:visible="editorOpen"
