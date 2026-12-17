@@ -1,46 +1,2668 @@
 {
   "kinds": [
     {
-      "kind": "Rule",
-      "description": "Rule is when and what. It has no scope: the RuleSets that select it decide where it applies.",
+      "kind": "Provider",
+      "description": "Says how to connect to one provider instance. It never holds secrets inline.",
       "fields": [
+        {
+          "path": "apiVersion",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "factory.ccf.dev/v1alpha1"
+          ],
+          "description": "factory.ccf.dev/v1alpha1; documents may omit it."
+        },
+        {
+          "path": "kind",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "Provider"
+          ],
+          "description": "The object's kind, e.g. Rule or TaskSpec."
+        },
+        {
+          "path": "metadata",
+          "type": "object",
+          "required": true,
+          "description": "Gives the object its name (metadata.name), which references use, and its labels."
+        },
         {
           "path": "metadata.name",
           "type": "string",
           "required": true,
-          "description": "Name is unique within its kind; references to the object use it."
+          "description": "Unique within its kind; references to the object use it."
+        },
+        {
+          "path": "metadata.labels",
+          "type": "object",
+          "required": false,
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
+        },
+        {
+          "path": "spec",
+          "type": "object",
+          "required": true,
+          "description": "How the dispatcher connects to the provider, what it covers and whom it trusts."
+        },
+        {
+          "path": "spec.type",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "github",
+            "slack"
+          ],
+          "description": "The provider adapter: github or slack."
+        },
+        {
+          "path": "spec.github",
+          "type": "object",
+          "required": false,
+          "description": "The connection to GitHub or GitHub Enterprise, with type github."
+        },
+        {
+          "path": "spec.github.apiURL",
+          "type": "string",
+          "required": false,
+          "description": "The GitHub API's base URL; empty is api.github.com (set it for GHE)."
+        },
+        {
+          "path": "spec.github.webhook",
+          "type": "object",
+          "required": true,
+          "description": "Where GitHub's webhook arrives, and the secret that signs it."
+        },
+        {
+          "path": "spec.github.webhook.path",
+          "type": "string",
+          "required": true,
+          "description": "Where the dispatcher mounts the provider's webhook, e.g. /hooks/github-public."
+        },
+        {
+          "path": "spec.github.webhook.secretRef",
+          "type": "object",
+          "required": true,
+          "description": "Names the secret that signs the webhook's deliveries, held outside the catalog."
+        },
+        {
+          "path": "spec.github.webhook.secretRef.name",
+          "type": "string",
+          "required": true,
+          "description": "The secret's name in the dispatcher's secret store."
+        },
+        {
+          "path": "spec.github.webhook.secretRef.key",
+          "type": "string",
+          "required": true,
+          "description": "The entry within the secret."
+        },
+        {
+          "path": "spec.github.identities",
+          "type": "object",
+          "required": true,
+          "description": "The GitHub Apps this provider can act as, by role (author, reviewer)."
+        },
+        {
+          "path": "spec.github.identities.*.appID",
+          "type": "integer",
+          "required": true,
+          "description": "The GitHub App's numeric ID."
+        },
+        {
+          "path": "spec.github.identities.*.privateKeyRef",
+          "type": "object",
+          "required": true,
+          "description": "Names the secret holding the App's private key, outside the catalog."
+        },
+        {
+          "path": "spec.github.identities.*.privateKeyRef.name",
+          "type": "string",
+          "required": true,
+          "description": "The secret's name in the dispatcher's secret store."
+        },
+        {
+          "path": "spec.github.identities.*.privateKeyRef.key",
+          "type": "string",
+          "required": true,
+          "description": "The entry within the secret."
+        },
+        {
+          "path": "spec.slack",
+          "type": "object",
+          "required": false,
+          "description": "The connection to a Slack workspace, with type slack (not supported yet)."
+        },
+        {
+          "path": "spec.slack.mode",
+          "type": "string",
+          "required": false,
+          "description": "How the dispatcher connects to Slack (future)."
+        },
+        {
+          "path": "spec.slack.appTokenRef",
+          "type": "object",
+          "required": false,
+          "description": "Names the secret holding the Slack app-level token."
+        },
+        {
+          "path": "spec.slack.appTokenRef.name",
+          "type": "string",
+          "required": true,
+          "description": "The secret's name in the dispatcher's secret store."
+        },
+        {
+          "path": "spec.slack.appTokenRef.key",
+          "type": "string",
+          "required": true,
+          "description": "The entry within the secret."
+        },
+        {
+          "path": "spec.slack.botTokenRef",
+          "type": "object",
+          "required": false,
+          "description": "Names the secret holding the Slack bot token."
+        },
+        {
+          "path": "spec.slack.botTokenRef.name",
+          "type": "string",
+          "required": true,
+          "description": "The secret's name in the dispatcher's secret store."
+        },
+        {
+          "path": "spec.slack.botTokenRef.key",
+          "type": "string",
+          "required": true,
+          "description": "The entry within the secret."
+        },
+        {
+          "path": "spec.scope",
+          "type": "object",
+          "required": false,
+          "description": "The outer bound of what the factory sees; RuleSets can only narrow it."
+        },
+        {
+          "path": "spec.scope.orgs",
+          "type": "array",
+          "required": false,
+          "description": "The GitHub orgs the provider covers."
+        },
+        {
+          "path": "spec.scope.channels",
+          "type": "array",
+          "required": false,
+          "description": "The Slack channels the provider covers."
+        },
+        {
+          "path": "spec.trust",
+          "type": "array",
+          "required": false,
+          "description": "Resolves actor.tier; the first matching rule wins."
+        },
+        {
+          "path": "spec.trust[].tier",
+          "type": "string",
+          "required": true,
+          "description": "The actor.tier this rule resolves to, e.g. maintainer, contributor or anyone."
+        },
+        {
+          "path": "spec.trust[].group",
+          "type": "string",
+          "required": false,
+          "description": "Matches the members of this Group."
+        },
+        {
+          "path": "spec.trust[].authorAssociation",
+          "type": "array",
+          "required": false,
+          "description": "Matches GitHub's author association, e.g. CONTRIBUTOR or COLLABORATOR."
+        },
+        {
+          "path": "spec.trust[].bots",
+          "type": "array",
+          "required": false,
+          "description": "Matches these bot logins, e.g. dependabot[bot]."
+        },
+        {
+          "path": "spec.trust[].workspaceMember",
+          "type": "boolean",
+          "required": false,
+          "description": "Matches members of the Slack workspace."
+        },
+        {
+          "path": "spec.resync",
+          "type": "object",
+          "required": false,
+          "description": "Sets how often the provider's objects are observed again."
+        },
+        {
+          "path": "spec.resync.every",
+          "type": "string",
+          "required": true,
+          "description": "The interval between two observations, e.g. 10m."
+        }
+      ]
+    },
+    {
+      "kind": "Group",
+      "description": "A named set of people, resolved per provider.",
+      "fields": [
+        {
+          "path": "apiVersion",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "factory.ccf.dev/v1alpha1"
+          ],
+          "description": "factory.ccf.dev/v1alpha1; documents may omit it."
+        },
+        {
+          "path": "kind",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "Group"
+          ],
+          "description": "The object's kind, e.g. Rule or TaskSpec."
+        },
+        {
+          "path": "metadata",
+          "type": "object",
+          "required": true,
+          "description": "Gives the object its name (metadata.name), which references use, and its labels."
+        },
+        {
+          "path": "metadata.name",
+          "type": "string",
+          "required": true,
+          "description": "Unique within its kind; references to the object use it."
+        },
+        {
+          "path": "metadata.labels",
+          "type": "object",
+          "required": false,
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
+        },
+        {
+          "path": "spec",
+          "type": "object",
+          "required": true,
+          "description": "Lists where the group's members come from."
+        },
+        {
+          "path": "spec.members",
+          "type": "array",
+          "required": true,
+          "description": "Where the group's members come from: each entry is one source on one provider."
+        },
+        {
+          "path": "spec.members[].provider",
+          "type": "string",
+          "required": true,
+          "description": "The Provider the members are resolved on."
+        },
+        {
+          "path": "spec.members[].team",
+          "type": "string",
+          "required": false,
+          "description": "A GitHub team, org/team-slug."
+        },
+        {
+          "path": "spec.members[].orgRole",
+          "type": "object",
+          "required": false,
+          "description": "Takes an org's members with a role, e.g. its admins."
+        },
+        {
+          "path": "spec.members[].orgRole.org",
+          "type": "string",
+          "required": true,
+          "description": "The GitHub org."
+        },
+        {
+          "path": "spec.members[].orgRole.role",
+          "type": "string",
+          "required": true,
+          "description": "The org role whose members are taken, e.g. admin."
+        },
+        {
+          "path": "spec.members[].users",
+          "type": "array",
+          "required": false,
+          "description": "Logins, listed by hand."
+        },
+        {
+          "path": "spec.members[].userGroup",
+          "type": "string",
+          "required": false,
+          "description": "A Slack user group."
+        },
+        {
+          "path": "spec.cache",
+          "type": "object",
+          "required": false,
+          "description": "Sets how long resolved members are kept."
+        },
+        {
+          "path": "spec.cache.ttl",
+          "type": "string",
+          "required": true,
+          "description": "How long resolved members are kept, e.g. 10m."
+        }
+      ]
+    },
+    {
+      "kind": "Template",
+      "description": "The text of notifications and approval prompts, one body per provider type.",
+      "fields": [
+        {
+          "path": "apiVersion",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "factory.ccf.dev/v1alpha1"
+          ],
+          "description": "factory.ccf.dev/v1alpha1; documents may omit it."
+        },
+        {
+          "path": "kind",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "Template"
+          ],
+          "description": "The object's kind, e.g. Rule or TaskSpec."
+        },
+        {
+          "path": "metadata",
+          "type": "object",
+          "required": true,
+          "description": "Gives the object its name (metadata.name), which references use, and its labels."
+        },
+        {
+          "path": "metadata.name",
+          "type": "string",
+          "required": true,
+          "description": "Unique within its kind; references to the object use it."
+        },
+        {
+          "path": "metadata.labels",
+          "type": "object",
+          "required": false,
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
+        },
+        {
+          "path": "spec",
+          "type": "object",
+          "required": true,
+          "description": "The message text, by provider type."
+        },
+        {
+          "path": "spec.bodies",
+          "type": "object",
+          "required": true,
+          "description": "The message text by provider type: github or slack."
+        },
+        {
+          "path": "spec.bodies.*.blocks",
+          "type": "string",
+          "required": true,
+          "description": "Path of a Slack Block Kit JSON file."
+        }
+      ]
+    },
+    {
+      "kind": "Rule",
+      "description": "When and what. It has no scope: the RuleSets that select it decide where it applies.",
+      "fields": [
+        {
+          "path": "apiVersion",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "factory.ccf.dev/v1alpha1"
+          ],
+          "description": "factory.ccf.dev/v1alpha1; documents may omit it."
+        },
+        {
+          "path": "kind",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "Rule"
+          ],
+          "description": "The object's kind, e.g. Rule or TaskSpec."
+        },
+        {
+          "path": "metadata",
+          "type": "object",
+          "required": true,
+          "description": "Gives the object its name (metadata.name), which references use, and its labels."
+        },
+        {
+          "path": "metadata.name",
+          "type": "string",
+          "required": true,
+          "description": "Unique within its kind; references to the object use it."
+        },
+        {
+          "path": "metadata.labels",
+          "type": "object",
+          "required": false,
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
+        },
+        {
+          "path": "spec",
+          "type": "object",
+          "required": true,
+          "description": "When the rule fires (on, where) and what it does (actions)."
+        },
+        {
+          "path": "spec.ruleSet",
+          "type": "string",
+          "required": false,
+          "description": "Ties a standalone rule to one RuleSet, which then selects it; most rules leave it unset and are selected by label."
+        },
+        {
+          "path": "spec.providerSelector",
+          "type": "object",
+          "required": false,
+          "description": "Names the provider types or families the rule is written for (validation only; RuleSets bind instances). Not needed for factory.*-only rules."
+        },
+        {
+          "path": "spec.providerSelector.matchLabels",
+          "type": "object",
+          "required": false,
+          "description": "Labels an object must have, all of them."
+        },
+        {
+          "path": "spec.providerSelector.matchExpressions",
+          "type": "array",
+          "required": false,
+          "description": "Label conditions an object must meet, all of them."
+        },
+        {
+          "path": "spec.providerSelector.matchExpressions[].key",
+          "type": "string",
+          "required": true,
+          "description": "The label."
+        },
+        {
+          "path": "spec.providerSelector.matchExpressions[].operator",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "In",
+            "NotIn",
+            "Exists",
+            "DoesNotExist"
+          ],
+          "description": "In, NotIn, Exists or DoesNotExist."
+        },
+        {
+          "path": "spec.providerSelector.matchExpressions[].values",
+          "type": "array",
+          "required": false,
+          "description": "The label's values, for In and NotIn."
         },
         {
           "path": "spec.on",
           "type": "array",
           "required": true,
-          "description": "On are the event types the rule listens on."
+          "enum": [
+            "issue.opened",
+            "issue.commented",
+            "issue.labeled",
+            "issue.closed",
+            "issue.reopened",
+            "issue.unlabeled",
+            "pr.opened",
+            "pr.updated",
+            "pr.ready_for_review",
+            "pr.labeled",
+            "pr.review.submitted",
+            "pr.checks.completed",
+            "pr.merged",
+            "pr.closed",
+            "pr.reopened",
+            "pr.unlabeled",
+            "release.published",
+            "deploy.succeeded",
+            "deploy.failed",
+            "message.posted",
+            "message.mention",
+            "factory.run.completed",
+            "factory.run.failed",
+            "factory.approval.granted",
+            "factory.approval.denied",
+            "factory.approval.expired",
+            "factory.schedule.tick",
+            "factory.workitem.resynced",
+            "factory.command.pause",
+            "factory.command.resume",
+            "factory.command.redispatch",
+            "factory.command.cancel",
+            "*"
+          ],
+          "description": "The event types the rule listens on. [\"*\"], alone, is every event type some other rule of the catalog listens on, minus except: a gate such as closed-gate covers new event types without a hand-kept list. A wildcard rule is a candidate only alongside a rule that names the event type, so it never makes an event worth evaluating on its own."
+        },
+        {
+          "path": "spec.except",
+          "type": "array",
+          "required": false,
+          "enum": [
+            "issue.opened",
+            "issue.commented",
+            "issue.labeled",
+            "issue.closed",
+            "issue.reopened",
+            "issue.unlabeled",
+            "pr.opened",
+            "pr.updated",
+            "pr.ready_for_review",
+            "pr.labeled",
+            "pr.review.submitted",
+            "pr.checks.completed",
+            "pr.merged",
+            "pr.closed",
+            "pr.reopened",
+            "pr.unlabeled",
+            "release.published",
+            "deploy.succeeded",
+            "deploy.failed",
+            "message.posted",
+            "message.mention",
+            "factory.run.completed",
+            "factory.run.failed",
+            "factory.approval.granted",
+            "factory.approval.denied",
+            "factory.approval.expired",
+            "factory.schedule.tick",
+            "factory.workitem.resynced",
+            "factory.command.pause",
+            "factory.command.resume",
+            "factory.command.redispatch",
+            "factory.command.cancel"
+          ],
+          "description": "The event types a wildcard rule (on: [\"*\"]) does not listen on; only with on: [\"*\"]."
+        },
+        {
+          "path": "spec.where",
+          "type": "string",
+          "required": false,
+          "description": "CEL over event, actor, item, run, approval, provider, params, now."
+        },
+        {
+          "path": "spec.vars",
+          "type": "object",
+          "required": false,
+          "description": "Named CEL expressions over the same variables as where, usable as vars.\u003cname\u003e in where and in \"=\" action values. A var can't use another var."
+        },
+        {
+          "path": "spec.params",
+          "type": "object",
+          "required": false,
+          "description": "The rule's declared params and their defaults, used as {{ params.\u003cname\u003e }}; RuleSets override them."
+        },
+        {
+          "path": "spec.actions",
+          "type": "array",
+          "required": true,
+          "description": "What the rule does when it matches, in order: each sets exactly one of dispatch, set, notify, cancel, link, effect, redispatch or requestApproval."
+        },
+        {
+          "path": "spec.actions[].dispatch",
+          "type": "object",
+          "required": false,
+          "description": "Creates a task from a TaskSpec, waiting in a queue."
         },
         {
           "path": "spec.actions[].dispatch.taskSpec",
           "type": "string",
           "required": true,
-          "description": "TaskSpec names the TaskSpec of the task to create."
+          "description": "Names the TaskSpec of the task to create."
+        },
+        {
+          "path": "spec.actions[].dispatch.queue",
+          "type": "string",
+          "required": true,
+          "description": "Names the Queue the task waits in."
+        },
+        {
+          "path": "spec.actions[].dispatch.inputs",
+          "type": "object",
+          "required": false,
+          "description": "Must match the TaskSpec's declared inputs."
+        },
+        {
+          "path": "spec.actions[].dispatch.harness",
+          "type": "string | object",
+          "required": false,
+          "description": "Asks for a harness and config, inside the TaskSpec's constraints: an object or \"=CEL\"."
+        },
+        {
+          "path": "spec.actions[].dispatch.harness.name",
+          "type": "string",
+          "required": true,
+          "description": "The harness asked for; a pattern."
+        },
+        {
+          "path": "spec.actions[].dispatch.harness.config",
+          "type": "object",
+          "required": false,
+          "description": "Asks for a model and effort."
+        },
+        {
+          "path": "spec.actions[].dispatch.harness.config.model",
+          "type": "string | array",
+          "required": false,
+          "description": "The model asked for; a pattern or a list of them."
+        },
+        {
+          "path": "spec.actions[].dispatch.harness.config.reasoningEffort",
+          "type": "string | array",
+          "required": false,
+          "description": "The effort asked for, from minimal, low, medium, high and max."
+        },
+        {
+          "path": "spec.actions[].dispatch.harness.config.prefer",
+          "type": "array",
+          "required": false,
+          "description": "Orders candidate models when several match."
+        },
+        {
+          "path": "spec.actions[].dispatch.requires",
+          "type": "object",
+          "required": false,
+          "description": "Lists agent labels the task needs."
+        },
+        {
+          "path": "spec.actions[].dispatch.requires.labels",
+          "type": "array",
+          "required": false,
+          "description": "The agent labels the task needs, e.g. arch=arm64."
+        },
+        {
+          "path": "spec.actions[].dispatch.context",
+          "type": "array",
+          "required": false,
+          "description": "Lists what the agent is given, e.g. event.object."
+        },
+        {
+          "path": "spec.actions[].dispatch.target",
+          "type": "object",
+          "required": false,
+          "description": "The repo or object to work on, when it isn't the event's object."
+        },
+        {
+          "path": "spec.actions[].dispatch.target.provider",
+          "type": "string",
+          "required": false,
+          "description": "Names the Provider the task acts on; default the event's."
+        },
+        {
+          "path": "spec.actions[].dispatch.target.repo",
+          "type": "string",
+          "required": false,
+          "description": "The owner/repo the task acts on; default the event's."
+        },
+        {
+          "path": "spec.actions[].dispatch.target.ref",
+          "type": "string",
+          "required": false,
+          "description": "The git ref the task starts from."
+        },
+        {
+          "path": "spec.actions[].set",
+          "type": "object",
+          "required": false,
+          "description": "Updates work-item state keys; values are literals or \"=CEL\"."
+        },
+        {
+          "path": "spec.actions[].notify",
+          "type": "object",
+          "required": false,
+          "description": "Sends a message from a Template; no LLM involved."
+        },
+        {
+          "path": "spec.actions[].notify.template",
+          "type": "string",
+          "required": true,
+          "description": "Names the Template of the message."
+        },
+        {
+          "path": "spec.actions[].notify.to",
+          "type": "array",
+          "required": true,
+          "description": "The recipients: each a group, a channel or the work item."
+        },
+        {
+          "path": "spec.actions[].notify.to[].group",
+          "type": "string",
+          "required": false,
+          "description": "Sends to the members of this Group."
+        },
+        {
+          "path": "spec.actions[].notify.to[].via",
+          "type": "string",
+          "required": false,
+          "description": "Names the Provider the message goes through, e.g. slack-ccf."
+        },
+        {
+          "path": "spec.actions[].notify.to[].as",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "mention",
+            "dm"
+          ],
+          "description": "How a Group is reached: a mention or a dm."
+        },
+        {
+          "path": "spec.actions[].notify.to[].channel",
+          "type": "object",
+          "required": false,
+          "description": "Sends to a channel on a provider."
+        },
+        {
+          "path": "spec.actions[].notify.to[].channel.provider",
+          "type": "string",
+          "required": true,
+          "description": "Names the Provider the channel is on."
+        },
+        {
+          "path": "spec.actions[].notify.to[].channel.name",
+          "type": "string",
+          "required": true,
+          "description": "The channel, e.g. #ccf-docs."
+        },
+        {
+          "path": "spec.actions[].notify.to[].item",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "primary",
+            "threads",
+            "all"
+          ],
+          "description": "Comments on, or replies in, the work item's linked objects."
+        },
+        {
+          "path": "spec.actions[].requestApproval",
+          "type": "object",
+          "required": false,
+          "description": "Asks a group to approve (not supported yet): the catalog accepts it, but the rule's evaluation reports it as unsupported and does nothing."
+        },
+        {
+          "path": "spec.actions[].requestApproval.name",
+          "type": "string",
+          "required": true,
+          "description": "What rules test: approval.name == 'implement'."
+        },
+        {
+          "path": "spec.actions[].requestApproval.approvers",
+          "type": "string",
+          "required": true,
+          "description": "A Group."
+        },
+        {
+          "path": "spec.actions[].requestApproval.quorum",
+          "type": "integer",
+          "required": false,
+          "description": "How many approvers must approve; default 1."
+        },
+        {
+          "path": "spec.actions[].requestApproval.via",
+          "type": "array",
+          "required": false,
+          "description": "Where it's presented and answers are accepted."
+        },
+        {
+          "path": "spec.actions[].requestApproval.template",
+          "type": "string",
+          "required": false,
+          "description": "Names the Template of the approval prompt."
+        },
+        {
+          "path": "spec.actions[].requestApproval.expires",
+          "type": "string",
+          "required": false,
+          "description": "How long the approval stays open, e.g. 24h."
+        },
+        {
+          "path": "spec.actions[].cancel",
+          "type": "object",
+          "required": false,
+          "description": "Stops the work item's active tasks of one TaskSpec."
+        },
+        {
+          "path": "spec.actions[].cancel.taskSpec",
+          "type": "string",
+          "required": true,
+          "description": "Names the TaskSpec whose active tasks are cancelled."
+        },
+        {
+          "path": "spec.actions[].link",
+          "type": "object",
+          "required": false,
+          "description": "Adds a provider object to the work item."
+        },
+        {
+          "path": "spec.actions[].link.from",
+          "type": "string",
+          "required": true,
+          "description": "CEL giving the object ref."
+        },
+        {
+          "path": "spec.actions[].effect",
+          "type": "object",
+          "required": false,
+          "description": "Makes a direct provider change without an LLM, e.g. { op: label.add, labels: [needs-human] }."
+        },
+        {
+          "path": "spec.actions[].effect.op",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "comment",
+            "pr.comment",
+            "label.add",
+            "label.remove",
+            "create-issue",
+            "sub-issue.add",
+            "close",
+            "link-duplicate",
+            "pr.open",
+            "pr.update",
+            "pr.retarget",
+            "pr.merge",
+            "review.comment",
+            "review.request-changes",
+            "review.approve",
+            "thread.reply",
+            "thread.resolve",
+            "ci.rerun",
+            "question.ask",
+            "push-branch",
+            "stack.push",
+            "stack.rebase"
+          ],
+          "description": "The effect, e.g. label.add or comment."
+        },
+        {
+          "path": "spec.actions[].effect.target",
+          "type": "string",
+          "required": false,
+          "description": "The object to act on: primary, a ref, or \"=CEL\"."
+        },
+        {
+          "path": "spec.actions[].redispatch",
+          "type": "object",
+          "required": false,
+          "description": "Compiles one of the work item's finished tasks again as a new Pending task, with optional guidance for the model (the redispatch command's path)."
+        },
+        {
+          "path": "spec.actions[].redispatch.task",
+          "type": "string",
+          "required": true,
+          "description": "The id of the task to redispatch: a literal id or \"=CEL\" giving one, e.g. \"=item.state.escalatedTask\"."
+        },
+        {
+          "path": "spec.actions[].redispatch.guidance",
+          "type": "string",
+          "required": false,
+          "description": "Optional direction for the model: \"=CEL\" giving a string, or a list of comments shaped like event.comments (author, body, createdAt, url), which the dispatcher renders as the discussion; any other string is the text itself."
         },
         {
           "path": "spec.phase",
           "type": "string",
           "required": false,
-          "enum": ["gate", "record", "act", "notify"],
-          "description": "Phase places the rule in the evaluation order: gate, record, act, then notify."
+          "enum": [
+            "gate",
+            "record",
+            "act",
+            "notify"
+          ],
+          "description": "Places the rule in the evaluation order: gate, record, act, then notify. Each phase is a band of priorities (see factory catalog reference phases); without a priority, the rule gets the band's default."
+        },
+        {
+          "path": "spec.priority",
+          "type": "integer",
+          "required": false,
+          "description": "Orders rules, highest first: with a phase, within the phase's band (0 is unset); without one, as it is."
+        },
+        {
+          "path": "spec.final",
+          "type": "boolean",
+          "required": false,
+          "description": "Stops the evaluation when the rule matches: the rules after it don't run."
+        },
+        {
+          "path": "spec.debounce",
+          "type": "object",
+          "required": false,
+          "description": "Collapses a burst of matching events into one firing."
+        },
+        {
+          "path": "spec.debounce.window",
+          "type": "string",
+          "required": true,
+          "description": "How long a burst lasts, e.g. 5m."
+        },
+        {
+          "path": "spec.debounce.key",
+          "type": "string",
+          "required": false,
+          "description": "CEL giving what bursts are grouped by; default the work item."
+        },
+        {
+          "path": "spec.schedule",
+          "type": "string",
+          "required": false,
+          "description": "A cron expression, only with on: [factory.schedule.tick]."
         }
       ]
     },
     {
       "kind": "RuleSet",
-      "description": "RuleSet is where rules apply: it binds provider instances, sets the scope, selects rules and overrides their params.",
+      "description": "Where rules apply: it binds provider instances, sets the scope, selects rules and overrides their params. Rules only fire through a RuleSet.",
       "fields": [
+        {
+          "path": "apiVersion",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "factory.ccf.dev/v1alpha1"
+          ],
+          "description": "factory.ccf.dev/v1alpha1; documents may omit it."
+        },
+        {
+          "path": "kind",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "RuleSet"
+          ],
+          "description": "The object's kind, e.g. Rule or TaskSpec."
+        },
+        {
+          "path": "metadata",
+          "type": "object",
+          "required": true,
+          "description": "Gives the object its name (metadata.name), which references use, and its labels."
+        },
+        {
+          "path": "metadata.name",
+          "type": "string",
+          "required": true,
+          "description": "Unique within its kind; references to the object use it."
+        },
+        {
+          "path": "metadata.labels",
+          "type": "object",
+          "required": false,
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
+        },
+        {
+          "path": "spec",
+          "type": "object",
+          "required": true,
+          "description": "Where the RuleSet applies (providers, scope) and which rules it runs there."
+        },
+        {
+          "path": "spec.providerSelector",
+          "type": "object",
+          "required": true,
+          "description": "Binds provider instances."
+        },
+        {
+          "path": "spec.providerSelector.matchLabels",
+          "type": "object",
+          "required": false,
+          "description": "Labels an object must have, all of them."
+        },
+        {
+          "path": "spec.providerSelector.matchExpressions",
+          "type": "array",
+          "required": false,
+          "description": "Label conditions an object must meet, all of them."
+        },
+        {
+          "path": "spec.providerSelector.matchExpressions[].key",
+          "type": "string",
+          "required": true,
+          "description": "The label."
+        },
+        {
+          "path": "spec.providerSelector.matchExpressions[].operator",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "In",
+            "NotIn",
+            "Exists",
+            "DoesNotExist"
+          ],
+          "description": "In, NotIn, Exists or DoesNotExist."
+        },
+        {
+          "path": "spec.providerSelector.matchExpressions[].values",
+          "type": "array",
+          "required": false,
+          "description": "The label's values, for In and NotIn."
+        },
+        {
+          "path": "spec.scope",
+          "type": "object",
+          "required": false,
+          "description": "Narrows the RuleSet to repos (globs) or channels."
+        },
+        {
+          "path": "spec.scope.repos",
+          "type": "array",
+          "required": false,
+          "description": "The repos the RuleSet covers, as owner/repo globs."
+        },
+        {
+          "path": "spec.scope.exclude",
+          "type": "array",
+          "required": false,
+          "description": "Repo globs taken out of repos."
+        },
+        {
+          "path": "spec.scope.channels",
+          "type": "array",
+          "required": false,
+          "description": "The Slack channels the RuleSet covers."
+        },
+        {
+          "path": "spec.scope.branches",
+          "type": "array",
+          "required": false,
+          "description": "Branch globs the RuleSet covers; empty is every branch."
+        },
+        {
+          "path": "spec.rules",
+          "type": "object",
+          "required": true,
+          "description": "Picks the rules the RuleSet runs: refs and selector, minus exclude."
+        },
+        {
+          "path": "spec.rules.refs",
+          "type": "array",
+          "required": false,
+          "description": "Rules selected by name."
+        },
+        {
+          "path": "spec.rules.selector",
+          "type": "object",
+          "required": false,
+          "description": "Picks rules by label, e.g. { matchLabels: { pack: intake } }."
+        },
+        {
+          "path": "spec.rules.selector.matchLabels",
+          "type": "object",
+          "required": false,
+          "description": "Labels an object must have, all of them."
+        },
+        {
+          "path": "spec.rules.selector.matchExpressions",
+          "type": "array",
+          "required": false,
+          "description": "Label conditions an object must meet, all of them."
+        },
+        {
+          "path": "spec.rules.selector.matchExpressions[].key",
+          "type": "string",
+          "required": true,
+          "description": "The label."
+        },
+        {
+          "path": "spec.rules.selector.matchExpressions[].operator",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "In",
+            "NotIn",
+            "Exists",
+            "DoesNotExist"
+          ],
+          "description": "In, NotIn, Exists or DoesNotExist."
+        },
+        {
+          "path": "spec.rules.selector.matchExpressions[].values",
+          "type": "array",
+          "required": false,
+          "description": "The label's values, for In and NotIn."
+        },
+        {
+          "path": "spec.rules.exclude",
+          "type": "array",
+          "required": false,
+          "description": "Rule names taken out of the selection."
+        },
+        {
+          "path": "spec.overrides",
+          "type": "object",
+          "required": false,
+          "description": "Per-rule params, by rule name."
+        },
+        {
+          "path": "spec.defaults",
+          "type": "object",
+          "required": false,
+          "description": "Params applied to every selected rule unless the rule overrides them."
+        },
+        {
+          "path": "spec.budget",
+          "type": "object",
+          "required": false,
+          "description": "Caps the spend of the tasks the RuleSet dispatches."
+        },
+        {
+          "path": "spec.budget.daily",
+          "type": "object",
+          "required": false,
+          "description": "The limit per day; an unset limit is unlimited."
+        },
+        {
+          "path": "spec.budget.daily.runs",
+          "type": "integer",
+          "required": false,
+          "description": "Caps the runs per window."
+        },
+        {
+          "path": "spec.budget.daily.tokens",
+          "type": "integer",
+          "required": false,
+          "description": "Caps the model tokens per window."
+        },
+        {
+          "path": "spec.budget.daily.usd",
+          "type": "number",
+          "required": false,
+          "description": "Caps the spend per window, in US dollars."
+        },
         {
           "path": "spec.order",
           "type": "integer",
           "required": false,
-          "default": 0,
-          "description": "Order breaks ties between RuleSets: rules of equal priority are evaluated in the order of their RuleSets' order, lowest first, then by RuleSet name."
+          "description": "Breaks ties between RuleSets: rules of equal priority are evaluated in the order of their RuleSets' order, lowest first, then by RuleSet name. Default 0."
+        },
+        {
+          "path": "spec.stateKeys",
+          "type": "array",
+          "required": false,
+          "description": "The only keys `set` may write, when declared."
+        },
+        {
+          "path": "spec.stateValues",
+          "type": "object",
+          "required": false,
+          "description": "The values a state key may hold, by key: `set` literals and where comparisons (item.state.\u003ckey\u003e == '\u003cvalue\u003e') must use one of them. A key without declared values is unconstrained. With stateKeys declared, every key here is one of them."
+        },
+        {
+          "path": "spec.inlineRules",
+          "type": "array",
+          "required": false,
+          "description": "Rules defined in the RuleSet itself, selected implicitly."
+        },
+        {
+          "path": "spec.inlineRules[].metadata",
+          "type": "object",
+          "required": true,
+          "description": "Names the inline rule (metadata.name) and labels it."
+        },
+        {
+          "path": "spec.inlineRules[].metadata.name",
+          "type": "string",
+          "required": true,
+          "description": "Unique within its kind; references to the object use it."
+        },
+        {
+          "path": "spec.inlineRules[].metadata.labels",
+          "type": "object",
+          "required": false,
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
+        },
+        {
+          "path": "spec.inlineRules[].spec",
+          "type": "object",
+          "required": true,
+          "description": "When the rule fires and what it does, as in a Rule."
+        },
+        {
+          "path": "spec.inlineRules[].spec.ruleSet",
+          "type": "string",
+          "required": false,
+          "description": "Ties a standalone rule to one RuleSet, which then selects it; most rules leave it unset and are selected by label."
+        },
+        {
+          "path": "spec.inlineRules[].spec.providerSelector",
+          "type": "object",
+          "required": false,
+          "description": "Names the provider types or families the rule is written for (validation only; RuleSets bind instances). Not needed for factory.*-only rules."
+        },
+        {
+          "path": "spec.inlineRules[].spec.providerSelector.matchLabels",
+          "type": "object",
+          "required": false,
+          "description": "Labels an object must have, all of them."
+        },
+        {
+          "path": "spec.inlineRules[].spec.providerSelector.matchExpressions",
+          "type": "array",
+          "required": false,
+          "description": "Label conditions an object must meet, all of them."
+        },
+        {
+          "path": "spec.inlineRules[].spec.providerSelector.matchExpressions[].key",
+          "type": "string",
+          "required": true,
+          "description": "The label."
+        },
+        {
+          "path": "spec.inlineRules[].spec.providerSelector.matchExpressions[].operator",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "In",
+            "NotIn",
+            "Exists",
+            "DoesNotExist"
+          ],
+          "description": "In, NotIn, Exists or DoesNotExist."
+        },
+        {
+          "path": "spec.inlineRules[].spec.providerSelector.matchExpressions[].values",
+          "type": "array",
+          "required": false,
+          "description": "The label's values, for In and NotIn."
+        },
+        {
+          "path": "spec.inlineRules[].spec.on",
+          "type": "array",
+          "required": true,
+          "enum": [
+            "issue.opened",
+            "issue.commented",
+            "issue.labeled",
+            "issue.closed",
+            "issue.reopened",
+            "issue.unlabeled",
+            "pr.opened",
+            "pr.updated",
+            "pr.ready_for_review",
+            "pr.labeled",
+            "pr.review.submitted",
+            "pr.checks.completed",
+            "pr.merged",
+            "pr.closed",
+            "pr.reopened",
+            "pr.unlabeled",
+            "release.published",
+            "deploy.succeeded",
+            "deploy.failed",
+            "message.posted",
+            "message.mention",
+            "factory.run.completed",
+            "factory.run.failed",
+            "factory.approval.granted",
+            "factory.approval.denied",
+            "factory.approval.expired",
+            "factory.schedule.tick",
+            "factory.workitem.resynced",
+            "factory.command.pause",
+            "factory.command.resume",
+            "factory.command.redispatch",
+            "factory.command.cancel",
+            "*"
+          ],
+          "description": "The event types the rule listens on. [\"*\"], alone, is every event type some other rule of the catalog listens on, minus except: a gate such as closed-gate covers new event types without a hand-kept list. A wildcard rule is a candidate only alongside a rule that names the event type, so it never makes an event worth evaluating on its own."
+        },
+        {
+          "path": "spec.inlineRules[].spec.except",
+          "type": "array",
+          "required": false,
+          "enum": [
+            "issue.opened",
+            "issue.commented",
+            "issue.labeled",
+            "issue.closed",
+            "issue.reopened",
+            "issue.unlabeled",
+            "pr.opened",
+            "pr.updated",
+            "pr.ready_for_review",
+            "pr.labeled",
+            "pr.review.submitted",
+            "pr.checks.completed",
+            "pr.merged",
+            "pr.closed",
+            "pr.reopened",
+            "pr.unlabeled",
+            "release.published",
+            "deploy.succeeded",
+            "deploy.failed",
+            "message.posted",
+            "message.mention",
+            "factory.run.completed",
+            "factory.run.failed",
+            "factory.approval.granted",
+            "factory.approval.denied",
+            "factory.approval.expired",
+            "factory.schedule.tick",
+            "factory.workitem.resynced",
+            "factory.command.pause",
+            "factory.command.resume",
+            "factory.command.redispatch",
+            "factory.command.cancel"
+          ],
+          "description": "The event types a wildcard rule (on: [\"*\"]) does not listen on; only with on: [\"*\"]."
+        },
+        {
+          "path": "spec.inlineRules[].spec.where",
+          "type": "string",
+          "required": false,
+          "description": "CEL over event, actor, item, run, approval, provider, params, now."
+        },
+        {
+          "path": "spec.inlineRules[].spec.vars",
+          "type": "object",
+          "required": false,
+          "description": "Named CEL expressions over the same variables as where, usable as vars.\u003cname\u003e in where and in \"=\" action values. A var can't use another var."
+        },
+        {
+          "path": "spec.inlineRules[].spec.params",
+          "type": "object",
+          "required": false,
+          "description": "The rule's declared params and their defaults, used as {{ params.\u003cname\u003e }}; RuleSets override them."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions",
+          "type": "array",
+          "required": true,
+          "description": "What the rule does when it matches, in order: each sets exactly one of dispatch, set, notify, cancel, link, effect, redispatch or requestApproval."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch",
+          "type": "object",
+          "required": false,
+          "description": "Creates a task from a TaskSpec, waiting in a queue."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.taskSpec",
+          "type": "string",
+          "required": true,
+          "description": "Names the TaskSpec of the task to create."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.queue",
+          "type": "string",
+          "required": true,
+          "description": "Names the Queue the task waits in."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.inputs",
+          "type": "object",
+          "required": false,
+          "description": "Must match the TaskSpec's declared inputs."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.harness",
+          "type": "string | object",
+          "required": false,
+          "description": "Asks for a harness and config, inside the TaskSpec's constraints: an object or \"=CEL\"."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.harness.name",
+          "type": "string",
+          "required": true,
+          "description": "The harness asked for; a pattern."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.harness.config",
+          "type": "object",
+          "required": false,
+          "description": "Asks for a model and effort."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.harness.config.model",
+          "type": "string | array",
+          "required": false,
+          "description": "The model asked for; a pattern or a list of them."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.harness.config.reasoningEffort",
+          "type": "string | array",
+          "required": false,
+          "description": "The effort asked for, from minimal, low, medium, high and max."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.harness.config.prefer",
+          "type": "array",
+          "required": false,
+          "description": "Orders candidate models when several match."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.requires",
+          "type": "object",
+          "required": false,
+          "description": "Lists agent labels the task needs."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.requires.labels",
+          "type": "array",
+          "required": false,
+          "description": "The agent labels the task needs, e.g. arch=arm64."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.context",
+          "type": "array",
+          "required": false,
+          "description": "Lists what the agent is given, e.g. event.object."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.target",
+          "type": "object",
+          "required": false,
+          "description": "The repo or object to work on, when it isn't the event's object."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.target.provider",
+          "type": "string",
+          "required": false,
+          "description": "Names the Provider the task acts on; default the event's."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.target.repo",
+          "type": "string",
+          "required": false,
+          "description": "The owner/repo the task acts on; default the event's."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].dispatch.target.ref",
+          "type": "string",
+          "required": false,
+          "description": "The git ref the task starts from."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].set",
+          "type": "object",
+          "required": false,
+          "description": "Updates work-item state keys; values are literals or \"=CEL\"."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].notify",
+          "type": "object",
+          "required": false,
+          "description": "Sends a message from a Template; no LLM involved."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].notify.template",
+          "type": "string",
+          "required": true,
+          "description": "Names the Template of the message."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].notify.to",
+          "type": "array",
+          "required": true,
+          "description": "The recipients: each a group, a channel or the work item."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].notify.to[].group",
+          "type": "string",
+          "required": false,
+          "description": "Sends to the members of this Group."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].notify.to[].via",
+          "type": "string",
+          "required": false,
+          "description": "Names the Provider the message goes through, e.g. slack-ccf."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].notify.to[].as",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "mention",
+            "dm"
+          ],
+          "description": "How a Group is reached: a mention or a dm."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].notify.to[].channel",
+          "type": "object",
+          "required": false,
+          "description": "Sends to a channel on a provider."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].notify.to[].channel.provider",
+          "type": "string",
+          "required": true,
+          "description": "Names the Provider the channel is on."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].notify.to[].channel.name",
+          "type": "string",
+          "required": true,
+          "description": "The channel, e.g. #ccf-docs."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].notify.to[].item",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "primary",
+            "threads",
+            "all"
+          ],
+          "description": "Comments on, or replies in, the work item's linked objects."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].requestApproval",
+          "type": "object",
+          "required": false,
+          "description": "Asks a group to approve (not supported yet): the catalog accepts it, but the rule's evaluation reports it as unsupported and does nothing."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].requestApproval.name",
+          "type": "string",
+          "required": true,
+          "description": "What rules test: approval.name == 'implement'."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].requestApproval.approvers",
+          "type": "string",
+          "required": true,
+          "description": "A Group."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].requestApproval.quorum",
+          "type": "integer",
+          "required": false,
+          "description": "How many approvers must approve; default 1."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].requestApproval.via",
+          "type": "array",
+          "required": false,
+          "description": "Where it's presented and answers are accepted."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].requestApproval.template",
+          "type": "string",
+          "required": false,
+          "description": "Names the Template of the approval prompt."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].requestApproval.expires",
+          "type": "string",
+          "required": false,
+          "description": "How long the approval stays open, e.g. 24h."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].cancel",
+          "type": "object",
+          "required": false,
+          "description": "Stops the work item's active tasks of one TaskSpec."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].cancel.taskSpec",
+          "type": "string",
+          "required": true,
+          "description": "Names the TaskSpec whose active tasks are cancelled."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].link",
+          "type": "object",
+          "required": false,
+          "description": "Adds a provider object to the work item."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].link.from",
+          "type": "string",
+          "required": true,
+          "description": "CEL giving the object ref."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].effect",
+          "type": "object",
+          "required": false,
+          "description": "Makes a direct provider change without an LLM, e.g. { op: label.add, labels: [needs-human] }."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].effect.op",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "comment",
+            "pr.comment",
+            "label.add",
+            "label.remove",
+            "create-issue",
+            "sub-issue.add",
+            "close",
+            "link-duplicate",
+            "pr.open",
+            "pr.update",
+            "pr.retarget",
+            "pr.merge",
+            "review.comment",
+            "review.request-changes",
+            "review.approve",
+            "thread.reply",
+            "thread.resolve",
+            "ci.rerun",
+            "question.ask",
+            "push-branch",
+            "stack.push",
+            "stack.rebase"
+          ],
+          "description": "The effect, e.g. label.add or comment."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].effect.target",
+          "type": "string",
+          "required": false,
+          "description": "The object to act on: primary, a ref, or \"=CEL\"."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].redispatch",
+          "type": "object",
+          "required": false,
+          "description": "Compiles one of the work item's finished tasks again as a new Pending task, with optional guidance for the model (the redispatch command's path)."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].redispatch.task",
+          "type": "string",
+          "required": true,
+          "description": "The id of the task to redispatch: a literal id or \"=CEL\" giving one, e.g. \"=item.state.escalatedTask\"."
+        },
+        {
+          "path": "spec.inlineRules[].spec.actions[].redispatch.guidance",
+          "type": "string",
+          "required": false,
+          "description": "Optional direction for the model: \"=CEL\" giving a string, or a list of comments shaped like event.comments (author, body, createdAt, url), which the dispatcher renders as the discussion; any other string is the text itself."
+        },
+        {
+          "path": "spec.inlineRules[].spec.phase",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "gate",
+            "record",
+            "act",
+            "notify"
+          ],
+          "description": "Places the rule in the evaluation order: gate, record, act, then notify. Each phase is a band of priorities (see factory catalog reference phases); without a priority, the rule gets the band's default."
+        },
+        {
+          "path": "spec.inlineRules[].spec.priority",
+          "type": "integer",
+          "required": false,
+          "description": "Orders rules, highest first: with a phase, within the phase's band (0 is unset); without one, as it is."
+        },
+        {
+          "path": "spec.inlineRules[].spec.final",
+          "type": "boolean",
+          "required": false,
+          "description": "Stops the evaluation when the rule matches: the rules after it don't run."
+        },
+        {
+          "path": "spec.inlineRules[].spec.debounce",
+          "type": "object",
+          "required": false,
+          "description": "Collapses a burst of matching events into one firing."
+        },
+        {
+          "path": "spec.inlineRules[].spec.debounce.window",
+          "type": "string",
+          "required": true,
+          "description": "How long a burst lasts, e.g. 5m."
+        },
+        {
+          "path": "spec.inlineRules[].spec.debounce.key",
+          "type": "string",
+          "required": false,
+          "description": "CEL giving what bursts are grouped by; default the work item."
+        },
+        {
+          "path": "spec.inlineRules[].spec.schedule",
+          "type": "string",
+          "required": false,
+          "description": "A cron expression, only with on: [factory.schedule.tick]."
+        }
+      ]
+    },
+    {
+      "kind": "TaskSpec",
+      "description": "What and how for one role, with no triggers or transitions.",
+      "fields": [
+        {
+          "path": "apiVersion",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "factory.ccf.dev/v1alpha1"
+          ],
+          "description": "factory.ccf.dev/v1alpha1; documents may omit it."
+        },
+        {
+          "path": "kind",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "TaskSpec"
+          ],
+          "description": "The object's kind, e.g. Rule or TaskSpec."
+        },
+        {
+          "path": "metadata",
+          "type": "object",
+          "required": true,
+          "description": "Gives the object its name (metadata.name), which references use, and its labels."
+        },
+        {
+          "path": "metadata.name",
+          "type": "string",
+          "required": true,
+          "description": "Unique within its kind; references to the object use it."
+        },
+        {
+          "path": "metadata.labels",
+          "type": "object",
+          "required": false,
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
+        },
+        {
+          "path": "spec",
+          "type": "object",
+          "required": true,
+          "description": "What a task of this kind runs: its inputs, prompt, harness, workspace and limits."
+        },
+        {
+          "path": "spec.description",
+          "type": "string",
+          "required": false,
+          "description": "Says what the task does, for people reading the catalog."
+        },
+        {
+          "path": "spec.inputs",
+          "type": "object",
+          "required": false,
+          "description": "The declared, typed inputs that dispatch.inputs must satisfy."
+        },
+        {
+          "path": "spec.inputs.*.type",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "string",
+            "number",
+            "integer",
+            "boolean",
+            "object",
+            "array"
+          ],
+          "description": "The input's JSON type."
+        },
+        {
+          "path": "spec.inputs.*.enum",
+          "type": "array",
+          "required": false,
+          "description": "The values the input may take."
+        },
+        {
+          "path": "spec.inputs.*.default",
+          "type": "any",
+          "required": false,
+          "description": "The value an input that isn't given takes."
+        },
+        {
+          "path": "spec.inputs.*.required",
+          "type": "boolean",
+          "required": false,
+          "description": "Inputs must be given by every dispatch."
+        },
+        {
+          "path": "spec.instructions",
+          "type": "object",
+          "required": false,
+          "description": "The prompt template the harness is given."
+        },
+        {
+          "path": "spec.instructions.template",
+          "type": "string",
+          "required": true,
+          "description": "The prompt template's path under prompts/, e.g. prompts/implement.md.tmpl."
+        },
+        {
+          "path": "spec.instructions.headless",
+          "type": "boolean",
+          "required": false,
+          "description": "Runs the harness without interaction (the default)."
+        },
+        {
+          "path": "spec.skills",
+          "type": "array",
+          "required": false,
+          "description": "Pins skills from a skills repo for the task."
+        },
+        {
+          "path": "spec.skills[].source",
+          "type": "string",
+          "required": true,
+          "description": "The skills repository, a name or a URL."
+        },
+        {
+          "path": "spec.skills[].ref",
+          "type": "string",
+          "required": false,
+          "description": "The tag or branch of the skills repository."
+        },
+        {
+          "path": "spec.skills[].commit",
+          "type": "string",
+          "required": false,
+          "description": "The commit Ref resolved to; the dispatcher fills it on a Task."
+        },
+        {
+          "path": "spec.skills[].use",
+          "type": "array",
+          "required": false,
+          "description": "The skills the task loads; empty is all of them."
+        },
+        {
+          "path": "spec.requires",
+          "type": "object",
+          "required": false,
+          "description": "Lists agent labels needed; dispatch can add to it."
+        },
+        {
+          "path": "spec.requires.labels",
+          "type": "array",
+          "required": false,
+          "description": "The agent labels the task needs, e.g. arch=arm64."
+        },
+        {
+          "path": "spec.harness",
+          "type": "object",
+          "required": false,
+          "description": "Says which harnesses and models the task may use, and the default."
+        },
+        {
+          "path": "spec.harness.allowed",
+          "type": "array",
+          "required": false,
+          "description": "Constraints: nothing outside them runs for this task spec."
+        },
+        {
+          "path": "spec.harness.allowed[].name",
+          "type": "string",
+          "required": true,
+          "description": "The harness, e.g. codex or claude; a pattern."
+        },
+        {
+          "path": "spec.harness.allowed[].models",
+          "type": "string | array",
+          "required": false,
+          "description": "The model patterns allowed."
+        },
+        {
+          "path": "spec.harness.allowed[].reasoningEffort",
+          "type": "string | array",
+          "required": false,
+          "description": "The efforts allowed."
+        },
+        {
+          "path": "spec.harness.default",
+          "type": "object",
+          "required": false,
+          "description": "The harness and config a task gets when its dispatch asks for none."
+        },
+        {
+          "path": "spec.harness.default.name",
+          "type": "string",
+          "required": true,
+          "description": "The harness asked for; a pattern."
+        },
+        {
+          "path": "spec.harness.default.config",
+          "type": "object",
+          "required": false,
+          "description": "Asks for a model and effort."
+        },
+        {
+          "path": "spec.harness.default.config.model",
+          "type": "string | array",
+          "required": false,
+          "description": "The model asked for; a pattern or a list of them."
+        },
+        {
+          "path": "spec.harness.default.config.reasoningEffort",
+          "type": "string | array",
+          "required": false,
+          "description": "The effort asked for, from minimal, low, medium, high and max."
+        },
+        {
+          "path": "spec.harness.default.config.prefer",
+          "type": "array",
+          "required": false,
+          "description": "Orders candidate models when several match."
+        },
+        {
+          "path": "spec.workspace",
+          "type": "object",
+          "required": false,
+          "description": "What the agent checks out and brings up."
+        },
+        {
+          "path": "spec.workspace.repos",
+          "type": "array",
+          "required": false,
+          "description": "Mounted repos; at most one is rw."
+        },
+        {
+          "path": "spec.workspace.repos[].ref",
+          "type": "string",
+          "required": true,
+          "description": "owner/repo@ref, or \"=CEL\"."
+        },
+        {
+          "path": "spec.workspace.repos[].mode",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "ro",
+            "rw"
+          ],
+          "description": "Ro (read-only) or rw (the task's one writable repo)."
+        },
+        {
+          "path": "spec.workspace.checkout",
+          "type": "string",
+          "required": false,
+          "description": "How the target repo is checked out when no repo is rw: read-only, or rebase-only (writable, for merges)."
+        },
+        {
+          "path": "spec.workspace.publicReads",
+          "type": "boolean",
+          "required": false,
+          "description": "Lets the agent clone public repos anonymously at runtime, and says the ro repos are public: they are cloned anonymously and get no read-only token."
+        },
+        {
+          "path": "spec.workspace.environment",
+          "type": "object",
+          "required": false,
+          "description": "What the task's VM workspace brings up before the harness runs, written here; environmentRef names a shared one instead."
+        },
+        {
+          "path": "spec.workspace.environment.versions",
+          "type": "object",
+          "required": false,
+          "description": "Says where component versions come from; the compiler resolves them into the Task's spec.versions."
+        },
+        {
+          "path": "spec.workspace.environment.versions.from",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "latest",
+            "inputs",
+            "train"
+          ],
+          "description": "Latest (each component's latest final release), inputs (a map in the task's inputs) or train (a release-train reference in the task's inputs)."
+        },
+        {
+          "path": "spec.workspace.environment.versions.input",
+          "type": "string",
+          "required": false,
+          "description": "Names the TaskSpec input that holds the map (inputs) or the train reference (train). Required for those two, forbidden for latest."
+        },
+        {
+          "path": "spec.workspace.environment.setup",
+          "type": "string",
+          "required": false,
+          "description": "Runs first (install tools the base image lacks); Up brings the environment up; Down runs best effort at the end. Each is a shell script for /bin/bash, at most 64 KiB."
+        },
+        {
+          "path": "spec.workspace.environment.up",
+          "type": "string",
+          "required": false,
+          "description": "Brings the environment up, after setup."
+        },
+        {
+          "path": "spec.workspace.environment.down",
+          "type": "string",
+          "required": false,
+          "description": "Runs best effort when the task ends."
+        },
+        {
+          "path": "spec.workspace.environment.ready",
+          "type": "object",
+          "required": false,
+          "description": "Checked after up; the run fails (environment failure) if it isn't ready in time."
+        },
+        {
+          "path": "spec.workspace.environment.ready.http",
+          "type": "array",
+          "required": false,
+          "description": "URLs that must each answer 2xx or 3xx; at most 10, http or https."
+        },
+        {
+          "path": "spec.workspace.environment.ready.timeout",
+          "type": "string",
+          "required": false,
+          "description": "For all of them together; default 15m, at most 60m."
+        },
+        {
+          "path": "spec.workspace.environment.exposes",
+          "type": "object",
+          "required": false,
+          "description": "Exported to the harness's environment: FACTORY_* names to values, typically URLs inside the workspace (FACTORY_STACK_URL: http://localhost:8000). At most 20; no name the runtime sets itself (FACTORY_API, FACTORY_HARNESS and the like, FACTORY_VERSION_*)."
+        },
+        {
+          "path": "spec.workspace.environment.egress",
+          "type": "object",
+          "required": false,
+          "description": "Narrows the workspace's network; by default it is open through the gateway. Egress widens what a prompt-injected run could reach, so a catalog change to egress.allow (or a mode away from deny-by-default) needs two approvals (FACTORY-CAT-002)."
+        },
+        {
+          "path": "spec.workspace.environment.egress.mode",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "default",
+            "deny-by-default"
+          ],
+          "description": "Default (open through the gateway, except its denied ranges) or deny-by-default (only Allow, plus the git host and the dispatcher)."
+        },
+        {
+          "path": "spec.workspace.environment.egress.allow",
+          "type": "array",
+          "required": false,
+          "description": "Hostnames reachable under deny-by-default: each a lowercase hostname of at least two labels with an optional port and an optional single leading \"*.\" label followed by at least two labels (*.example.com, not *.com); no scheme, path, userinfo, IP literal or localhost; at most 20. Only valid with deny-by-default."
+        },
+        {
+          "path": "spec.workspace.environmentRef",
+          "type": "string",
+          "required": false,
+          "description": "Names a catalog Environment to use as environment, which it excludes. The catalog loader resolves it, so the Task is the same as with the environment inline."
+        },
+        {
+          "path": "spec.identity",
+          "type": "string",
+          "required": false,
+          "description": "The factory identity the task acts as: author or reviewer."
+        },
+        {
+          "path": "spec.permissions",
+          "type": "object",
+          "required": false,
+          "description": "The provider token's permissions, e.g. contents: write."
+        },
+        {
+          "path": "spec.effects",
+          "type": "object",
+          "required": false,
+          "description": "Lists what the task may do on the provider."
+        },
+        {
+          "path": "spec.effects.allow",
+          "type": "array",
+          "required": false,
+          "enum": [
+            "comment",
+            "pr.comment",
+            "label.add",
+            "label.remove",
+            "create-issue",
+            "sub-issue.add",
+            "close",
+            "link-duplicate",
+            "pr.open",
+            "pr.update",
+            "pr.retarget",
+            "pr.merge",
+            "review.comment",
+            "review.request-changes",
+            "review.approve",
+            "thread.reply",
+            "thread.resolve",
+            "ci.rerun",
+            "question.ask",
+            "push-branch",
+            "stack.push",
+            "stack.rebase"
+          ],
+          "description": "The effect ops the task may run."
+        },
+        {
+          "path": "spec.effects.labels",
+          "type": "array",
+          "required": false,
+          "description": "Globs every label an effect can write is checked against: label.add/remove, and the labels other ops carry (create-issue and pr.open labels, pr.merge's mergeLabel)."
+        },
+        {
+          "path": "spec.limits",
+          "type": "object",
+          "required": false,
+          "description": "Bound a run: turns, wall clock, cost, CPUs and memory."
+        },
+        {
+          "path": "spec.limits.maxTurns",
+          "type": "integer",
+          "required": false,
+          "description": "Caps the harness's turns."
+        },
+        {
+          "path": "spec.limits.maxWallClock",
+          "type": "string",
+          "required": false,
+          "description": "Caps the run's duration."
+        },
+        {
+          "path": "spec.limits.maxCostUSD",
+          "type": "number",
+          "required": false,
+          "description": "Caps the run's cost, in US dollars."
+        },
+        {
+          "path": "spec.limits.cpus",
+          "type": "integer",
+          "required": false,
+          "description": "The workspace VM's vCPUs for this task: at least 1, and hard-capped at the agent's workspace.size.cpus. A larger request gets workspace.size.cpus, and the run says so (a warning in the agent's log and a progress message with the requested and the granted size). There is no budget or overcommit, by design: a task that needs more runs on an agent whose workspace.size is that big (requires.labels can pick one). A smaller value is taken as given: on tart the VM gets cpus vCPUs; on kata the container gets max(cpus-1, 1) and Kata adds a vCPU of its own, so cpus 1 and cpus 2 both give a 2-vCPU guest. Unset means the agent's size."
+        },
+        {
+          "path": "spec.limits.memory",
+          "type": "string",
+          "required": false,
+          "description": "The workspace VM's memory for this task: a whole number of GiB in the form of the agent's workspace.size.memory (e.g. \"4Gi\"), at least 2Gi on every driver (the minimum workspace.size.memory has too), and hard-capped at the agent's workspace.size.memory as cpus is: a larger request gets workspace.size.memory, and the run says so. A value in between is taken as given. Unset means the agent's size."
+        },
+        {
+          "path": "spec.output",
+          "type": "object",
+          "required": false,
+          "description": "The result the task must return: its schema and outcomes."
+        },
+        {
+          "path": "spec.output.schema",
+          "type": "string",
+          "required": false,
+          "description": "The result's JSON Schema, a path under schemas/."
+        },
+        {
+          "path": "spec.output.outcomes",
+          "type": "array",
+          "required": false,
+          "description": "The values the result's outcome may take; rules read them as run.outcome."
+        }
+      ]
+    },
+    {
+      "kind": "Environment",
+      "description": "A named workspace environment that TaskSpecs share by workspace.environmentRef instead of each repeating it.",
+      "fields": [
+        {
+          "path": "apiVersion",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "factory.ccf.dev/v1alpha1"
+          ],
+          "description": "factory.ccf.dev/v1alpha1; documents may omit it."
+        },
+        {
+          "path": "kind",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "Environment"
+          ],
+          "description": "The object's kind, e.g. Rule or TaskSpec."
+        },
+        {
+          "path": "metadata",
+          "type": "object",
+          "required": true,
+          "description": "Gives the object its name (metadata.name), which references use, and its labels."
+        },
+        {
+          "path": "metadata.name",
+          "type": "string",
+          "required": true,
+          "description": "Unique within its kind; references to the object use it."
+        },
+        {
+          "path": "metadata.labels",
+          "type": "object",
+          "required": false,
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
+        },
+        {
+          "path": "spec",
+          "type": "object",
+          "required": true,
+          "description": "What a task's workspace brings up before the harness runs."
+        },
+        {
+          "path": "spec.versions",
+          "type": "object",
+          "required": false,
+          "description": "Says where component versions come from; the compiler resolves them into the Task's spec.versions."
+        },
+        {
+          "path": "spec.versions.from",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "latest",
+            "inputs",
+            "train"
+          ],
+          "description": "Latest (each component's latest final release), inputs (a map in the task's inputs) or train (a release-train reference in the task's inputs)."
+        },
+        {
+          "path": "spec.versions.input",
+          "type": "string",
+          "required": false,
+          "description": "Names the TaskSpec input that holds the map (inputs) or the train reference (train). Required for those two, forbidden for latest."
+        },
+        {
+          "path": "spec.setup",
+          "type": "string",
+          "required": false,
+          "description": "Runs first (install tools the base image lacks); Up brings the environment up; Down runs best effort at the end. Each is a shell script for /bin/bash, at most 64 KiB."
+        },
+        {
+          "path": "spec.up",
+          "type": "string",
+          "required": false,
+          "description": "Brings the environment up, after setup."
+        },
+        {
+          "path": "spec.down",
+          "type": "string",
+          "required": false,
+          "description": "Runs best effort when the task ends."
+        },
+        {
+          "path": "spec.ready",
+          "type": "object",
+          "required": false,
+          "description": "Checked after up; the run fails (environment failure) if it isn't ready in time."
+        },
+        {
+          "path": "spec.ready.http",
+          "type": "array",
+          "required": false,
+          "description": "URLs that must each answer 2xx or 3xx; at most 10, http or https."
+        },
+        {
+          "path": "spec.ready.timeout",
+          "type": "string",
+          "required": false,
+          "description": "For all of them together; default 15m, at most 60m."
+        },
+        {
+          "path": "spec.exposes",
+          "type": "object",
+          "required": false,
+          "description": "Exported to the harness's environment: FACTORY_* names to values, typically URLs inside the workspace (FACTORY_STACK_URL: http://localhost:8000). At most 20; no name the runtime sets itself (FACTORY_API, FACTORY_HARNESS and the like, FACTORY_VERSION_*)."
+        },
+        {
+          "path": "spec.egress",
+          "type": "object",
+          "required": false,
+          "description": "Narrows the workspace's network; by default it is open through the gateway. Egress widens what a prompt-injected run could reach, so a catalog change to egress.allow (or a mode away from deny-by-default) needs two approvals (FACTORY-CAT-002)."
+        },
+        {
+          "path": "spec.egress.mode",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "default",
+            "deny-by-default"
+          ],
+          "description": "Default (open through the gateway, except its denied ranges) or deny-by-default (only Allow, plus the git host and the dispatcher)."
+        },
+        {
+          "path": "spec.egress.allow",
+          "type": "array",
+          "required": false,
+          "description": "Hostnames reachable under deny-by-default: each a lowercase hostname of at least two labels with an optional port and an optional single leading \"*.\" label followed by at least two labels (*.example.com, not *.com); no scheme, path, userinfo, IP literal or localhost; at most 20. Only valid with deny-by-default."
+        }
+      ]
+    },
+    {
+      "kind": "Queue",
+      "description": "Holds tasks until a pool's agents take them.",
+      "fields": [
+        {
+          "path": "apiVersion",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "factory.ccf.dev/v1alpha1"
+          ],
+          "description": "factory.ccf.dev/v1alpha1; documents may omit it."
+        },
+        {
+          "path": "kind",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "Queue"
+          ],
+          "description": "The object's kind, e.g. Rule or TaskSpec."
+        },
+        {
+          "path": "metadata",
+          "type": "object",
+          "required": true,
+          "description": "Gives the object its name (metadata.name), which references use, and its labels."
+        },
+        {
+          "path": "metadata.name",
+          "type": "string",
+          "required": true,
+          "description": "Unique within its kind; references to the object use it."
+        },
+        {
+          "path": "metadata.labels",
+          "type": "object",
+          "required": false,
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
+        },
+        {
+          "path": "spec",
+          "type": "object",
+          "required": true,
+          "description": "The pool the queue's tasks run on, and its concurrency, priority, budget and retries."
+        },
+        {
+          "path": "spec.pool",
+          "type": "string",
+          "required": true,
+          "description": "Names the Pool whose agents take the queue's tasks."
+        },
+        {
+          "path": "spec.concurrency",
+          "type": "integer",
+          "required": false,
+          "description": "Caps the queue's running tasks; 0 is unlimited."
+        },
+        {
+          "path": "spec.priority",
+          "type": "integer",
+          "required": false,
+          "description": "Orders queues of one pool, highest first."
+        },
+        {
+          "path": "spec.budget",
+          "type": "object",
+          "required": false,
+          "description": "Caps the spend of the queue's tasks."
+        },
+        {
+          "path": "spec.budget.daily",
+          "type": "object",
+          "required": false,
+          "description": "The limit per day; an unset limit is unlimited."
+        },
+        {
+          "path": "spec.budget.daily.runs",
+          "type": "integer",
+          "required": false,
+          "description": "Caps the runs per window."
+        },
+        {
+          "path": "spec.budget.daily.tokens",
+          "type": "integer",
+          "required": false,
+          "description": "Caps the model tokens per window."
+        },
+        {
+          "path": "spec.budget.daily.usd",
+          "type": "number",
+          "required": false,
+          "description": "Caps the spend per window, in US dollars."
+        },
+        {
+          "path": "spec.retry",
+          "type": "object",
+          "required": false,
+          "description": "Says how often, and on what, a task is retried."
+        },
+        {
+          "path": "spec.retry.max",
+          "type": "integer",
+          "required": true,
+          "description": "How many times a task is retried."
+        },
+        {
+          "path": "spec.retry.on",
+          "type": "array",
+          "required": false,
+          "description": "The failures retried: agent-lost, infra-failure."
+        }
+      ]
+    },
+    {
+      "kind": "Pool",
+      "description": "Who takes tasks out of queues and how capacity scales.",
+      "fields": [
+        {
+          "path": "apiVersion",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "factory.ccf.dev/v1alpha1"
+          ],
+          "description": "factory.ccf.dev/v1alpha1; documents may omit it."
+        },
+        {
+          "path": "kind",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "Pool"
+          ],
+          "description": "The object's kind, e.g. Rule or TaskSpec."
+        },
+        {
+          "path": "metadata",
+          "type": "object",
+          "required": true,
+          "description": "Gives the object its name (metadata.name), which references use, and its labels."
+        },
+        {
+          "path": "metadata.name",
+          "type": "string",
+          "required": true,
+          "description": "Unique within its kind; references to the object use it."
+        },
+        {
+          "path": "metadata.labels",
+          "type": "object",
+          "required": false,
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
+        },
+        {
+          "path": "spec",
+          "type": "object",
+          "required": true,
+          "description": "Which agents may join the pool and, for an ephemeral pool, how it runs them."
+        },
+        {
+          "path": "spec.mode",
+          "type": "string",
+          "required": true,
+          "enum": [
+            "registered",
+            "ephemeral"
+          ],
+          "description": "Registered (agents people lend) or ephemeral (agents a backend starts)."
+        },
+        {
+          "path": "spec.admission",
+          "type": "object",
+          "required": false,
+          "description": "For a registered pool: who is expected to lend agents to it (informational)."
+        },
+        {
+          "path": "spec.admission.tokenRef",
+          "type": "object",
+          "required": true,
+          "description": "No longer read: it named the removed join token's secret."
+        },
+        {
+          "path": "spec.admission.tokenRef.name",
+          "type": "string",
+          "required": true,
+          "description": "The secret's name in the dispatcher's secret store."
+        },
+        {
+          "path": "spec.admission.tokenRef.key",
+          "type": "string",
+          "required": true,
+          "description": "The entry within the secret."
+        },
+        {
+          "path": "spec.admission.owners",
+          "type": "string",
+          "required": true,
+          "description": "The Group of the people expected to lend agents here (informational: the admin who mints an enrollment names its owner)."
+        },
+        {
+          "path": "spec.lease",
+          "type": "object",
+          "required": false,
+          "description": "Sets how long an agent holds a task and how many it holds at once."
+        },
+        {
+          "path": "spec.lease.ttl",
+          "type": "string",
+          "required": false,
+          "description": "How long an agent's lease on a task lasts without a heartbeat, e.g. 2m."
+        },
+        {
+          "path": "spec.lease.heartbeat",
+          "type": "string",
+          "required": false,
+          "description": "How often the agent renews the lease, e.g. 30s."
+        },
+        {
+          "path": "spec.lease.maxTasksPerAgent",
+          "type": "integer",
+          "required": false,
+          "description": "Caps the tasks one agent holds at once."
+        },
+        {
+          "path": "spec.require",
+          "type": "object",
+          "required": false,
+          "description": "The minimum an agent must offer to join."
+        },
+        {
+          "path": "spec.require.harnesses",
+          "type": "array",
+          "required": false,
+          "description": "Harnesses: any of."
+        },
+        {
+          "path": "spec.fairness",
+          "type": "string",
+          "required": false,
+          "description": "Orders agents that can take a task: prefer-limited (default) or prefer-unlimited."
+        },
+        {
+          "path": "spec.backend",
+          "type": "object",
+          "required": false,
+          "description": "Runs the agents of an ephemeral pool."
+        },
+        {
+          "path": "spec.backend.type",
+          "type": "string",
+          "required": true,
+          "description": "The backend, e.g. github-actions."
+        },
+        {
+          "path": "spec.backend.githubActions",
+          "type": "object",
+          "required": false,
+          "description": "Runs agents as a GitHub Actions workflow."
+        },
+        {
+          "path": "spec.backend.githubActions.providerRef",
+          "type": "string",
+          "required": true,
+          "description": "Names the Provider the workflow runs on."
+        },
+        {
+          "path": "spec.backend.githubActions.repo",
+          "type": "string",
+          "required": true,
+          "description": "The owner/repo holding the workflow."
+        },
+        {
+          "path": "spec.backend.githubActions.workflow",
+          "type": "string",
+          "required": true,
+          "description": "The workflow file, e.g. agent.yml."
+        },
+        {
+          "path": "spec.image",
+          "type": "string",
+          "required": false,
+          "description": "The ephemeral agents' container image."
+        },
+        {
+          "path": "spec.scaling",
+          "type": "object",
+          "required": false,
+          "description": "Bounds an ephemeral pool's size."
+        },
+        {
+          "path": "spec.scaling.min",
+          "type": "integer",
+          "required": true,
+          "description": "The fewest agents kept running."
+        },
+        {
+          "path": "spec.scaling.max",
+          "type": "integer",
+          "required": true,
+          "description": "The most agents running at once."
+        },
+        {
+          "path": "spec.llmAuth",
+          "type": "object",
+          "required": false,
+          "description": "The model credential an ephemeral pool's agents use."
+        },
+        {
+          "path": "spec.llmAuth.apiKeyRef",
+          "type": "object",
+          "required": false,
+          "description": "Names the secret holding the API key, outside the catalog."
+        },
+        {
+          "path": "spec.llmAuth.apiKeyRef.name",
+          "type": "string",
+          "required": true,
+          "description": "The secret's name in the dispatcher's secret store."
+        },
+        {
+          "path": "spec.llmAuth.apiKeyRef.key",
+          "type": "string",
+          "required": true,
+          "description": "The entry within the secret."
         }
       ]
     }
@@ -48,14 +2670,14 @@
   "phases": [
     {
       "name": "gate",
-      "description": "Gate rules stop or allow the rest (closed-gate).",
+      "description": "Rules stop or allow the rest (closed-gate).",
       "band": "1000 and above",
       "min": 1000,
       "default": 1000
     },
     {
       "name": "record",
-      "description": "Record rules write state the rules after them read.",
+      "description": "Rules write state the rules after them read (record-*-outcome).",
       "band": "100 to 999",
       "min": 100,
       "max": 999,
@@ -63,7 +2685,7 @@
     },
     {
       "name": "act",
-      "description": "Act rules dispatch tasks and run effects; a rule without phase or priority is here.",
+      "description": "Rules dispatch tasks and run effects. A rule without phase or priority is here.",
       "band": "-99 to 99",
       "min": -99,
       "max": 99,
@@ -71,7 +2693,7 @@
     },
     {
       "name": "notify",
-      "description": "Notify rules announce what the rules before them did.",
+      "description": "Rules announce what the rules before them did.",
       "band": "-100 and below",
       "max": -100,
       "default": -100
@@ -80,45 +2702,1177 @@
   "cel": {
     "variables": [
       {
-        "name": "item",
-        "type": "map(string, dyn)",
-        "description": "The work item the event belongs to: its state, runs and linked objects.",
-        "fields": ["item.id", "item.pr.labels[]", "item.state", "item.runs"]
+        "name": "now",
+        "type": "timestamp",
+        "description": "The time of the evaluation. A where uses it only in a scheduled rule (on: [factory.schedule.tick]).",
+        "fields": []
       },
       {
-        "name": "now",
-        "type": "google.protobuf.Timestamp",
-        "description": "The evaluation's time; a where uses it only with a schedule.",
+        "name": "event",
+        "type": "map(string, dyn)",
+        "description": "The event being evaluated: id, type, source, repo, the object it is about, and the provider's fields (event.release, event.review, event.issue, …).",
+        "fields": [
+          "event.comments",
+          "event.comments[]",
+          "event.comments[].author",
+          "event.comments[].author.login",
+          "event.comments[].author.tier",
+          "event.comments[].body",
+          "event.comments[].createdAt",
+          "event.comments[].url",
+          "event.id",
+          "event.issue",
+          "event.issue.body",
+          "event.issue.labels",
+          "event.issue.labels[]",
+          "event.issue.title",
+          "event.label",
+          "event.labels",
+          "event.labels[]",
+          "event.object",
+          "event.object.kind",
+          "event.object.number",
+          "event.object.ref",
+          "event.release",
+          "event.release.conclusion",
+          "event.release.previousTag",
+          "event.release.semver",
+          "event.release.semver.bump",
+          "event.release.semver.major",
+          "event.release.semver.minor",
+          "event.release.semver.patch",
+          "event.release.semver.prerelease",
+          "event.release.tag",
+          "event.release.train",
+          "event.repo",
+          "event.review",
+          "event.review.commit",
+          "event.review.state",
+          "event.source",
+          "event.subject",
+          "event.text",
+          "event.time",
+          "event.train",
+          "event.train.dryRun",
+          "event.train.manifest",
+          "event.train.month",
+          "event.train.repos",
+          "event.train.repos[]",
+          "event.train.repos[].bump",
+          "event.train.repos[].name",
+          "event.train.repos[].versions",
+          "event.train.repos[].versions.*",
+          "event.truncated",
+          "event.type",
+          "event.workflow",
+          "event.workflow.conclusion",
+          "event.workflow.name"
+        ]
+      },
+      {
+        "name": "actor",
+        "type": "map(string, dyn)",
+        "description": "Who caused the event: id, trust tier (actor.tier, from the Provider's trust), whether a bot or the factory itself.",
+        "fields": [
+          "actor.id",
+          "actor.identity",
+          "actor.isBot",
+          "actor.isFactory",
+          "actor.tier"
+        ]
+      },
+      {
+        "name": "item",
+        "type": "map(string, dyn)",
+        "description": "The work item the event belongs to: its state, run counters and runs by TaskSpec, links, and the pull requests and deploy observed on them.",
+        "fields": [
+          "item.counters",
+          "item.counters.*",
+          "item.deploy",
+          "item.deploy.containsMerge",
+          "item.deploy.sha",
+          "item.deploy.state",
+          "item.deploy.url",
+          "item.id",
+          "item.links",
+          "item.links.*",
+          "item.pr",
+          "item.pr.approvedBy",
+          "item.pr.approvedBy[]",
+          "item.pr.approvedBy[].commit",
+          "item.pr.approvedBy[].identity",
+          "item.pr.author",
+          "item.pr.author.isFactory",
+          "item.pr.checks",
+          "item.pr.checks.settled",
+          "item.pr.checks.state",
+          "item.pr.draft",
+          "item.pr.head",
+          "item.pr.labels",
+          "item.pr.labels[]",
+          "item.pr.unresolvedThreads",
+          "item.prs",
+          "item.prs[]",
+          "item.prs[].approvedBy",
+          "item.prs[].approvedBy[]",
+          "item.prs[].approvedBy[].commit",
+          "item.prs[].approvedBy[].identity",
+          "item.prs[].author",
+          "item.prs[].author.isFactory",
+          "item.prs[].checks",
+          "item.prs[].checks.settled",
+          "item.prs[].checks.state",
+          "item.prs[].draft",
+          "item.prs[].head",
+          "item.prs[].labels",
+          "item.prs[].labels[]",
+          "item.prs[].unresolvedThreads",
+          "item.reporter",
+          "item.reporter.id",
+          "item.reporter.tier",
+          "item.runs",
+          "item.runs.*",
+          "item.state",
+          "item.state.*"
+        ]
+      },
+      {
+        "name": "run",
+        "type": "map(string, dyn)",
+        "description": "The run a factory.run.* event is about: its TaskSpec (run.spec), outcome, status, inputs, result and harness.",
+        "fields": [
+          "run.agent",
+          "run.agent.*",
+          "run.harness",
+          "run.harness.model",
+          "run.harness.name",
+          "run.id",
+          "run.inputs",
+          "run.inputs.*",
+          "run.outcome",
+          "run.questions",
+          "run.questions[]",
+          "run.questions[].at",
+          "run.questions[].url",
+          "run.result",
+          "run.result.*",
+          "run.spec",
+          "run.status"
+        ]
+      },
+      {
+        "name": "approval",
+        "type": "map(string, dyn)",
+        "description": "The approval a factory.approval.* event is about (approvals are not supported yet).",
+        "fields": [
+          "approval.by",
+          "approval.by.*",
+          "approval.name",
+          "approval.phase"
+        ]
+      },
+      {
+        "name": "provider",
+        "type": "map(string, dyn)",
+        "description": "The Provider instance the event came from: name, type and labels.",
+        "fields": [
+          "provider.labels",
+          "provider.labels.*",
+          "provider.name",
+          "provider.type"
+        ]
+      },
+      {
+        "name": "params",
+        "type": "map(string, dyn)",
+        "description": "The rule's params after the RuleSet's defaults and overrides; usually written {{ params.\u003cname\u003e }}, substituted when the catalog loads.",
+        "fields": [
+          "params.*"
+        ]
+      },
+      {
+        "name": "inputs",
+        "type": "map(string, dyn)",
+        "description": "A TaskSpec's inputs, in its \"=\" fields only (not in rules).",
+        "fields": [
+          "inputs.*"
+        ]
+      },
+      {
+        "name": "task",
+        "type": "map(string, dyn)",
+        "description": "The task being compiled, in a TaskSpec's \"=\" fields only: its id and target.",
+        "fields": [
+          "task.id",
+          "task.target",
+          "task.target.repo"
+        ]
+      },
+      {
+        "name": "vars",
+        "type": "map(string, expression)",
+        "description": "The rule's vars: vars.\u003cname\u003e is the named expression, as if written in its place (where and \"=\" action values).",
         "fields": []
       }
     ],
     "functions": [
       {
-        "name": "glob",
-        "signatures": ["glob(string, string) -> bool"],
-        "description": "glob(pattern, s) matches s against a pattern: *, a glob, re:<regex> or an exact string."
+        "name": "all",
+        "signatures": [
+          "list.all(x, p) -\u003e bool",
+          "e.all(i, v, p) -\u003e bool"
+        ],
+        "description": "True when the predicate holds for every element (or every index/key and value)."
       },
       {
-        "name": "item.count",
-        "signatures": ["map(string, dyn).count(string) -> int"],
-        "description": "item.count(spec) is how many runs of the TaskSpec the work item has had."
+        "name": "bool",
+        "signatures": [
+          "bool(bool) -\u003e bool",
+          "bool(string) -\u003e bool"
+        ],
+        "description": "Converts a string or bool to bool."
+      },
+      {
+        "name": "bytes",
+        "signatures": [
+          "bytes(bytes) -\u003e bytes",
+          "bytes(string) -\u003e bytes"
+        ],
+        "description": "Converts a string to bytes."
+      },
+      {
+        "name": "contains",
+        "signatures": [
+          "string.contains(string) -\u003e bool"
+        ],
+        "description": "s.contains(sub) is true when s holds sub."
+      },
+      {
+        "name": "count",
+        "signatures": [
+          "map(string, dyn).count(string) -\u003e int"
+        ],
+        "description": "item.count(spec) is how many runs of the TaskSpec the work item has had (item.counters), 0 when none."
+      },
+      {
+        "name": "double",
+        "signatures": [
+          "double(double) -\u003e double",
+          "double(int) -\u003e double",
+          "double(string) -\u003e double",
+          "double(uint) -\u003e double"
+        ],
+        "description": "Converts a number or a string to double."
+      },
+      {
+        "name": "duration",
+        "signatures": [
+          "duration(google.protobuf.Duration) -\u003e google.protobuf.Duration",
+          "duration(string) -\u003e google.protobuf.Duration"
+        ],
+        "description": "Parses a duration string such as \"90s\" or \"1h30m\"."
+      },
+      {
+        "name": "dyn",
+        "signatures": [
+          "dyn(\u003cA\u003e) -\u003e dyn"
+        ],
+        "description": "Turns off type checking for its argument."
+      },
+      {
+        "name": "endsWith",
+        "signatures": [
+          "string.endsWith(string) -\u003e bool"
+        ],
+        "description": "s.endsWith(suffix)."
+      },
+      {
+        "name": "exists",
+        "signatures": [
+          "list.exists(x, p) -\u003e bool",
+          "e.exists(i, v, p) -\u003e bool"
+        ],
+        "description": "True when the predicate holds for some element."
+      },
+      {
+        "name": "existsOne",
+        "signatures": [
+          "e.existsOne(i, v, p) -\u003e bool"
+        ],
+        "description": "exists_one, written existsOne."
+      },
+      {
+        "name": "exists_one",
+        "signatures": [
+          "list.exists_one(x, p) -\u003e bool",
+          "e.exists_one(i, v, p) -\u003e bool"
+        ],
+        "description": "True when the predicate holds for exactly one element."
+      },
+      {
+        "name": "filter",
+        "signatures": [
+          "list.filter(x, p) -\u003e list"
+        ],
+        "description": "The elements the predicate holds for."
+      },
+      {
+        "name": "first",
+        "signatures": [
+          "list(\u003cV\u003e).first() -\u003e optional_type(\u003cV\u003e)"
+        ],
+        "description": "list.first() is the first element as an optional."
+      },
+      {
+        "name": "getDate",
+        "signatures": [
+          "google.protobuf.Timestamp.getDate() -\u003e int",
+          "google.protobuf.Timestamp.getDate(string) -\u003e int"
+        ],
+        "description": "t.getDate([tz]) is the day of the month, 1-based."
+      },
+      {
+        "name": "getDayOfMonth",
+        "signatures": [
+          "google.protobuf.Timestamp.getDayOfMonth() -\u003e int",
+          "google.protobuf.Timestamp.getDayOfMonth(string) -\u003e int"
+        ],
+        "description": "t.getDayOfMonth([tz]) is the day of the month, 0-based."
+      },
+      {
+        "name": "getDayOfWeek",
+        "signatures": [
+          "google.protobuf.Timestamp.getDayOfWeek() -\u003e int",
+          "google.protobuf.Timestamp.getDayOfWeek(string) -\u003e int"
+        ],
+        "description": "t.getDayOfWeek([tz]) is the day of the week, 0 for Sunday."
+      },
+      {
+        "name": "getDayOfYear",
+        "signatures": [
+          "google.protobuf.Timestamp.getDayOfYear() -\u003e int",
+          "google.protobuf.Timestamp.getDayOfYear(string) -\u003e int"
+        ],
+        "description": "t.getDayOfYear([tz]) is the day of the year, 0-based."
+      },
+      {
+        "name": "getFullYear",
+        "signatures": [
+          "google.protobuf.Timestamp.getFullYear() -\u003e int",
+          "google.protobuf.Timestamp.getFullYear(string) -\u003e int"
+        ],
+        "description": "t.getFullYear([tz]) is the year."
+      },
+      {
+        "name": "getHours",
+        "signatures": [
+          "google.protobuf.Duration.getHours() -\u003e int",
+          "google.protobuf.Timestamp.getHours() -\u003e int",
+          "google.protobuf.Timestamp.getHours(string) -\u003e int"
+        ],
+        "description": "The hours of a timestamp ([tz]) or of a duration."
+      },
+      {
+        "name": "getMilliseconds",
+        "signatures": [
+          "google.protobuf.Duration.getMilliseconds() -\u003e int",
+          "google.protobuf.Timestamp.getMilliseconds() -\u003e int",
+          "google.protobuf.Timestamp.getMilliseconds(string) -\u003e int"
+        ],
+        "description": "The milliseconds of a timestamp ([tz]) or of a duration."
+      },
+      {
+        "name": "getMinutes",
+        "signatures": [
+          "google.protobuf.Duration.getMinutes() -\u003e int",
+          "google.protobuf.Timestamp.getMinutes() -\u003e int",
+          "google.protobuf.Timestamp.getMinutes(string) -\u003e int"
+        ],
+        "description": "The minutes of a timestamp ([tz]) or of a duration."
+      },
+      {
+        "name": "getMonth",
+        "signatures": [
+          "google.protobuf.Timestamp.getMonth() -\u003e int",
+          "google.protobuf.Timestamp.getMonth(string) -\u003e int"
+        ],
+        "description": "t.getMonth([tz]) is the month, 0 for January."
+      },
+      {
+        "name": "getSeconds",
+        "signatures": [
+          "google.protobuf.Duration.getSeconds() -\u003e int",
+          "google.protobuf.Timestamp.getSeconds() -\u003e int",
+          "google.protobuf.Timestamp.getSeconds(string) -\u003e int"
+        ],
+        "description": "The seconds of a timestamp ([tz]) or of a duration."
+      },
+      {
+        "name": "glob",
+        "signatures": [
+          "glob(string, string) -\u003e bool"
+        ],
+        "description": "glob(pattern, s) matches s against a pattern: *, a glob, re:\u003cregex\u003e or an exact string."
+      },
+      {
+        "name": "has",
+        "signatures": [
+          "has(e.f) -\u003e bool"
+        ],
+        "description": "has(e.f) tests that a field or map key is present."
+      },
+      {
+        "name": "hasValue",
+        "signatures": [
+          "optional_type(\u003cV\u003e).hasValue() -\u003e bool"
+        ],
+        "description": "opt.hasValue() is true when the optional holds a value."
+      },
+      {
+        "name": "hash",
+        "signatures": [
+          "hash(string) -\u003e int"
+        ],
+        "description": "hash(s) is a stable non-negative int of s (FNV-1a), e.g. to spread work by repo."
+      },
+      {
+        "name": "in",
+        "signatures": [
+          "in(\u003cA\u003e, list(\u003cA\u003e)) -\u003e bool",
+          "in(\u003cA\u003e, map(\u003cA\u003e, \u003cB\u003e)) -\u003e bool"
+        ],
+        "description": "The in operator: x in list, or key in map."
+      },
+      {
+        "name": "int",
+        "signatures": [
+          "int(double) -\u003e int",
+          "int(google.protobuf.Duration) -\u003e int",
+          "int(google.protobuf.Timestamp) -\u003e int",
+          "int(int) -\u003e int",
+          "int(string) -\u003e int",
+          "int(uint) -\u003e int"
+        ],
+        "description": "Converts a number, string, timestamp or enum to int."
+      },
+      {
+        "name": "last",
+        "signatures": [
+          "list(\u003cV\u003e).last() -\u003e optional_type(\u003cV\u003e)"
+        ],
+        "description": "list.last() is the last element as an optional."
+      },
+      {
+        "name": "lastRun",
+        "signatures": [
+          "map(string, dyn).lastRun(string) -\u003e dyn"
+        ],
+        "description": "item.lastRun(spec) is the work item's last run of the TaskSpec (from item.runs), null when none."
+      },
+      {
+        "name": "map",
+        "signatures": [
+          "list.map(x, f) -\u003e list",
+          "list.map(x, p, f) -\u003e list"
+        ],
+        "description": "The list of the transform of each element, optionally only of those the filter keeps."
+      },
+      {
+        "name": "matches",
+        "signatures": [
+          "matches(string, string) -\u003e bool",
+          "string.matches(string) -\u003e bool"
+        ],
+        "description": "s.matches(re) is true when the RE2 regex matches somewhere in s."
+      },
+      {
+        "name": "optFlatMap",
+        "signatures": [
+          "opt.optFlatMap(v, f) -\u003e optional"
+        ],
+        "description": "opt.optFlatMap(v, expr) is expr's optional for a held value; empty stays empty."
+      },
+      {
+        "name": "optMap",
+        "signatures": [
+          "opt.optMap(v, f) -\u003e optional"
+        ],
+        "description": "opt.optMap(v, expr) transforms an optional's value; empty stays empty."
+      },
+      {
+        "name": "optional.none",
+        "signatures": [
+          "optional.none() -\u003e optional_type(\u003cV\u003e)"
+        ],
+        "description": "An empty optional."
+      },
+      {
+        "name": "optional.of",
+        "signatures": [
+          "optional.of(\u003cV\u003e) -\u003e optional_type(\u003cV\u003e)"
+        ],
+        "description": "optional.of(v) is an optional holding v."
+      },
+      {
+        "name": "optional.ofNonZeroValue",
+        "signatures": [
+          "optional.ofNonZeroValue(\u003cV\u003e) -\u003e optional_type(\u003cV\u003e)"
+        ],
+        "description": "An optional holding v, empty when v is its type's zero value."
+      },
+      {
+        "name": "optional.unwrap",
+        "signatures": [
+          "optional.unwrap(list(optional_type(\u003cV\u003e))) -\u003e list(\u003cV\u003e)"
+        ],
+        "description": "optional.unwrap(list) is the values of the list's non-empty optionals."
+      },
+      {
+        "name": "or",
+        "signatures": [
+          "optional_type(\u003cV\u003e).or(optional_type(\u003cV\u003e)) -\u003e optional_type(\u003cV\u003e)"
+        ],
+        "description": "opt.or(other) is opt when it holds a value, else other."
+      },
+      {
+        "name": "orValue",
+        "signatures": [
+          "optional_type(\u003cV\u003e).orValue(\u003cV\u003e) -\u003e \u003cV\u003e"
+        ],
+        "description": "opt.orValue(v) is opt's value, or v when it is empty, e.g. m[?'k'].orValue('')."
+      },
+      {
+        "name": "semver.bump",
+        "signatures": [
+          "semver.bump(string, string) -\u003e string"
+        ],
+        "description": "semver.bump(from, to) is the most significant part that differs, major, minor or patch, or none (prerelease and build ignored)."
+      },
+      {
+        "name": "size",
+        "signatures": [
+          "bytes.size() -\u003e int",
+          "list(\u003cA\u003e).size() -\u003e int",
+          "map(\u003cA\u003e, \u003cB\u003e).size() -\u003e int",
+          "size(bytes) -\u003e int",
+          "size(list(\u003cA\u003e)) -\u003e int",
+          "size(map(\u003cA\u003e, \u003cB\u003e)) -\u003e int",
+          "size(string) -\u003e int",
+          "string.size() -\u003e int"
+        ],
+        "description": "The length of a string, bytes, list or map."
+      },
+      {
+        "name": "startsWith",
+        "signatures": [
+          "string.startsWith(string) -\u003e bool"
+        ],
+        "description": "s.startsWith(prefix)."
+      },
+      {
+        "name": "string",
+        "signatures": [
+          "string(bool) -\u003e string",
+          "string(bytes) -\u003e string",
+          "string(double) -\u003e string",
+          "string(google.protobuf.Duration) -\u003e string",
+          "string(google.protobuf.Timestamp) -\u003e string",
+          "string(int) -\u003e string",
+          "string(string) -\u003e string",
+          "string(uint) -\u003e string"
+        ],
+        "description": "Converts a value to string."
+      },
+      {
+        "name": "timestamp",
+        "signatures": [
+          "timestamp(google.protobuf.Timestamp) -\u003e google.protobuf.Timestamp",
+          "timestamp(int) -\u003e google.protobuf.Timestamp",
+          "timestamp(string) -\u003e google.protobuf.Timestamp"
+        ],
+        "description": "Parses an RFC 3339 timestamp string."
+      },
+      {
+        "name": "transformList",
+        "signatures": [
+          "e.transformList(i, v, f) -\u003e list",
+          "e.transformList(i, v, p, f) -\u003e list"
+        ],
+        "description": "A list of the transform of each (index, value), optionally filtered."
+      },
+      {
+        "name": "transformMap",
+        "signatures": [
+          "e.transformMap(k, v, f) -\u003e map",
+          "e.transformMap(k, v, p, f) -\u003e map"
+        ],
+        "description": "A map with each value transformed from (key, value), optionally filtered."
+      },
+      {
+        "name": "transformMapEntry",
+        "signatures": [
+          "e.transformMapEntry(i, v, {k: v}) -\u003e map",
+          "e.transformMapEntry(i, v, p, {k: v}) -\u003e map"
+        ],
+        "description": "A map built from one {key: value} entry per element, e.g. list.transformMapEntry(i, v, {v.name: v})."
+      },
+      {
+        "name": "type",
+        "signatures": [
+          "type(\u003cA\u003e) -\u003e type(\u003cA\u003e)"
+        ],
+        "description": "The type of a value."
+      },
+      {
+        "name": "uint",
+        "signatures": [
+          "uint(double) -\u003e uint",
+          "uint(int) -\u003e uint",
+          "uint(string) -\u003e uint",
+          "uint(uint) -\u003e uint"
+        ],
+        "description": "Converts a number or string to uint."
+      },
+      {
+        "name": "unwrapOpt",
+        "signatures": [
+          "list(optional_type(\u003cV\u003e)).unwrapOpt() -\u003e list(\u003cV\u003e)"
+        ],
+        "description": "list.unwrapOpt() is the values of the list's non-empty optionals."
+      },
+      {
+        "name": "value",
+        "signatures": [
+          "optional_type(\u003cV\u003e).value() -\u003e \u003cV\u003e"
+        ],
+        "description": "opt.value() is the optional's value; an error when it is empty."
       }
     ]
   },
   "codes": [
     {
+      "code": "CAT001",
+      "severities": [
+        "error"
+      ],
+      "phase": "loading",
+      "summary": "Two objects have the same kind and name.",
+      "fix": "Rename one of them, or delete the copy."
+    },
+    {
+      "code": "CAT002",
+      "severities": [
+        "error"
+      ],
+      "phase": "loading",
+      "summary": "A YAML document has no kind, or a kind that isn't a catalog kind.",
+      "fix": "Give it a catalog kind (Rule, RuleSet, TaskSpec, …), or move a non-object file under prompts/, schemas/ or testdata/."
+    },
+    {
+      "code": "CAT003",
+      "severities": [
+        "error"
+      ],
+      "phase": "loading",
+      "summary": "A file can't be read, or isn't valid YAML.",
+      "fix": "Fix the YAML at the line given."
+    },
+    {
+      "code": "CAT004",
+      "severities": [
+        "error"
+      ],
+      "phase": "loading",
+      "summary": "A prompt or Template body isn't a valid text/template, or a JSON Schema under schemas/ doesn't compile.",
+      "fix": "Fix the template or schema syntax at the place given."
+    },
+    {
+      "code": "CAT100",
+      "severities": [
+        "error"
+      ],
+      "phase": "schema",
+      "summary": "The document doesn't match its kind's schema: an unknown field, a wrong type or a missing required field.",
+      "fix": "Check the field against the reference for its kind; the message names the path."
+    },
+    {
       "code": "CAT200",
-      "severities": ["error"],
+      "severities": [
+        "error"
+      ],
       "phase": "references",
       "summary": "A dispatch or cancel names a TaskSpec that doesn't exist.",
-      "fix": "Name an existing TaskSpec, or add the TaskSpec to the catalog."
+      "fix": "Name an existing TaskSpec, or add it to the catalog."
+    },
+    {
+      "code": "CAT201",
+      "severities": [
+        "error"
+      ],
+      "phase": "references",
+      "summary": "A dispatch names a Queue that doesn't exist.",
+      "fix": "Name an existing Queue, or add it."
+    },
+    {
+      "code": "CAT202",
+      "severities": [
+        "error"
+      ],
+      "phase": "references",
+      "summary": "A notify names a Template that doesn't exist.",
+      "fix": "Name an existing Template, or add it."
+    },
+    {
+      "code": "CAT203",
+      "severities": [
+        "error"
+      ],
+      "phase": "references",
+      "summary": "A notify destination, trust rule or pool admission names a Group that doesn't exist.",
+      "fix": "Name an existing Group, or add it."
+    },
+    {
+      "code": "CAT204",
+      "severities": [
+        "error"
+      ],
+      "phase": "references",
+      "summary": "A Queue names a Pool that doesn't exist.",
+      "fix": "Name an existing Pool, or add it."
+    },
+    {
+      "code": "CAT205",
+      "severities": [
+        "error"
+      ],
+      "phase": "references",
+      "summary": "A RuleSet's refs, exclude or overrides (or a Rule's spec.ruleSet) name a Rule (or RuleSet) that doesn't exist.",
+      "fix": "Fix the name, or add the rule."
+    },
+    {
+      "code": "CAT206",
+      "severities": [
+        "error"
+      ],
+      "phase": "references",
+      "summary": "A Group member, destination, target or pool backend names a Provider that doesn't exist.",
+      "fix": "Name an existing Provider, or add it."
+    },
+    {
+      "code": "CAT207",
+      "severities": [
+        "error"
+      ],
+      "phase": "references",
+      "summary": "A TaskSpec's instructions.template isn't a file under prompts/.",
+      "fix": "Fix the path, or add the prompt file."
+    },
+    {
+      "code": "CAT208",
+      "severities": [
+        "error"
+      ],
+      "phase": "references",
+      "summary": "A TaskSpec's output.schema isn't a file under schemas/.",
+      "fix": "Fix the path, or add the schema file."
+    },
+    {
+      "code": "CAT209",
+      "severities": [
+        "error"
+      ],
+      "phase": "references",
+      "summary": "Another referenced file (a Template's Block Kit file) doesn't exist.",
+      "fix": "Fix the path, or add the file."
+    },
+    {
+      "code": "CAT210",
+      "severities": [
+        "error"
+      ],
+      "phase": "references",
+      "summary": "A TaskSpec's workspace.environmentRef names an Environment that doesn't exist.",
+      "fix": "Name an existing Environment, or add it."
+    },
+    {
+      "code": "CAT300",
+      "severities": [
+        "error"
+      ],
+      "phase": "selection",
+      "summary": "A RuleSet's providerSelector matches no Provider.",
+      "fix": "Fix the selector's labels, or label a Provider to match."
+    },
+    {
+      "code": "CAT301",
+      "severities": [
+        "error"
+      ],
+      "phase": "selection",
+      "summary": "A RuleSet's rules.selector matches no Rule.",
+      "fix": "Fix the selector, or label rules to match (usually pack: \u003cname\u003e)."
+    },
+    {
+      "code": "CAT302",
+      "severities": [
+        "error"
+      ],
+      "phase": "selection",
+      "summary": "A selected rule's providerSelector matches none of the RuleSet's providers.",
+      "fix": "Exclude the rule from the RuleSet, or widen its providerSelector."
+    },
+    {
+      "code": "CAT303",
+      "severities": [
+        "error"
+      ],
+      "phase": "selection",
+      "summary": "A label selector or a scope glob is invalid.",
+      "fix": "Fix the selector or glob syntax."
+    },
+    {
+      "code": "CAT400",
+      "severities": [
+        "error"
+      ],
+      "phase": "event vocabulary",
+      "summary": "An on type isn't emitted by any of the rule's providers.",
+      "fix": "Use an event type the providers emit (see the reference's spec.on), or bind a provider that emits it."
+    },
+    {
+      "code": "CAT401",
+      "severities": [
+        "error"
+      ],
+      "phase": "event vocabulary",
+      "summary": "A catalog Provider is named or typed factory, which is reserved for factory.* events.",
+      "fix": "Rename the Provider and use type github or slack."
+    },
+    {
+      "code": "CAT402",
+      "severities": [
+        "error"
+      ],
+      "phase": "event vocabulary",
+      "summary": "A schedule without on: [factory.schedule.tick] (or the reverse), or a malformed cron.",
+      "fix": "Set both schedule and on: [factory.schedule.tick], with a valid cron expression."
+    },
+    {
+      "code": "CAT403",
+      "severities": [
+        "error"
+      ],
+      "phase": "event vocabulary",
+      "summary": "\"*\" in on next to other types, or except without on: [\"*\"].",
+      "fix": "Use on: [\"*\"] alone, and except only with it."
+    },
+    {
+      "code": "CAT500",
+      "severities": [
+        "error"
+      ],
+      "phase": "params",
+      "summary": "An override key isn't a declared param of the rule.",
+      "fix": "Declare the param in the rule's params, or fix the key."
+    },
+    {
+      "code": "CAT501",
+      "severities": [
+        "warning"
+      ],
+      "phase": "params",
+      "summary": "A RuleSet default no selected rule declares.",
+      "fix": "Remove the default, or select a rule that declares it."
+    },
+    {
+      "code": "CAT502",
+      "severities": [
+        "error"
+      ],
+      "phase": "params",
+      "summary": "A {{ }} placeholder isn't {{ params.\u003cdeclared\u003e }}, or a substituted value has the wrong type.",
+      "fix": "Declare the param, fix its name, or give it a value of the right type."
+    },
+    {
+      "code": "CAT600",
+      "severities": [
+        "error"
+      ],
+      "phase": "CEL",
+      "summary": "A where doesn't compile to a bool.",
+      "fix": "Fix the expression; the message says where it fails."
+    },
+    {
+      "code": "CAT601",
+      "severities": [
+        "error"
+      ],
+      "phase": "CEL",
+      "summary": "A \"=\" value or a var doesn't compile (or a var uses another var).",
+      "fix": "Fix the expression; vars can't use vars."
+    },
+    {
+      "code": "CAT602",
+      "severities": [
+        "error"
+      ],
+      "phase": "CEL",
+      "summary": "An expression selects a field the environment doesn't document, e.g. event.release.tagg.",
+      "fix": "Use a field from the reference's CEL variables; open maps (item.state, params, …) take any key."
+    },
+    {
+      "code": "CAT603",
+      "severities": [
+        "error"
+      ],
+      "phase": "CEL",
+      "summary": "An expression's estimated cost is over the evaluation limit.",
+      "fix": "Simplify it: fewer nested comprehensions, or narrow the lists first."
+    },
+    {
+      "code": "CAT604",
+      "severities": [
+        "warning"
+      ],
+      "phase": "CEL",
+      "summary": "now in a where without a schedule.",
+      "fix": "Use now only in a scheduled rule (on: [factory.schedule.tick])."
+    },
+    {
+      "code": "CAT605",
+      "severities": [
+        "error"
+      ],
+      "phase": "CEL",
+      "summary": "A where compares run.spec with a name that isn't a TaskSpec.",
+      "fix": "Compare with an existing TaskSpec's name."
+    },
+    {
+      "code": "CAT606",
+      "severities": [
+        "error",
+        "warning"
+      ],
+      "phase": "CEL",
+      "summary": "A where compares run.outcome with a value the TaskSpecs it reads can't end in (a warning when the where fixes no TaskSpec and one declares no outcomes).",
+      "fix": "Use one of the TaskSpec's output.outcomes, or add the value to them."
+    },
+    {
+      "code": "CAT700",
+      "severities": [
+        "error"
+      ],
+      "phase": "dispatch",
+      "summary": "A required TaskSpec input isn't provided by a dispatch.",
+      "fix": "Add the input to dispatch.inputs, or give it a default in the TaskSpec."
+    },
+    {
+      "code": "CAT701",
+      "severities": [
+        "error"
+      ],
+      "phase": "dispatch",
+      "summary": "A dispatch gives an input the TaskSpec doesn't declare.",
+      "fix": "Remove it, or declare it in the TaskSpec's inputs."
+    },
+    {
+      "code": "CAT702",
+      "severities": [
+        "error"
+      ],
+      "phase": "dispatch",
+      "summary": "A literal input (or input default) has the wrong type or is outside its enum.",
+      "fix": "Give a value of the declared type and enum."
+    },
+    {
+      "code": "CAT703",
+      "severities": [
+        "error"
+      ],
+      "phase": "dispatch",
+      "summary": "A dispatch.requires label is invalid.",
+      "fix": "Use key=value agent labels."
+    },
+    {
+      "code": "CAT800",
+      "severities": [
+        "error"
+      ],
+      "phase": "harness",
+      "summary": "A harness pattern doesn't compile.",
+      "fix": "Fix the pattern: *, a glob, re:\u003cregex\u003e or an exact string."
+    },
+    {
+      "code": "CAT801",
+      "severities": [
+        "error"
+      ],
+      "phase": "harness",
+      "summary": "A harness request can never fit its TaskSpec's constraints (harness, known models or efforts).",
+      "fix": "Ask for a harness, model and effort inside the TaskSpec's harness.allowed."
+    },
+    {
+      "code": "CAT802",
+      "severities": [
+        "error"
+      ],
+      "phase": "harness",
+      "summary": "An effort outside the normalised set (minimal, low, medium, high, max), or one the harness can't map.",
+      "fix": "Use a normalised effort the harness maps."
+    },
+    {
+      "code": "CAT803",
+      "severities": [
+        "error"
+      ],
+      "phase": "harness",
+      "summary": "A harness without capabilities, or missing a feature the TaskSpec needs.",
+      "fix": "Allow a harness that has the feature, or drop the need for it."
+    },
+    {
+      "code": "CAT804",
+      "severities": [
+        "error"
+      ],
+      "phase": "harness",
+      "summary": "The same harness twice in a TaskSpec's harness.allowed.",
+      "fix": "Merge the two entries: only the first is used."
+    },
+    {
+      "code": "CAT805",
+      "severities": [
+        "error"
+      ],
+      "phase": "harness",
+      "summary": "A TaskSpec with neither harness.allowed nor harness.default.",
+      "fix": "Set harness.allowed, harness.default, or both."
+    },
+    {
+      "code": "CAT900",
+      "severities": [
+        "error"
+      ],
+      "phase": "effects",
+      "summary": "An unknown op in a TaskSpec's effects.allow.",
+      "fix": "Use an effect op the factory knows (see the reference's effects.allow)."
+    },
+    {
+      "code": "CAT901",
+      "severities": [
+        "error"
+      ],
+      "phase": "effects",
+      "summary": "An effect action with an unknown op or invalid op fields.",
+      "fix": "Fix the op, or give it the fields it needs (label.add needs labels)."
+    },
+    {
+      "code": "CAT902",
+      "severities": [
+        "error"
+      ],
+      "phase": "effects",
+      "summary": "review.* ops in a TaskSpec whose identity isn't reviewer.",
+      "fix": "Set identity: reviewer, or drop the review ops."
+    },
+    {
+      "code": "CAT903",
+      "severities": [
+        "error"
+      ],
+      "phase": "effects",
+      "summary": "push-branch or stack.* ops in a TaskSpec without a writable workspace.",
+      "fix": "Mount a rw repo (or a writable checkout), or drop the git ops."
+    },
+    {
+      "code": "CAT904",
+      "severities": [
+        "warning"
+      ],
+      "phase": "effects",
+      "summary": "requestApproval is accepted but not supported yet.",
+      "fix": "Remove the action: until approvals are supported, the rule's evaluation reports it as unsupported and does nothing."
+    },
+    {
+      "code": "CAT1000",
+      "severities": [
+        "error"
+      ],
+      "phase": "state",
+      "summary": "A set key outside the RuleSet's stateKeys.",
+      "fix": "Add the key to the RuleSet's stateKeys, or fix its name."
+    },
+    {
+      "code": "CAT1001",
+      "severities": [
+        "warning"
+      ],
+      "phase": "state",
+      "summary": "A where reads an item.state key outside the RuleSet's stateKeys.",
+      "fix": "Add the key to stateKeys, or fix its name."
     },
     {
       "code": "CAT1002",
-      "severities": ["error", "warning"],
+      "severities": [
+        "error",
+        "warning"
+      ],
       "phase": "state",
-      "summary": "A set literal, or a where comparing item.state.<key> with a literal, is outside the key's stateValues.",
-      "fix": "Use one of the RuleSet's stateValues for the key, or add the value to them."
+      "summary": "A set literal, or a where comparing item.state.\u003ckey\u003e with a literal, is outside the key's stateValues (a warning for a set of =run.outcome whose TaskSpec can end in an undeclared value).",
+      "fix": "Use one of the key's stateValues, or add the value to them."
+    },
+    {
+      "code": "CAT1003",
+      "severities": [
+        "error"
+      ],
+      "phase": "state",
+      "summary": "A stateValues key outside the RuleSet's stateKeys.",
+      "fix": "Add the key to stateKeys, or remove it from stateValues."
+    },
+    {
+      "code": "CAT1100",
+      "severities": [
+        "error"
+      ],
+      "phase": "workspace",
+      "summary": "More than one rw repo in a TaskSpec's workspace.",
+      "fix": "Keep one repo rw and mount the others ro."
+    },
+    {
+      "code": "CAT1101",
+      "severities": [
+        "error"
+      ],
+      "phase": "workspace",
+      "summary": "A TaskSpec \"=\" field uses something other than inputs and task, or an undeclared input.",
+      "fix": "Use only inputs.\u003cdeclared\u003e and task in TaskSpec expressions."
+    },
+    {
+      "code": "CAT1200",
+      "severities": [
+        "warning"
+      ],
+      "phase": "overlap",
+      "summary": "Two RuleSets select the same rule for overlapping scope and providers, so it can fire twice.",
+      "fix": "Narrow one RuleSet's scope, or exclude the rule from one of them."
+    },
+    {
+      "code": "CAT1201",
+      "severities": [
+        "error"
+      ],
+      "phase": "overlap",
+      "summary": "A repo in a RuleSet's scope that no RuleSet selecting a gate covers, so its work items get no gate.",
+      "fix": "Add the repo to the scope of a RuleSet that selects a gate (usually the base pack's), or select a gate."
+    },
+    {
+      "code": "CAT1202",
+      "severities": [
+        "warning"
+      ],
+      "phase": "overlap",
+      "summary": "Two RuleSets with overlapping scope and providers and the same order have rules at the same priority on an event: their names decide which runs first.",
+      "fix": "Set spec.order on one of them to make the order explicit."
     }
   ]
 }
