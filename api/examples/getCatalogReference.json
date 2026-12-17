@@ -1,0 +1,124 @@
+{
+  "kinds": [
+    {
+      "kind": "Rule",
+      "description": "Rule is when and what. It has no scope: the RuleSets that select it decide where it applies.",
+      "fields": [
+        {
+          "path": "metadata.name",
+          "type": "string",
+          "required": true,
+          "description": "Name is unique within its kind; references to the object use it."
+        },
+        {
+          "path": "spec.on",
+          "type": "array",
+          "required": true,
+          "description": "On are the event types the rule listens on."
+        },
+        {
+          "path": "spec.actions[].dispatch.taskSpec",
+          "type": "string",
+          "required": true,
+          "description": "TaskSpec names the TaskSpec of the task to create."
+        },
+        {
+          "path": "spec.phase",
+          "type": "string",
+          "required": false,
+          "enum": ["gate", "record", "act", "notify"],
+          "description": "Phase places the rule in the evaluation order: gate, record, act, then notify."
+        }
+      ]
+    },
+    {
+      "kind": "RuleSet",
+      "description": "RuleSet is where rules apply: it binds provider instances, sets the scope, selects rules and overrides their params.",
+      "fields": [
+        {
+          "path": "spec.order",
+          "type": "integer",
+          "required": false,
+          "default": 0,
+          "description": "Order breaks ties between RuleSets: rules of equal priority are evaluated in the order of their RuleSets' order, lowest first, then by RuleSet name."
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "name": "gate",
+      "description": "Gate rules stop or allow the rest (closed-gate).",
+      "band": "1000 and above",
+      "min": 1000,
+      "default": 1000
+    },
+    {
+      "name": "record",
+      "description": "Record rules write state the rules after them read.",
+      "band": "100 to 999",
+      "min": 100,
+      "max": 999,
+      "default": 100
+    },
+    {
+      "name": "act",
+      "description": "Act rules dispatch tasks and run effects; a rule without phase or priority is here.",
+      "band": "-99 to 99",
+      "min": -99,
+      "max": 99,
+      "default": 0
+    },
+    {
+      "name": "notify",
+      "description": "Notify rules announce what the rules before them did.",
+      "band": "-100 and below",
+      "max": -100,
+      "default": -100
+    }
+  ],
+  "cel": {
+    "variables": [
+      {
+        "name": "item",
+        "type": "map(string, dyn)",
+        "description": "The work item the event belongs to: its state, runs and linked objects.",
+        "fields": ["item.id", "item.pr.labels[]", "item.state", "item.runs"]
+      },
+      {
+        "name": "now",
+        "type": "google.protobuf.Timestamp",
+        "description": "The evaluation's time; a where uses it only with a schedule.",
+        "fields": []
+      }
+    ],
+    "functions": [
+      {
+        "name": "glob",
+        "signatures": ["glob(string, string) -> bool"],
+        "description": "glob(pattern, s) matches s against a pattern: *, a glob, re:<regex> or an exact string."
+      },
+      {
+        "name": "item.count",
+        "signatures": ["map(string, dyn).count(string) -> int"],
+        "description": "item.count(spec) is how many runs of the TaskSpec the work item has had."
+      }
+    ]
+  },
+  "codes": [
+    {
+      "code": "CAT200",
+      "severities": ["error"],
+      "phase": "references",
+      "summary": "A dispatch or cancel names a TaskSpec that doesn't exist.",
+      "fix": "Name an existing TaskSpec, or add the TaskSpec to the catalog."
+    },
+    {
+      "code": "CAT1002",
+      "severities": ["error", "warning"],
+      "phase": "state",
+      "summary": "A set literal, or a where comparing item.state.<key> with a literal, is outside the key's stateValues.",
+      "fix": "Use one of the RuleSet's stateValues for the key, or add the value to them."
+    }
+  ]
+}

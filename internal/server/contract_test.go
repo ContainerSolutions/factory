@@ -477,6 +477,13 @@ func TestContract(t *testing.T) {
 	}) {
 		t.Errorf("dry run decisions %s", dr.Body)
 	}
+	// the catalog reference: a stub until CAT-B-2, so a reader gets a 501 problem.
+	cr, err := e.c.GetCatalogReferenceWithResponse(ctx, session(gus))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, "getCatalogReference", cr.HTTPResponse, cr.Body, http.StatusNotImplemented, CodeNotImplemented)
+	sh.check("getCatalogReference", cr.HTTPResponse, cr.Body, http.StatusNotImplemented)
 	var tasks []v1alpha1.Task
 	if _, err := e.st.List(ctx, v1alpha1.KindTask, store.ListOptions{}, &tasks); err != nil || len(tasks) != 1 {
 		t.Errorf("the dry run created tasks: %d %v", len(tasks), err)
