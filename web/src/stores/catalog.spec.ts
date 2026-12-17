@@ -20,8 +20,12 @@ describe('catalog store', () => {
     expect(store.loading).toBe(false);
     expect(store.summary).toEqual(catalogSummary);
     expect(store.providers).toEqual(providerViews);
-    expect(store.ruleSets.map((r) => r.metadata.name)).toEqual(['api', 'docs']);
-    expect(store.ruleSets[1]).toEqual(ruleSets[0]);
+    expect(store.ruleSets.map((r) => r.metadata.name)).toEqual([
+      'api',
+      'ccf-base',
+      'docs',
+    ]);
+    expect(store.ruleSets[2]).toEqual(ruleSets[0]);
     expect(store.rules.map((r) => r.metadata.name)).toEqual([
       'implement-review-feedback',
       'merge-approved',
@@ -109,7 +113,10 @@ describe('catalog store', () => {
     const store = useCatalogStore();
     await store.load();
     expect(store.objectErrors).toEqual(['RuleSet api: Not Found: gone']);
-    expect(store.ruleSets.map((r) => r.metadata.name)).toEqual(['docs']);
+    expect(store.ruleSets.map((r) => r.metadata.name)).toEqual([
+      'ccf-base',
+      'docs',
+    ]);
   });
 
   it('reports a failed summary and failed providers on their own', async () => {

@@ -124,7 +124,7 @@ describe('labels', () => {
   it('finds the pipelines an object is in', () => {
     const all = catalogPipelines.items;
     expect(pipelinesOf('RuleSet', 'poc-docs-epic', all)).toHaveLength(1);
-    expect(pipelinesOf('Rule', 'closed-gate', all)).toHaveLength(1);
+    expect(pipelinesOf('Rule', 'closed-gate', all)).toHaveLength(2);
     expect(pipelinesOf('TaskSpec', 'implement', all)).toHaveLength(1);
     expect(pipelinesOf('Rule', 'nope', all)).toHaveLength(0);
     expect(pipelinesOf('Queue', 'poc', all)).toHaveLength(0);

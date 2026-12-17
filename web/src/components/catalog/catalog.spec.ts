@@ -397,6 +397,7 @@ describe('catalogLists', () => {
     expect(lists.rulesets.map((r) => [r.id, r.secondary])).toEqual([
       ['docs', '3 rules'],
       ['api', '2 rules'],
+      ['ccf-base', '0 rules'],
     ]);
     expect(lists.environments).toEqual([
       {

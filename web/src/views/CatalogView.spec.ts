@@ -69,12 +69,12 @@ describe('CatalogView', () => {
     );
     const tabs = wrapper.findAll('[role="tab"]');
     expect(tabs.map((t) => t.text())).toEqual([
-      'Pipelines1',
+      'Pipelines2',
       'Task Specs3',
       'Prompts2',
       'Environments1',
       'Rules5',
-      'RuleSets2',
+      'RuleSets3',
       'Templates1',
       'Providers3',
       'Queues and Pools6',
@@ -86,7 +86,7 @@ describe('CatalogView', () => {
     expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe(
       'catalog-tab-pipelines',
     );
-    expect(listed(wrapper)).toEqual(['*poc-docs-epic']);
+    expect(listed(wrapper)).toEqual(['*poc-docs-epic', 'ccf-base']);
     expect(wrapper.get('[data-testid="pipeline"] h3').text()).toBe(
       'poc-docs-epic',
     );
@@ -115,7 +115,12 @@ describe('CatalogView', () => {
       ],
       'implement-review-feedback',
     ],
-    ['RuleSets', '[data-testid="ruleset"] > h3', ['api', 'docs'], 'api'],
+    [
+      'RuleSets',
+      '[data-testid="ruleset"] > h3',
+      ['api', 'ccf-base', 'docs'],
+      'api',
+    ],
     [
       'Templates',
       '[data-testid="template"] h3',
@@ -326,7 +331,7 @@ describe('CatalogView', () => {
 
   it('gives readers everything but the controls', async () => {
     const wrapper = await mountCatalog(reader, '/catalog?tab=rulesets');
-    expect(listed(wrapper)).toEqual(['*api', 'docs']);
+    expect(listed(wrapper)).toEqual(['*api', 'ccf-base', 'docs']);
     expect(wrapper.findAll('[data-testid="ruleset"]')).toHaveLength(1);
     expect(wrapper.find('[data-testid="pause-controls"]').exists()).toBe(false);
     expect(

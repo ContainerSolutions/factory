@@ -195,7 +195,7 @@ describe('CatalogEditor', () => {
     );
     // A single reference is an editable picker of the catalog's RuleSets.
     const ruleSet = select('field-ruleSet');
-    expect(ruleSet.props('options')).toEqual(['api', 'docs']);
+    expect(ruleSet.props('options')).toEqual(['api', 'ccf-base', 'docs']);
     expect(ruleSet.props('editable')).toBe(true);
     ruleSet.vm.$emit('update:modelValue', 'docs');
     await flushPromises();
