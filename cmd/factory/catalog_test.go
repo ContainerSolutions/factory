@@ -56,12 +56,14 @@ func TestCatalogDescribe(t *testing.T) {
 // subroutine) with a quoted label, or an edge between declared nodes with an optional quoted
 // label. Labels hold no raw quotes or angle brackets (entity codes instead).
 var (
-	mermaidNodeRE = regexp.MustCompile(`^  ([A-Za-z0-9_]+)(\(\["[^"<>]*"\]\)|\["[^"<>]*"\]|\{\{"[^"<>]*"\}\}|\[\["[^"<>]*"\]\])$`)
-	mermaidEdgeRE = regexp.MustCompile(`^  ([A-Za-z0-9_]+) -->(?:\|"[^"<>|]*"\|)? ([A-Za-z0-9_]+)$`)
+	mermaidNodeRE  = regexp.MustCompile(`^  ([A-Za-z0-9_]+)(\(\["[^"<>]*"\]\)|\["[^"<>]*"\]|\{\{"[^"<>]*"\}\}|\[\["[^"<>]*"\]\])$`)
+	mermaidEdgeRE  = regexp.MustCompile(`^  ([A-Za-z0-9_]+) -\.?->(?:\|"[^"<>|]*"\|)? ([A-Za-z0-9_]+)$`)
+	mermaidClassRE = regexp.MustCompile(`^  class ([A-Za-z0-9_,]+) applied$`)
 )
 
-// checkMermaid is a syntax check of a flowchart: its header, then node and edge lines only,
-// every node declared once before the edges and every edge between declared nodes.
+// checkMermaid is a syntax check of a flowchart: its header, then node and edge lines, every
+// node declared once before the edges and every edge between declared nodes, then, when some
+// rule comes from another RuleSet, the applied classDef and the class line of declared nodes.
 func checkMermaid(t *testing.T, chart string) {
 	t.Helper()
 	lines := strings.Split(strings.TrimSuffix(chart, "\n"), "\n")
@@ -71,6 +73,17 @@ func checkMermaid(t *testing.T, chart string) {
 	nodes := map[string]bool{}
 	edges := 0
 	for _, l := range lines[1:] {
+		if strings.HasPrefix(l, "  classDef applied ") {
+			continue
+		}
+		if m := mermaidClassRE.FindStringSubmatch(l); m != nil {
+			for _, n := range strings.Split(m[1], ",") {
+				if !nodes[n] {
+					t.Errorf("class of an undeclared node: %q", l)
+				}
+			}
+			continue
+		}
 		if m := mermaidNodeRE.FindStringSubmatch(l); m != nil {
 			if nodes[m[1]] || edges > 0 {
 				t.Errorf("node %s declared twice or after an edge", m[1])
@@ -90,5 +103,23 @@ func checkMermaid(t *testing.T, chart string) {
 	}
 	if edges == 0 {
 		t.Error("no edges")
+	}
+}
+
+// TestPipelinesHeader: the header names no Makefile, and links the README's section only when
+// the catalog's README has it, so any catalog repo can check the generated file.
+func TestPipelinesHeader(t *testing.T) {
+	other := filepath.Join(t.TempDir(), "README.md")
+	if err := os.WriteFile(other, []byte("# My catalog\n\n## Rules\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !hasAnchor("../../catalog/README.md", readmeAnchor) || hasAnchor(other, readmeAnchor) || hasAnchor(filepath.Join(t.TempDir(), "none.md"), readmeAnchor) {
+		t.Error("hasAnchor: want the reference README's section only")
+	}
+	for _, readme := range []bool{false, true} {
+		md := pipelinesMarkdown(nil, readme)
+		if strings.Contains(md, "make") || strings.Contains(md, "README.md#") != readme {
+			t.Errorf("readme %v: header %q", readme, md)
+		}
 	}
 }

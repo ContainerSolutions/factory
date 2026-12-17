@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -10,8 +11,8 @@ import (
 	"github.com/ContainerSolutions/factory/internal/cel"
 )
 
-// Pipeline is one RuleSet read as a pipeline (the API's CatalogPipeline): its rules in
-// evaluation order, the TaskSpecs they dispatch or read the runs of, the edges between them
+// Pipeline is one RuleSet read as a pipeline (the API's CatalogPipeline): its rules, with the
+// rules of the RuleSets whose scope and providers overlap its own (From), in evaluation order, the TaskSpecs they dispatch or read the runs of, the edges between them
 // and its state machine. Edges come from a static reading of the wheres (cel.Program.Clauses):
 // an edge the reading can't narrow is drawn from any run or any outcome, never guessed.
 type Pipeline struct {
@@ -40,6 +41,9 @@ type PipelineRule struct {
 	Params  map[string]any   `json:"params,omitzero"`
 	Actions []PipelineAction `json:"actions"`
 	Caps    []LoopCap        `json:"caps,omitzero"`
+	// From is the RuleSet of a rule another RuleSet selects whose scope and providers overlap
+	// the pipeline's: the engine evaluates it on the same work items. Empty for its own rules.
+	From string `json:"from,omitzero"`
 }
 
 // PipelineAction is one action with the fields a reader needs.
@@ -138,6 +142,49 @@ type pipelineBuilder struct {
 	state map[string]*PipelineStateKey
 }
 
+// pipelineRule is one rule drawn on a pipeline: its own, or another RuleSet's (from).
+type pipelineRule struct {
+	from string
+	r    *EffectiveRule
+}
+
+// pipelineRules are the RuleSet's rules and those of the other RuleSets whose providers and
+// scope overlap its own (scopesOverlap, as CAT1200 reads them), each rule once (its own, else
+// through the first RuleSet by name, as the engine fires a rule through one RuleSet), in the
+// engine's order: priority (highest first), RuleSet name, rule name.
+func pipelineRules(c *Catalog, name string, rs *CompiledRuleSet) []pipelineRule {
+	type entry struct {
+		pipelineRule
+		set string
+	}
+	seen := map[string]bool{}
+	var all []entry
+	for _, r := range rs.Rules {
+		seen[r.Name] = true
+		all = append(all, entry{pipelineRule{r: r}, name})
+	}
+	for _, on := range sortedKeys(c.RuleSets) {
+		o := c.RuleSets[on]
+		if on == name || !intersects(rs.Providers, o.Providers) || !scopesOverlap(rs.Scope, o.Scope) {
+			continue
+		}
+		for _, r := range o.Rules {
+			if !seen[r.Name] {
+				seen[r.Name] = true
+				all = append(all, entry{pipelineRule{from: on, r: r}, on})
+			}
+		}
+	}
+	slices.SortStableFunc(all, func(a, b entry) int {
+		return cmp.Or(cmp.Compare(b.r.Rule.Spec.Priority, a.r.Rule.Spec.Priority), cmp.Compare(a.set, b.set), cmp.Compare(a.r.Name, b.r.Name))
+	})
+	out := make([]pipelineRule, len(all))
+	for i, e := range all {
+		out[i] = e.pipelineRule
+	}
+	return out
+}
+
 func pipeline(c *Catalog, name string, rs *CompiledRuleSet) Pipeline {
 	p := Pipeline{
 		RuleSet: name, File: c.Sources[ObjectKey{Kind: v1alpha1.KindRuleSet, Name: name}].File,
@@ -151,9 +198,11 @@ func pipeline(c *Catalog, name string, rs *CompiledRuleSet) Pipeline {
 	for _, k := range sortedKeys(spec.StateValues) {
 		b.key(k).Values = append([]string{}, spec.StateValues[k]...)
 	}
+	rules := pipelineRules(c, name, rs)
 	// The TaskSpecs come first, those the rules dispatch and those their wheres pin run.spec
 	// to: an outcome edge from "any TaskSpec that can end in x" needs them all.
-	for _, r := range rs.Rules {
+	for _, pr := range rules {
+		r := pr.r
 		for _, ca := range r.Actions {
 			if d := ca.Action.Dispatch; d != nil && c.TaskSpecs[d.TaskSpec] != nil {
 				b.specs[d.TaskSpec] = true
@@ -172,11 +221,11 @@ func pipeline(c *Catalog, name string, rs *CompiledRuleSet) Pipeline {
 		}
 	}
 	events := map[v1alpha1.EventType]bool{}
-	for _, r := range rs.Rules {
-		for _, t := range r.Rule.Spec.On {
+	for _, pr := range rules {
+		for _, t := range pr.r.Rule.Spec.On {
 			events[t] = true
 		}
-		p.Rules = append(p.Rules, b.rule(r))
+		p.Rules = append(p.Rules, b.rule(pr.r, pr.from))
 	}
 	for _, t := range v1alpha1.EventTypes() {
 		if events[t] {
@@ -233,14 +282,16 @@ func (b *pipelineBuilder) edge(e PipelineEdge) {
 	}
 }
 
-func (b *pipelineBuilder) rule(r *EffectiveRule) PipelineRule {
+// rule reads one rule. Another RuleSet's (from) adds its edges but not its state reads and
+// writes: the state table is the RuleSet's own state machine.
+func (b *pipelineBuilder) rule(r *EffectiveRule, from string) PipelineRule {
 	s := r.Rule.Spec
 	src := b.c.Sources[ObjectKey{Kind: v1alpha1.KindRule, Name: r.Name}]
 	pr := PipelineRule{
 		Name: r.Name, Pack: r.Rule.Metadata.Labels["pack"], File: src.File, Line: src.Line,
 		On: eventStrings(s.On), Except: eventStrings(s.Except), Where: strings.TrimSpace(s.Where),
 		Priority: s.Priority, Final: s.Final, Gate: s.Final && len(s.Actions) == 0,
-		Params: r.Params, Actions: []PipelineAction{},
+		Params: r.Params, Actions: []PipelineAction{}, From: from,
 	}
 	if len(pr.Except) == 0 {
 		pr.Except = nil
@@ -270,11 +321,13 @@ func (b *pipelineBuilder) rule(r *EffectiveRule) PipelineRule {
 		if pa.Type == "dispatch" && b.specs[pa.TaskSpec] {
 			b.edge(PipelineEdge{From: ruleNode(r.Name), To: taskSpecNode(pa.TaskSpec), Kind: EdgeDispatch, Label: "dispatch"})
 		}
-		if ca.Action.Set != nil {
+		if ca.Action.Set != nil && from == "" {
 			b.writes(r, i, clauses)
 		}
 	}
-	b.reads(r.Name, clauses)
+	if from == "" {
+		b.reads(r.Name, clauses)
+	}
 	return pr
 }
 

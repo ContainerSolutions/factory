@@ -315,3 +315,74 @@ func globsOverlap(a, b []patterns.Pattern) bool {
 	}
 	return false
 }
+
+// isGate reports whether a rule is a gate: final, on every event. Before every other rule
+// (by priority), it stops them all for the work items its where holds for (closed-gate).
+func isGate(r *v1alpha1.Rule) bool { return r.Spec.Final && r.Spec.Wildcard() }
+
+// checkGateScope is phase 12: when the catalog has a gate, every repo a RuleSet's scope
+// matches is in the scope of a RuleSet that selects one, for each of its providers. Else that
+// repo's work items get no gate: a RuleSet added for a repo that the RuleSet selecting the
+// shared rules doesn't list (CAT1201). Scopes compare as written, globs as patterns: a glob
+// is covered by a glob or a literal that matches it as text, or by a scope with no repos.
+func (v *validator) checkGateScope() {
+	var gates, gated []string
+	for _, rn := range v.ruleNames {
+		if isGate(v.rules[rn].rule) {
+			gates = append(gates, rn)
+		}
+	}
+	if len(gates) == 0 {
+		return
+	}
+	for _, name := range v.ruleSetNames {
+		if slices.ContainsFunc(v.ruleSets[name].selected, func(r *ruleEntry) bool { return isGate(r.rule) }) {
+			gated = append(gated, name)
+		}
+	}
+	for _, name := range v.ruleSetNames {
+		rse := v.ruleSets[name]
+		if slices.Contains(gated, name) {
+			continue
+		}
+		repos, field := rse.scope.Repos, fieldPath{"spec", "scope", "repos"}
+		if len(repos) == 0 {
+			if len(rse.scope.Channels) > 0 {
+				continue // a channel scope holds no repo
+			}
+			repos, field = []patterns.Pattern{patterns.Any()}, fieldPath{"spec"}
+		}
+		for i, repo := range repos {
+			var missing []string
+			for _, pn := range rse.providers {
+				if !slices.ContainsFunc(gated, func(g string) bool {
+					gs := v.ruleSets[g]
+					return slices.Contains(gs.providers, pn) && coversRepo(gs.scope, repo.String())
+				}) {
+					missing = append(missing, pn)
+				}
+			}
+			if len(missing) == 0 {
+				continue
+			}
+			at := field
+			if len(rse.scope.Repos) > 0 {
+				at = field.at(i)
+			}
+			with := "no RuleSet selects one"
+			if len(gated) > 0 {
+				with = "add it to the scope of one that selects one (" + strings.Join(gated, ", ") + ")"
+			}
+			v.errorf(rse.doc, at, CodeUngated, "repo %s is in no RuleSet that selects a gate (%s: final, on every event) for provider %s, so its work items get none: %s", repo, strings.Join(gates, ", "), strings.Join(missing, ", "), with)
+		}
+	}
+}
+
+// coversRepo reports whether scope s holds repo, a repo or a glob as written: s names no
+// repos (nor channels), or one of its globs matches repo's text, and no exclude glob does.
+func coversRepo(s CompiledScope, repo string) bool {
+	if len(s.Repos) == 0 && len(s.Channels) > 0 {
+		return false
+	}
+	return matchAny(s.Repos, repo, true) && !matchAny(s.Exclude, repo, false)
+}

@@ -102,6 +102,7 @@ const (
 
 	// Phase 12, overlap.
 	CodeOverlap = "CAT1200" // two RuleSets select the same rule for overlapping scope and providers (warning)
+	CodeUngated = "CAT1201" // a repo in a RuleSet's scope that no RuleSet selecting a gate covers
 )
 
 // ObjectKey identifies a catalog object. Inline rules are named "<ruleset>/<rule>".

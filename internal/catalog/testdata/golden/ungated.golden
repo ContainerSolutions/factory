@@ -1,0 +1,1 @@
+rulesets/rs.yaml:5: CAT1201 spec.scope.repos[0]: repo org/* is in no RuleSet that selects a gate (gate: final, on every event) for provider gh, so its work items get none: add it to the scope of one that selects one (base)

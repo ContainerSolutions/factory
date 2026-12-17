@@ -163,3 +163,71 @@ func TestOverlay(t *testing.T) {
 		})
 	}
 }
+
+// TestPipelinesFromOverlappingRuleSets: a pipeline draws the rules of the RuleSets whose scope
+// and providers overlap its own, marked with their RuleSet, in the engine's order (priority,
+// RuleSet name, rule name), each rule once, and leaves their state out of its state machine.
+func TestPipelinesFromOverlappingRuleSets(t *testing.T) {
+	c, errs := LoadDir(fsWith(map[string]string{
+		"rules/shared.yaml": `kind: Rule
+metadata: { name: gate, labels: { pack: shared } }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  on: ["*"]
+  priority: 1000
+  final: true
+  where: "has(item.state.closed)"
+  actions: []
+---
+kind: Rule
+metadata: { name: mark, labels: { pack: shared } }
+spec:
+  on: [factory.run.completed]
+  where: "run.outcome == 'done'"
+  actions: [{ set: { marked: true } }]
+`,
+		"rulesets/base.yaml": `kind: RuleSet
+metadata: { name: base }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  scope: { repos: ["org/*"] }
+  rules: { selector: { matchLabels: { pack: shared } } }
+  stateKeys: [marked]
+`,
+		"rulesets/other.yaml": `kind: RuleSet
+metadata: { name: other }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  scope: { repos: ["elsewhere/*"] }
+  rules: { selector: { matchLabels: { pack: shared } } }
+  stateKeys: [marked]
+`,
+	}), Options{})
+	if c == nil {
+		t.Fatalf("load: %v", errs)
+	}
+	var rs Pipeline
+	for _, p := range Pipelines(c) {
+		if p.RuleSet == "rs" {
+			rs = p
+		}
+	}
+	var got []string
+	for _, r := range rs.Rules {
+		got = append(got, r.Name+"<"+r.From)
+	}
+	if want := []string{"gate<base", "mark<base", "work-on-issue<"}; !slices.Equal(got, want) {
+		t.Errorf("rules %v, want %v", got, want)
+	}
+	if !slices.Contains(rs.Events, "*") {
+		t.Errorf("events %v: no wildcard for base's gate", rs.Events)
+	}
+	for _, s := range rs.State {
+		if s.Key == "marked" {
+			t.Errorf("state %+v: base's key in rs's state machine", s)
+		}
+	}
+	if !slices.ContainsFunc(rs.Edges, func(e PipelineEdge) bool { return e.To == "rule:gate" }) {
+		t.Errorf("edges %+v: none to base's gate", rs.Edges)
+	}
+}
