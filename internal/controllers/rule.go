@@ -165,10 +165,16 @@ func (r *RuleController) processed(ctx context.Context, id string) (bool, error)
 // markProcessed marks event id processed for workItem ("" for none), with how many decision
 // records the processing appended there.
 func (r *RuleController) markProcessed(ctx context.Context, id, workItem string, recorded int) error {
+	return r.markEvaluated(ctx, id, workItem, recorded, nil)
+}
+
+// markEvaluated is markProcessed for an event the rules evaluated against view, which the mark
+// keeps (getEventFixture).
+func (r *RuleController) markEvaluated(ctx context.Context, id, workItem string, recorded int, view *rules.WorkItemView) error {
 	st := &EventStatus{
 		TypeMeta: v1alpha1.TypeMeta{Kind: KindEventStatus},
 		Metadata: v1alpha1.ObjectMeta{Name: id},
-		WorkItem: workItem, ProcessedAt: r.opts.Clock.Now(), Recorded: &recorded,
+		WorkItem: workItem, ProcessedAt: r.opts.Clock.Now(), Recorded: &recorded, View: view,
 	}
 	if err := r.s.Create(ctx, st); err != nil && !errors.Is(err, store.ErrAlreadyExists) {
 		return fmt.Errorf("mark event %s processed: %w", id, err)
@@ -424,7 +430,8 @@ func (r *RuleController) processLocked(ctx context.Context, cat *catalog.Catalog
 	if err != nil {
 		return nil, err
 	}
-	eval, err := r.engine.Evaluate(ctx, cat, ev, buildView(&wi, runs, obs), rails)
+	view := buildView(&wi, runs, obs)
+	eval, err := r.engine.Evaluate(ctx, cat, ev, view, rails)
 	if err != nil {
 		return nil, err
 	}
@@ -480,7 +487,7 @@ func (r *RuleController) processLocked(ctx context.Context, cat *catalog.Catalog
 	if replay {
 		return kept, r.markReplayed(ctx, ev.ID, wiID, len(kept))
 	}
-	return kept, r.markProcessed(ctx, ev.ID, wiID, len(kept))
+	return kept, r.markEvaluated(ctx, ev.ID, wiID, len(kept), &view)
 }
 
 // checkHistory refuses a replay whose earlier records on the item are gone: the event's mark
