@@ -5,14 +5,15 @@ kind: Rule
 metadata: { name: build-single, labels: { pack: docs-epic } }
 spec:
   on: [factory.run.completed]
+  vars: { epic: "item.links.filter(l, l.primary == true)[0].ref" }   # the epic issue: the item's primary link
   where: "run.spec == 'plan-epic' && run.outcome == 'single'"
   actions:
     - set:
-        plan: "=[{'issue': item.links.filter(l, l.primary == true)[0].ref, 'title': 'the epic as one PR', 'dependsOn': []}]"
+        plan: "=[{'issue': vars.epic, 'title': 'the epic as one PR', 'dependsOn': []}]"
         stackNext: 0
         stackTotal: 1
     - dispatch:
         taskSpec: implement
         queue: poc
-        context: ["=item.links.filter(l, l.primary == true)[0].ref"]
-        inputs: { mode: new, target: pr, issue: "=item.links.filter(l, l.primary == true)[0].ref", base: main }
+        context: ["=vars.epic"]
+        inputs: { mode: new, target: pr, issue: "=vars.epic", base: main }

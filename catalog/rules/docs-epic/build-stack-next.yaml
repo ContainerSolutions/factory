@@ -4,11 +4,12 @@ kind: Rule
 metadata: { name: build-stack-next, labels: { pack: docs-epic } }
 spec:
   on: [factory.run.completed]
+  vars: { issue: "item.state.plan[item.state.stackNext].issue" }   # read where it's used, after the set: the next sub-issue
   where: "run.spec == 'implement' && run.inputs.mode == 'new' && run.outcome == 'pr-opened' && item.state.stackNext + 1 < item.state.stackTotal"
   actions:
     - set: { stackNext: "=item.state.stackNext + 1" }      # later actions see the updated state
     - dispatch:
         taskSpec: implement
         queue: poc
-        context: ["=item.state.plan[item.state.stackNext].issue"]
-        inputs: { mode: new, target: pr, issue: "=item.state.plan[item.state.stackNext].issue", base: "=run.result.branch" }
+        context: ["=vars.issue"]
+        inputs: { mode: new, target: pr, issue: "=vars.issue", base: "=run.result.branch" }

@@ -19,15 +19,26 @@ type report func(p fieldPath, code, msg string)
 
 // ---- Phase 6: CEL ---------------------------------------------------------------------------
 
-// checkCEL compiles every where, every "=" value of the rules' substituted actions and every
-// "=" field of the TaskSpecs, and checks them against the field allow-list and cost limit.
+// checkCEL compiles every rule's vars and where (vars expanded), every "=" value of the
+// rules' substituted actions (vars expanded by newView) and every "=" field of the TaskSpecs,
+// and checks them against the field allow-list and cost limit.
 func (v *validator) checkCEL() {
 	for _, name := range v.ruleNames {
 		r := v.rules[name]
 		s := r.rule.Spec
+		varsOK := v.checkVars(r)
 		wp := r.path("spec", "where")
 		at := func(p fieldPath, code, msg string) { v.errorf(r.doc, wp.at(p), code, "%s", msg) }
-		prog, err := v.env.Compile(s.Where, cel.Where)
+		src, err := cel.ExpandVars(s.Where, s.Vars)
+		if err == nil && !varsOK {
+			continue // the vars' errors are reported; the where would only repeat them
+		}
+		if err != nil {
+			at(nil, CodeWhere, err.Error())
+			continue
+		}
+		r.whereSrc = src
+		prog, err := v.env.Compile(src, cel.Where)
 		if err != nil {
 			at(nil, CodeWhere, "does not compile: "+err.Error())
 		} else {
@@ -49,6 +60,9 @@ func (v *validator) checkCEL() {
 	for _, vw := range v.checkedViews() {
 		for i, ca := range vw.actions {
 			walkExprs(ca.Tree, actionPath(i, ca.Type), func(p fieldPath, src string) {
+				if usesVars(src) {
+					return // its expansion failed, and newView reported it
+				}
 				v.compileValue(func(q fieldPath, code, msg string) { v.viewErr(vw, p.at(q), code, "%s", msg) }, src)
 			})
 		}
@@ -70,6 +84,38 @@ func (v *validator) checkCEL() {
 			}
 		})
 	}
+}
+
+// checkVars compiles each of the rule's vars as a value (CAT601) and checks it (CAT602,
+// CAT603). A var can't use vars: vars aren't expanded inside vars. It reports whether every
+// var compiled.
+func (v *validator) checkVars(r *ruleEntry) bool {
+	ok := true
+	for _, name := range sortedKeys(r.rule.Spec.Vars) {
+		expr := r.rule.Spec.Vars[name]
+		vp := r.path("spec", "vars", name)
+		at := func(p fieldPath, code, msg string) { v.errorf(r.doc, vp.at(p), code, "%s", msg) }
+		if usesVars(expr) {
+			at(nil, CodeExpr, "uses vars: a var can't use another var")
+			ok = false
+			continue
+		}
+		prog, err := v.env.Compile(expr, cel.Value)
+		if err != nil {
+			at(nil, CodeExpr, "does not compile: "+err.Error())
+			ok = false
+			continue
+		}
+		v.checkProgram(at, prog)
+	}
+	return ok
+}
+
+// usesVars reports whether src uses vars outside its string literals: in a var, which can't,
+// or in an action value whose expansion already failed (newView reported it).
+func usesVars(src string) bool {
+	_, err := cel.ExpandVars(src, nil)
+	return err != nil
 }
 
 // compileValue compiles a "=" value (CAT601), checks it (CAT602, CAT603) and adds it to the
@@ -605,7 +651,7 @@ func (v *validator) checkState() {
 					}
 				}
 			}
-			for _, k := range stateReads(vw.rule.Spec.Where) {
+			for _, k := range stateReads(vw.entry.whereSource()) {
 				if !slices.Contains(keys, k) {
 					v.warnf(vw.entry.doc, vw.path(fieldPath{"spec", "where"}), CodeStateRead, "reads item.state.%s, which is not in RuleSet %s's stateKeys (%s)", k, name, list)
 				}

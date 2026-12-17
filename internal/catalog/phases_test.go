@@ -217,6 +217,9 @@ func TestPhases(t *testing.T) {
 		{"redispatch-guidance-field", CodeField, map[string]string{"rules/work.yaml": rule(ruleHead + "  actions: [{ redispatch: { task: \"=item.state.escalatedTask\", guidance: \"=event.coments\" } }]\n")}},
 		{"unknown-field", CodeField, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"event.release.tagg == 'v1'"`, 1)}},
 		{"cost", CodeCost, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"event.labels.all(a, event.labels.all(b, event.labels.all(c, a == b && b == c)))"`, 1)}},
+		{"unknown-var", CodeWhere, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"vars.maintainer"`, 1)}},
+		{"var-uses-var", CodeExpr, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `  where: "actor.tier == 'maintainer'"`, "  vars: { tier: actor.tier, maintainer: \"vars.tier == 'maintainer'\" }\n  where: vars.maintainer", 1)}},
+		{"var-in-action", CodeExpr, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"=event.object.ref"`, `"=vars.ref"`, 1)}},
 		{"now-without-schedule", CodeNowInWhere, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"now > timestamp('2026-01-01T00:00:00Z')"`, 1)}},
 
 		// Phase 7.
