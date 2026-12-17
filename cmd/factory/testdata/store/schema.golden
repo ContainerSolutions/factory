@@ -393,6 +393,7 @@ EventStatus .view.runsBySpec{}[].spec string
 EventStatus .view.runsBySpec{}[].status string
 EventStatus .view.state map
 EventStatus .view.state{} any
+EventStatus .viewTooLarge bool
 EventStatus .workItem string
 KillSwitch .apiVersion string
 KillSwitch .at time.Time

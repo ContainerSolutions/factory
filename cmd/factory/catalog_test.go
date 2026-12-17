@@ -55,9 +55,10 @@ func TestCatalogDescribe(t *testing.T) {
 	for _, b := range blocks {
 		checkMermaid(t, b[1])
 	}
-	// The docs-epic RuleSets overlap the release-docs and human-review ones on their repo:
-	// their rules are drawn grey, with the RuleSet they come from.
-	for _, want := range []string{"| from `poc-release-docs` |", "  class ", "-.->"} {
+	// poc-release-docs selects the gate and covers poc-docs-epic's repo: its rules are drawn
+	// grey on poc-docs-epic, with the RuleSet they come from. dev-release-docs covers more
+	// repos than dev-docs-epic: it is listed once, not drawn.
+	for _, want := range []string{"| from `poc-release-docs` |", "  class ", "-.->", "Also evaluated here: `dev-docs-epic` (13 rules)"} {
 		if !strings.Contains(string(md), want) {
 			t.Errorf("markdown has no %q", want)
 		}

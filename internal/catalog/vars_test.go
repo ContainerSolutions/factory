@@ -53,13 +53,21 @@ spec:
 	}
 }
 
-// TestVarsInSetValues: a set expression is checked against stateValues with its vars expanded.
+// TestVarsInSetValues: a set expression is checked against stateValues with its vars expanded:
+// a literal written around a var, and one only the var holds.
 func TestVarsInSetValues(t *testing.T) {
-	_, errs := LoadDir(fsWith(map[string]string{
-		"rules/work.yaml":  strings.Replace(base["rules/work.yaml"], "set: { work: started }", `set: { work: "=vars.ok ? 'started' : 'bogus'" }`, 1) + "  vars: { ok: \"actor.tier == 'maintainer'\" }\n",
-		"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started] }\n",
-	}), Options{})
-	if !slices.ContainsFunc(errs, func(e Error) bool { return e.Code == CodeStateValue && strings.Contains(e.Message, `"bogus"`) }) {
-		t.Errorf("want CAT1002 for bogus, got %v", errs)
+	for _, tc := range []struct{ name, set, vars string }{
+		{"around the var", `"=vars.ok ? 'started' : 'bogus'"`, `{ ok: "actor.tier == 'maintainer'" }`},
+		{"inside the var", `"=vars.v"`, `{ v: "'bogus'" }`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, errs := LoadDir(fsWith(map[string]string{
+				"rules/work.yaml":  strings.Replace(base["rules/work.yaml"], "set: { work: started }", "set: { work: "+tc.set+" }", 1) + "  vars: " + tc.vars + "\n",
+				"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started] }\n",
+			}), Options{})
+			if !slices.ContainsFunc(errs, func(e Error) bool { return e.Code == CodeStateValue && strings.Contains(e.Message, `"bogus"`) }) {
+				t.Errorf("want CAT1002 for bogus, got %v", errs)
+			}
+		})
 	}
 }

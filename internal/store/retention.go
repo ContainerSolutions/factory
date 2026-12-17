@@ -13,7 +13,7 @@ type Retention int
 
 // Retention rules (LLD store.md §Retention).
 const (
-	// Keep: never swept (WorkItem, Agent, Approval, internal kinds).
+	// Keep: never swept (WorkItem, Agent, Approval, internal kinds unless they say otherwise).
 	Keep Retention = iota
 	// SinceCreated: swept Options.Retention after creation (Run, Event, Effect, BudgetCounter;
 	// transcripts likewise).
@@ -23,9 +23,18 @@ const (
 	SinceUpdated
 )
 
+// Retained is an object that says its own retention: an internal kind the store doesn't know,
+// such as the rule controller's processed mark of an Event, which goes with its event.
+type Retained interface {
+	Retention() Retention
+}
+
 // RetentionOf returns obj's retention rule. It depends on obj's state (a Task's phase), so a
 // store evaluates it on every write.
 func RetentionOf(obj Object) Retention {
+	if r, ok := obj.(Retained); ok {
+		return r.Retention()
+	}
 	switch o := obj.(type) {
 	case *v1alpha1.Run, *v1alpha1.Event, *v1alpha1.Effect, *v1alpha1.BudgetCounter:
 		return SinceCreated

@@ -164,10 +164,10 @@ func TestOverlay(t *testing.T) {
 	}
 }
 
-// TestPipelinesFromOverlappingRuleSets: a pipeline draws the rules of the RuleSets whose scope
-// and providers overlap its own, marked with their RuleSet, in the engine's order (phase and
-// priority, RuleSet order, RuleSet name, rule name), each rule once, and leaves their state
-// out of its state machine.
+// TestPipelinesFromOverlappingRuleSets: a pipeline draws the rules of its base RuleSets (they
+// select a gate and cover its scope), marked with their RuleSet, in the engine's order (phase
+// and priority, RuleSet order, RuleSet name, rule name), each rule once, and leaves their
+// state out of its state machine; another overlapping flow is one alsoEvaluated entry.
 func TestPipelinesFromOverlappingRuleSets(t *testing.T) {
 	c, errs := LoadDir(fsWith(map[string]string{
 		"rules/shared.yaml": `kind: Rule
@@ -231,20 +231,35 @@ spec:
 	if c == nil {
 		t.Fatalf("load: %v", errs)
 	}
-	var rs Pipeline
+	byName := map[string]Pipeline{}
 	for _, p := range Pipelines(c) {
-		if p.RuleSet == "rs" {
-			rs = p
+		byName[p.RuleSet] = p
+	}
+	rules := func(p Pipeline) []string {
+		var out []string
+		for _, r := range p.Rules {
+			out = append(out, string(r.Phase)+" "+r.Name+"<"+r.From)
 		}
+		return out
 	}
-	var got []string
-	for _, r := range rs.Rules {
-		got = append(got, string(r.Phase)+" "+r.Name+"<"+r.From)
+	// rs and zz are two flows on org/*: neither borrows the other's rules, each lists the
+	// other once, and both borrow base's (it selects the gate and covers org/*).
+	rs, zz := byName["rs"], byName["zz"]
+	if got, want := rules(rs), []string{"gate gate<base", "act mark<base", "act work-on-issue<"}; !slices.Equal(got, want) {
+		t.Errorf("rs rules %v, want %v", got, want)
 	}
-	// zz's order -1 puts zz-first before base's and rs's act rules, despite its name.
-	want := []string{"gate gate<base", "act zz-first<zz", "act mark<base", "act work-on-issue<", "notify tell<zz"}
-	if !slices.Equal(got, want) {
-		t.Errorf("rules %v, want %v", got, want)
+	if want := []PipelineAlsoEvaluated{{RuleSet: "zz", Rules: 2}}; !slices.Equal(rs.AlsoEvaluated, want) {
+		t.Errorf("rs alsoEvaluated %+v, want %+v", rs.AlsoEvaluated, want)
+	}
+	// zz's order -1 puts its act rule before base's, despite the names; notify comes last.
+	if got, want := rules(zz), []string{"gate gate<base", "act zz-first<", "act mark<base", "notify tell<"}; !slices.Equal(got, want) {
+		t.Errorf("zz rules %v, want %v", got, want)
+	}
+	if want := []PipelineAlsoEvaluated{{RuleSet: "rs", Rules: 1}}; !slices.Equal(zz.AlsoEvaluated, want) {
+		t.Errorf("zz alsoEvaluated %+v, want %+v", zz.AlsoEvaluated, want)
+	}
+	if b := byName["base"]; len(b.AlsoEvaluated) != 2 || slices.ContainsFunc(b.Rules, func(r PipelineRule) bool { return r.From != "" }) {
+		t.Errorf("base borrows from its flows: rules %v, alsoEvaluated %+v", rules(b), b.AlsoEvaluated)
 	}
 	if !slices.Contains(rs.Events, "*") {
 		t.Errorf("events %v: no wildcard for base's gate", rs.Events)

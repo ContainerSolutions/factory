@@ -88,16 +88,45 @@ func runRulesFixture(ctx context.Context, args []string, getenv func(string) str
 	if err := d.Decode(&wi); err != nil {
 		return usageErr("work item view: %v", err)
 	}
+	// A case that fails half-way is removed, the directories it created with it, so a rerun
+	// isn't refused with "already exists".
+	created := firstMissing(dir)
+	fail := func(code int) int {
+		if err := os.RemoveAll(created); err != nil {
+			fmt.Fprintf(stderr, "factory rules fixture: remove %s: %v\n", created, err)
+		} else {
+			fmt.Fprintf(stderr, "factory rules fixture: removed %s\n", created)
+		}
+		return code
+	}
 	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return usageErr("%v", err)
+		return fail(usageErr("%v", err))
 	}
 	for file, v := range map[string]any{rules.FixtureEvent: ev, rules.FixtureWorkItem: wi} {
 		if err := writeFixtureJSON(filepath.Join(dir, file), v); err != nil {
-			return usageErr("%v", err)
+			return fail(usageErr("%v", err))
 		}
 	}
 	fmt.Fprintf(stdout, "wrote %s and %s in %s\n", rules.FixtureEvent, rules.FixtureWorkItem, dir)
-	return runRulesTest(ctx, []string{"--catalog", *catalogDir, "--fixtures", dir, "--update"}, stdout, stderr)
+	if code := runRulesTest(ctx, []string{"--catalog", *catalogDir, "--fixtures", dir, "--update"}, stdout, stderr); code != 0 {
+		return fail(code)
+	}
+	return 0
+}
+
+// firstMissing is the outermost directory of dir's path that doesn't exist yet: what MkdirAll
+// creates for it.
+func firstMissing(dir string) string {
+	for {
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return dir
+		}
+		if _, err := os.Stat(parent); err == nil {
+			return dir
+		}
+		dir = parent
+	}
 }
 
 // writeFixtureJSON writes v as a fixture file: indented, HTML not escaped, a final newline.

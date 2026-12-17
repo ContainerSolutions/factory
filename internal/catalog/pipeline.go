@@ -9,6 +9,7 @@ import (
 
 	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
 	"github.com/ContainerSolutions/factory/internal/cel"
+	"github.com/ContainerSolutions/factory/internal/patterns"
 )
 
 // Pipeline is one RuleSet read as a pipeline (the API's CatalogPipeline): its rules, with the
@@ -23,6 +24,15 @@ type Pipeline struct {
 	TaskSpecs []PipelineTaskSpec `json:"taskSpecs"`
 	Edges     []PipelineEdge     `json:"edges"`
 	State     []PipelineStateKey `json:"state"`
+	// AlsoEvaluated are the other RuleSets whose providers and scope overlap this one's and
+	// that aren't its base: one entry each, not drawn rule by rule.
+	AlsoEvaluated []PipelineAlsoEvaluated `json:"alsoEvaluated,omitempty"`
+}
+
+// PipelineAlsoEvaluated is another flow RuleSet the engine evaluates on a pipeline's events.
+type PipelineAlsoEvaluated struct {
+	RuleSet string `json:"ruleSet"`
+	Rules   int    `json:"rules"`
 }
 
 // PipelineRule is one effective rule.
@@ -171,17 +181,19 @@ type pipelineRule struct {
 	r    *EffectiveRule
 }
 
-// pipelineRules are the RuleSet's rules and those of the other RuleSets whose providers and
-// scope overlap its own (scopesOverlap, as CAT1200 reads them), each rule once (its own, else
-// through the first RuleSet by order, then name, as the engine fires a rule through one
-// RuleSet), in the engine's order (CompareEvaluation).
-func pipelineRules(c *Catalog, name string, rs *CompiledRuleSet) []pipelineRule {
+// pipelineRules are the RuleSet's rules and those of its base RuleSets (isBase), each rule
+// once (its own, else through the first base by order, then name, as the engine fires a rule
+// through one RuleSet), in the engine's order (CompareEvaluation). The other RuleSets whose
+// providers and scope overlap its own (scopesOverlap, as CAT1200 reads them) are flows of
+// their own: they come back as one alsoEvaluated entry each, by order, then name.
+func pipelineRules(c *Catalog, name string, rs *CompiledRuleSet) ([]pipelineRule, []PipelineAlsoEvaluated) {
 	type entry struct {
 		pipelineRule
 		ref RuleRef
 	}
 	seen := map[string]bool{}
 	var all []entry
+	var also []PipelineAlsoEvaluated
 	for _, r := range rs.Rules {
 		seen[r.Name] = true
 		all = append(all, entry{pipelineRule{r: r}, RuleRef{Set: name, Order: rs.Order, Rule: r}})
@@ -191,6 +203,10 @@ func pipelineRules(c *Catalog, name string, rs *CompiledRuleSet) []pipelineRule 
 	for _, on := range others {
 		o := c.RuleSets[on]
 		if on == name || !intersects(rs.Providers, o.Providers) || !scopesOverlap(rs.Scope, o.Scope) {
+			continue
+		}
+		if !isBase(rs, o) {
+			also = append(also, PipelineAlsoEvaluated{RuleSet: on, Rules: len(o.Rules)})
 			continue
 		}
 		for _, r := range o.Rules {
@@ -205,7 +221,25 @@ func pipelineRules(c *Catalog, name string, rs *CompiledRuleSet) []pipelineRule 
 	for i, e := range all {
 		out[i] = e.pipelineRule
 	}
-	return out
+	return out, also
+}
+
+// isBase reports whether o is a base RuleSet of rs: it shares a provider with rs, selects a
+// gate (a final rule on every event) and its scope covers every repo of rs's scope, as
+// written (coversRepo, as CAT1201 reads it; a scope with no repos needs one with none). A
+// channel-only scope has no base.
+func isBase(rs, o *CompiledRuleSet) bool {
+	if !intersects(rs.Providers, o.Providers) || !slices.ContainsFunc(o.Rules, func(r *EffectiveRule) bool { return isGate(r.Rule) }) {
+		return false
+	}
+	repos := rs.Scope.Repos
+	if len(repos) == 0 {
+		if len(rs.Scope.Channels) > 0 {
+			return false
+		}
+		repos = []patterns.Pattern{patterns.Any()}
+	}
+	return !slices.ContainsFunc(repos, func(p patterns.Pattern) bool { return !coversRepo(o.Scope, p.String()) })
 }
 
 func pipeline(c *Catalog, name string, rs *CompiledRuleSet) Pipeline {
@@ -221,7 +255,8 @@ func pipeline(c *Catalog, name string, rs *CompiledRuleSet) Pipeline {
 	for _, k := range sortedKeys(spec.StateValues) {
 		b.key(k).Values = append([]string{}, spec.StateValues[k]...)
 	}
-	rules := pipelineRules(c, name, rs)
+	rules, also := pipelineRules(c, name, rs)
+	p.AlsoEvaluated = also
 	// The TaskSpecs come first, those the rules dispatch and those their wheres pin run.spec
 	// to: an outcome edge from "any TaskSpec that can end in x" needs them all.
 	for _, pr := range rules {

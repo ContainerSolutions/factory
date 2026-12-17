@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -174,7 +175,20 @@ func (r *RuleController) markEvaluated(ctx context.Context, id, workItem string,
 	st := &EventStatus{
 		TypeMeta: v1alpha1.TypeMeta{Kind: KindEventStatus},
 		Metadata: v1alpha1.ObjectMeta{Name: id},
-		WorkItem: workItem, ProcessedAt: r.opts.Clock.Now(), Recorded: &recorded, View: view,
+		WorkItem: workItem, ProcessedAt: r.opts.Clock.Now(), Recorded: &recorded,
+	}
+	if view != nil {
+		// Its size as stored: the store encodes the mark as JSON too.
+		b, err := json.Marshal(view)
+		switch {
+		case err != nil:
+			return fmt.Errorf("mark event %s processed: encode its view: %w", id, err)
+		case len(b) > MaxEventView:
+			st.ViewTooLarge = true
+			r.log.WarnContext(ctx, "event view not kept: too large", "event", id, "workItem", workItem, "bytes", len(b), "max", MaxEventView)
+		default:
+			st.View = view
+		}
 	}
 	if err := r.s.Create(ctx, st); err != nil && !errors.Is(err, store.ErrAlreadyExists) {
 		return fmt.Errorf("mark event %s processed: %w", id, err)

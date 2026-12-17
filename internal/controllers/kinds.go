@@ -33,15 +33,27 @@ type EventStatus struct {
 	// none remain on the item.
 	Recorded *int `json:"recorded,omitempty"`
 	// View is the work item as the rules read it when the event was evaluated (before its
-	// decisions): a rule fixture's workitem.json (getEventFixture). Absent on a mark that
-	// predates it, or when no rule fired for the event.
+	// decisions): a rule fixture's workitem.json (getEventFixture). Kept for every event
+	// evaluated against a work item; absent when there was none, the item was closed or
+	// deleted, the mark predates it, or the view was over MaxEventView (ViewTooLarge).
 	View *rules.WorkItemView `json:"view,omitzero"`
+	// ViewTooLarge says the view was over MaxEventView, so none was kept.
+	ViewTooLarge bool `json:"viewTooLarge,omitzero"`
 }
+
+// MaxEventView caps the work item view an event's mark keeps (EventStatus.View). The mark,
+// view included, ages out with its event (Retention).
+const MaxEventView = 64 << 10
 
 var _ store.MetaObject = (*EventStatus)(nil)
 
 // GetName returns metadata.name (the event id).
 func (e *EventStatus) GetName() string { return e.Metadata.Name }
+
+// Retention implements store.Retained: a mark is swept like its Event, by creation time. It is
+// created after its event, so it never outlives it by more than a sweep, and a restart only
+// replays stored events: no event is processed twice.
+func (*EventStatus) Retention() store.Retention { return store.SinceCreated }
 
 // GetObjectMeta implements store.MetaObject.
 func (e *EventStatus) GetObjectMeta() *v1alpha1.ObjectMeta { return &e.Metadata }

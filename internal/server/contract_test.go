@@ -595,6 +595,21 @@ func TestContract(t *testing.T) {
 	if gef.JSON200 == nil || gef.JSON200.Event.ID != evaluated.ID || gef.JSON200.WorkItem["id"] != workItemID {
 		t.Errorf("event fixture %s", gef.Body)
 	}
+	// A view over the cap wasn't kept: 409, too large.
+	large := &v1alpha1.Event{TypeMeta: v1alpha1.TypeMeta{Kind: v1alpha1.KindEvent}, ID: "factory/large", Source: v1alpha1.FactoryProvider,
+		Type: v1alpha1.EventFactoryWorkItemResynced, Time: t0, WorkItem: workItemID, Data: v1alpha1.EventData{Provider: v1alpha1.FactoryProvider}}
+	if err := e.st.Create(ctx, large); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.Create(ctx, &controllers.EventStatus{TypeMeta: v1alpha1.TypeMeta{Kind: controllers.KindEventStatus},
+		Metadata: v1alpha1.ObjectMeta{Name: large.ID}, WorkItem: workItemID, ProcessedAt: t0, ViewTooLarge: true}); err != nil {
+		t.Fatal(err)
+	}
+	gef, err = e.c.GetEventFixtureWithResponse(ctx, large.ID, bearer(cliToken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, "getEventFixture", gef.HTTPResponse, gef.Body, http.StatusConflict, CodeFixtureTooLarge)
 	gef, err = e.c.GetEventFixtureWithResponse(ctx, "github-public/gh-nope", bearer(cliToken))
 	if err != nil {
 		t.Fatal(err)

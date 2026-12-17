@@ -271,6 +271,16 @@ func TestPhases(t *testing.T) {
 			"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started] }\n",
 			"rules/run.yaml":   runRule(`run.spec == 'work'`) + "    - set: { work: =run.outcome }\n",
 		}},
+		// A where that doesn't pin run.spec, or no where: the outcomes are those of every
+		// TaskSpec the RuleSet dispatches (work, through work-on-issue).
+		{"state-value-outcome-any-spec", CodeStateValue, map[string]string{
+			"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started] }\n",
+			"rules/run.yaml":   runRule(`has(run.result)`) + "    - set: { work: =run.outcome }\n",
+		}},
+		{"state-value-outcome-no-where", CodeStateValue, map[string]string{
+			"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started] }\n",
+			"rules/run.yaml":   "kind: Rule\nmetadata: { name: on-run, labels: { pack: p } }\nspec:\n  on: [factory.run.completed]\n  actions:\n    - set: { work: =run.outcome }\n",
+		}},
 		{"state-value-ternary", CodeStateValue, map[string]string{
 			"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started, cancelled] }\n",
 			"rules/run.yaml":   runRule(`run.spec == 'work'`) + "    - set: { work: \"=run.outcome == 'cancelled' ? 'cancelled' : (has(run.result) ? 'failed' : run.outcome)\" }\n",

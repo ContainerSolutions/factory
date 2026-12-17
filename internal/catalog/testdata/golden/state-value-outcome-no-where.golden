@@ -1,0 +1,1 @@
+rules/run.yaml:6: CAT1002 warning: spec.actions[0].set.work: writes run.outcome, and work can end in "done", which is not one of RuleSet rs's stateValues for work (started)
