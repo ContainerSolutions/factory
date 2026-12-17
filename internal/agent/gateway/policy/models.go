@@ -14,10 +14,12 @@ var modelMethods = map[string]bool{
 }
 
 // pathRule matches a canonical path: exactly, as one more segment under a prefix (segment), or
-// as anything under a prefix (subtree).
+// as anything under a prefix (subtree). A rule with a method takes only that method; one without
+// takes every model method.
 type pathRule struct {
-	path string
-	kind uint8
+	path   string
+	kind   uint8
+	method string
 }
 
 const (
@@ -41,27 +43,35 @@ func (p pathRule) match(s string) bool {
 
 // modelPaths are the paths a request that gets the owner's login may take on each model host
 // (gateway.md, the host table): the calls Phase 0 recorded claude-code and codex making
-// (P1-phase0-report.md, Q4 and Q5), and the inference routes they belong to. A host without a
-// row takes none: claude.ai, console.anthropic.com and platform.claude.com.
+// (P1-phase0-report.md, Q4 and Q5), the inference routes they belong to, and the reads later
+// runs' egress lines showed codex making. A host without a row takes none: claude.ai,
+// console.anthropic.com and platform.claude.com.
 var modelPaths = map[string][]pathRule{
 	"api.anthropic.com": {
-		{"/v1/messages", exact},
-		{"/v1/messages/count_tokens", exact},
-		{"/v1/models", exact},
-		{"/v1/models/", segment},
-		{"/api/claude_code/settings", exact},
-		{"/api/claude_code/policy_limits", exact},
-		{"/api/claude_cli/bootstrap", exact},
-		{"/api/eval/sdk-", segment},
+		{"/v1/messages", exact, ""},
+		{"/v1/messages/count_tokens", exact, ""},
+		{"/v1/models", exact, ""},
+		{"/v1/models/", segment, ""},
+		{"/api/claude_code/settings", exact, ""},
+		{"/api/claude_code/policy_limits", exact, ""},
+		{"/api/claude_cli/bootstrap", exact, ""},
+		{"/api/eval/sdk-", segment, ""},
 	},
 	ChatGPTHost: {
-		{"/backend-api/codex/", subtree},
-		{"/backend-api/ps/plugins/list", exact},
-		{"/backend-api/ps/mcp", exact},
-		{"/backend-api/wham/accounts/check", exact},
-		{"/backend-api/wham/settings/user", exact},
+		{"/backend-api/codex/", subtree, ""},
+		{"/backend-api/ps/plugins/list", exact, ""},
+		// codex's plugin reads at startup (codex-rs/core-plugins, rust-v0.177.4): the installed
+		// plugins (remote.rs get_remote_plugin_installed_page), the recommended ones
+		// (remote.rs fetch_recommended_plugins) and the featured ids
+		// (remote_legacy.rs fetch_remote_featured_plugin_ids). GET only: codex only reads them.
+		{"/backend-api/ps/plugins/installed", exact, http.MethodGet},
+		{"/backend-api/ps/plugins/suggested/codex", exact, http.MethodGet},
+		{"/backend-api/plugins/featured", exact, http.MethodGet},
+		{"/backend-api/ps/mcp", exact, ""},
+		{"/backend-api/wham/accounts/check", exact, ""},
+		{"/backend-api/wham/settings/user", exact, ""},
 		// The codex adapter's estimated cost of its thread, after the run.
-		{"/backend-api/wham/usage/thread_usage/query", exact},
+		{"/backend-api/wham/usage/thread_usage/query", exact, ""},
 	},
 }
 
@@ -70,7 +80,7 @@ var modelPaths = map[string][]pathRule{
 // the owner's login (every chatgpt.com request, whose account id is set while a login exists;
 // an Anthropic request that carried a carrier, Authorization or X-Api-Key, whatever its value)
 // must then have a canonical path (else bad-path) on its host's list, compared case-sensitively
-// with any query (else model-path). An Anthropic request without a carrier goes on without a
+// with any query, with the method the rule names, if it names one (else model-path). An Anthropic request without a carrier goes on without a
 // credential, its path unchecked. host is the CONNECT's normalised host.
 func DecideModel(host, method string, u *url.URL, carrier bool) Code {
 	if !modelMethods[method] {
@@ -83,7 +93,7 @@ func DecideModel(host, method string, u *url.URL, carrier bool) Code {
 		return CodeBadPath
 	}
 	for _, p := range modelPaths[NormalizeHost(host)] {
-		if p.match(u.Path) {
+		if p.match(u.Path) && (p.method == "" || p.method == method) {
 			return ""
 		}
 	}
@@ -96,9 +106,9 @@ var modelEndpointRoutes = []struct {
 	method string
 	path   pathRule
 }{
-	{http.MethodPost, pathRule{"/v1/chat/completions", exact}},
-	{http.MethodGet, pathRule{"/v1/models", exact}},
-	{http.MethodGet, pathRule{"/v1/models/", segment}},
+	{http.MethodPost, pathRule{"/v1/chat/completions", exact, ""}},
+	{http.MethodGet, pathRule{"/v1/models", exact, ""}},
+	{http.MethodGet, pathRule{"/v1/models/", segment, ""}},
 }
 
 // DecideModelEndpoint applies the model endpoint's route to a request, before the endpoint is

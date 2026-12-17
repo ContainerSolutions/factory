@@ -5,7 +5,8 @@
 // are used. The VM never refreshes: its auth.json has placeholders.
 //
 // The endpoint, the client id, the request and the failure classes are codex's at
-// rust-v0.163.0, the version provision/base.sh pins: codex-rs/login/src/auth/manager.rs
+// rust-v0.163.0, the same in rust-v0.177.4, the version provision/base.sh pins (which adds only
+// an optional, diagnostic refresh_reason to the body): codex-rs/login/src/auth/manager.rs
 // (REFRESH_TOKEN_URL, CLIENT_ID, request_chatgpt_token_refresh, classify_refresh_token_failure,
 // RefreshResponse, the 5-minute window and the 8-day interval) and
 // codex-rs/login/src/oauth/client.rs (OAuthClient::refresh, TokenEncoding::Json), with the
