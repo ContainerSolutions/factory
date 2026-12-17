@@ -50,6 +50,13 @@ func TestCatalogDescribe(t *testing.T) {
 	for _, b := range blocks {
 		checkMermaid(t, b[1])
 	}
+	// The docs-epic RuleSets overlap the release-docs and human-review ones on their repo:
+	// their rules are drawn grey, with the RuleSet they come from.
+	for _, want := range []string{"| from `poc-release-docs` |", "  class ", "-.->"} {
+		if !strings.Contains(string(md), want) {
+			t.Errorf("markdown has no %q", want)
+		}
+	}
 }
 
 // Mermaid flowchart lines as pipelinesMarkdown writes them: a node (stadium, box, hexagon or

@@ -19,7 +19,8 @@ import (
 
 // factory catalog describe prints each RuleSet of a catalog as a pipeline (catalog.Pipelines):
 // markdown (a Mermaid flowchart, the rules in evaluation order and the state machine) or
-// JSON. `make catalog` writes catalog/PIPELINES.md with it and fails when the file is stale.
+// JSON, on stdout or to --out. Nothing commits its output: the web UI's Catalog view draws the
+// same pipelines from the live catalog.
 // It exits 0, 1 on an invalid catalog and 2 on a usage or I/O error.
 
 func catalogCommand() command {
