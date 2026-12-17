@@ -135,10 +135,14 @@ func (w *fieldWalker) object(prefix string, s *jsonschema.Schema, seen []string)
 	}
 }
 
+// runtimeOnly are the metadata fields the store sets on runtime objects; a catalog object
+// leaves them unset, so the reference doesn't list them.
+var runtimeOnly = []string{"metadata.resourceVersion", "metadata.createdAt"}
+
 // field adds one field, then what is under it.
 func (w *fieldWalker) field(path string, s *jsonschema.Schema, required bool, seen []string) {
 	r, _ := w.resolve(s)
-	if r == nil {
+	if r == nil || slices.ContainsFunc(runtimeOnly, func(m string) bool { return path == m || strings.HasSuffix(path, "]."+m) }) {
 		return
 	}
 	desc := s.Description

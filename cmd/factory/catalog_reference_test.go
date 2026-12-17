@@ -17,7 +17,7 @@ func TestCatalogReference(t *testing.T) {
 		want []string // in stdout
 	}{
 		{"everything", []string{"catalog", "reference"}, exitValid, []string{"TaskSpec\n", "Phases", "CEL functions and macros", "CAT1202"}},
-		{"a kind, with the phases", []string{"catalog", "reference", "rule"}, exitValid, []string{"spec.actions[].dispatch.taskSpec  string  required", "TaskSpec names the TaskSpec", "gate    priority 1000 and above"}},
+		{"a kind, with the phases", []string{"catalog", "reference", "rule"}, exitValid, []string{"spec.actions[].dispatch.taskSpec  string  required", "Names the TaskSpec of the task to create.", "gate    priority 1000 and above"}},
 		{"another kind, any case", []string{"catalog", "reference", "TaskSpec"}, exitValid, []string{"spec.workspace.environmentRef  string"}},
 		{"cel", []string{"catalog", "reference", "cel"}, exitValid, []string{"glob(string, string) -> bool", "item.state.*"}},
 		{"one code", []string{"catalog", "reference", "cat200"}, exitValid, []string{"CAT200  error, references", "Fix: "}},

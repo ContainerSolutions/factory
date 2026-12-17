@@ -3,9 +3,12 @@ package catalog
 import (
 	"encoding/json"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
 )
 
 // TestReferenceDescribed fails when a kind or any of its fields has no description: write the
@@ -35,8 +38,67 @@ func TestReferenceDescribed(t *testing.T) {
 		}
 	}
 	for _, p := range ref.Phases {
-		if p.Description == "" {
-			t.Errorf("phase %s has no description", p.Name)
+		if p.Description == "" || strings.HasPrefix(p.Description, "Phase") {
+			t.Errorf("phase %s: description %q", p.Name, p.Description)
+		}
+	}
+}
+
+// goName is a Go-style identifier, UpperCamelCase (RuleSpec, PhaseGate); a YAML field is
+// lowerCamelCase.
+var goName = regexp.MustCompile(`\b[A-Z][a-z0-9]+[A-Z][A-Za-z0-9]*\b`)
+
+// TestReferenceReadsAsYAML fails on a Go name in anything the reference says: someone editing
+// the catalog reads kinds, YAML fields and values, not the Go types behind them. Kind names
+// (and their plurals) are words of the catalog; the allow-list holds the few other words
+// that look like Go names.
+func TestReferenceReadsAsYAML(t *testing.T) {
+	ref, err := BuildReference()
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := map[string]bool{"GitHub": true, "NotIn": true, "DoesNotExist": true, "KiB": true, "MiB": true, "GiB": true}
+	for _, k := range v1alpha1.ConfigKinds() {
+		allowed[k], allowed[k+"s"] = true, true
+	}
+	check := func(where, text string) {
+		for _, m := range goName.FindAllString(text, -1) {
+			if !allowed[m] {
+				t.Errorf("%s: %q names %s", where, text, m)
+			}
+		}
+	}
+	for _, k := range ref.Kinds {
+		check(k.Kind, k.Description)
+		for _, f := range k.Fields {
+			check(k.Kind+" "+f.Path, f.Description)
+		}
+	}
+	for _, p := range ref.Phases {
+		check("phase "+p.Name, p.Description)
+	}
+	for _, v := range ref.CEL.Variables {
+		check("CEL "+v.Name, v.Description)
+	}
+	for _, f := range ref.CEL.Functions {
+		check("CEL "+f.Name, f.Description)
+	}
+	for _, c := range ref.Codes {
+		check(c.Code, c.Summary+" "+c.Fix)
+	}
+}
+
+// TestReferenceSkipsRuntimeFields leaves out the metadata a catalog object never sets.
+func TestReferenceSkipsRuntimeFields(t *testing.T) {
+	ref, err := BuildReference()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range ref.Kinds {
+		for _, f := range k.Fields {
+			if strings.HasSuffix(f.Path, "resourceVersion") || strings.HasSuffix(f.Path, "createdAt") {
+				t.Errorf("%s lists %s", k.Kind, f.Path)
+			}
 		}
 	}
 }
@@ -62,7 +124,7 @@ func TestReferenceFields(t *testing.T) {
 		t.Fatalf("no field %s %s", kind, path)
 		return FieldDoc{}
 	}
-	if f := field("Rule", "spec.actions[].dispatch.taskSpec"); !f.Required || f.Type != "string" || !strings.HasPrefix(f.Description, "TaskSpec names") {
+	if f := field("Rule", "spec.actions[].dispatch.taskSpec"); !f.Required || f.Type != "string" || f.Description != "Names the TaskSpec of the task to create." {
 		t.Errorf("dispatch.taskSpec: %+v", f)
 	}
 	if f := field("Rule", "spec.on"); !slices.Contains(f.Enum, "issue.opened") || !slices.Contains(f.Enum, "*") || !f.Required {
