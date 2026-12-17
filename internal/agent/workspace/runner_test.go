@@ -29,6 +29,7 @@ import (
 	"github.com/ContainerSolutions/factory/internal/agent/config"
 	"github.com/ContainerSolutions/factory/internal/agent/gateway"
 	"github.com/ContainerSolutions/factory/internal/agent/gateway/ca"
+	"github.com/ContainerSolutions/factory/internal/agent/gateway/chatgpt"
 	"github.com/ContainerSolutions/factory/internal/agent/gateway/policy"
 	"github.com/ContainerSolutions/factory/internal/agent/gitcred"
 	"github.com/ContainerSolutions/factory/internal/agent/harness"
@@ -252,6 +253,8 @@ type rig struct {
 	gwCfg  gateway.Config // the Config the gateway was built from
 	// gwMut, when set, changes the gateway's Config before it is built.
 	gwMut func(*gateway.Config)
+	// refresher, when set, replaces the Runner's chatgpt.Refresher.
+	refresher *chatgpt.Refresher
 }
 
 func newRig(t *testing.T, h v1alpha1.HarnessResolved, script vmScript) *rig {
@@ -287,6 +290,9 @@ func (r *rig) run(ctx context.Context) runner.Outcome {
 	rn, err := NewRunner(r.opts)
 	if err != nil {
 		r.t.Fatal(err)
+	}
+	if r.refresher != nil {
+		rn.chatgpt = r.refresher
 	}
 	rn.newGateway = func(c gateway.Config) (*gateway.Gateway, error) {
 		r.mu.Lock()
@@ -1020,6 +1026,88 @@ func TestRunnerLogins(t *testing.T) {
 				t.Fatalf("outcome %+v", out)
 			}
 			tt.check(t, r, manifest)
+		})
+	}
+}
+
+// A codex login whose refresh chatgpt.com's auth server refused for good (a fake one answering
+// invalid_grant) hands the task back throttled, so the dispatcher offers it to the next harness:
+// before the VM is made when the refusal came first, and after a failed run that met it (a done
+// run stands). A login stored since is read at the next lease and runs.
+func TestRunnerCodexLoginRefused(t *testing.T) {
+	t.Parallel()
+	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"error":"invalid_grant"}`)
+	}))
+	t.Cleanup(auth.Close)
+	codexLogin := func(refresh string) login.Codex {
+		return login.Codex{AccessToken: codexToken, RefreshToken: refresh, AccountID: "acct_1", UserID: "user_1", PlanType: "pro"}
+	}
+	// refuse is what the gateway does on chatgpt.com's 401: the refresh, which the auth server refuses.
+	refuse := func(t *testing.T, ref *chatgpt.Refresher) {
+		t.Helper()
+		if _, err := ref.Unauthorized(context.Background(), codexToken); !errors.Is(err, chatgpt.ErrPermanent) {
+			t.Fatalf("the refresh: %v", err)
+		}
+	}
+	failedRes := &v1alpha1.Result{Task: wsTaskID, Status: v1alpha1.ResultFailed, Summary: "harness-error: codex exited 1"}
+	tests := []struct {
+		name        string
+		refuseFirst bool               // the login was refused before the lease
+		vm          *runbundle.Outcome // the VM's outcome; nil: no VM
+		want        string             // the run's status
+	}{
+		{"refused before the run", true, nil, runner.StatusThrottled},
+		{"refused during a failed run", false, &runbundle.Outcome{Status: runner.StatusFailed, Reason: runner.ReasonHarnessError, Result: failedRes}, runner.StatusThrottled},
+		{"refused during a done run", false, &runbundle.Outcome{Status: runner.StatusDone, Result: doneResult()}, runner.StatusDone},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var logs lockedBuffer
+			r := newRig(t, v1alpha1.HarnessResolved{Name: "codex", Auth: "subscription", Model: "m"}, nil)
+			r.opts.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+			store := login.ForStateDir(r.state)
+			if err := store.SaveCodex(codexLogin("refresh-secret-1")); err != nil {
+				t.Fatal(err)
+			}
+			ref, err := chatgpt.New(chatgpt.Config{Store: login.ChatGPT{Store: store}, TokenURL: auth.URL})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.refresher = ref
+			if tt.refuseFirst {
+				refuse(t, ref)
+			}
+			if tt.vm != nil {
+				done := finishWith(*tt.vm)
+				r.script = func(ctx context.Context, r *rig, out string, enc *runbundle.Encoder) error {
+					refuse(t, ref)
+					return done(ctx, r, out, enc)
+				}
+			}
+			out := r.run(context.Background())
+			if out.Status != tt.want {
+				t.Fatalf("outcome %+v (summary %q), want %s", out, summaryOf(out), tt.want)
+			}
+			if tt.want != runner.StatusThrottled {
+				return
+			}
+			if out.Result != nil || out.Reason != runner.ReasonHarnessError || !strings.Contains(logs.String(), "factory-agent login codex") {
+				t.Errorf("outcome %+v, log %s; want throttled{harness-error} without a Result, and the owner told to log codex in", out, logs.String())
+			}
+			if calls := r.driver.Calls(); tt.vm == nil && len(calls) != 0 {
+				t.Errorf("driver calls %v for a refused login", calls)
+			}
+			// A new login, stored without a restart: the next lease runs.
+			if err := store.SaveCodex(codexLogin("refresh-secret-2")); err != nil {
+				t.Fatal(err)
+			}
+			r.script = finishWith(runbundle.Outcome{Status: runner.StatusDone, Result: doneResult()})
+			if out := r.run(context.Background()); out.Status != runner.StatusDone || ref.Err() != nil {
+				t.Errorf("after factory-agent login codex: outcome %+v (summary %q), Err %v", out, summaryOf(out), ref.Err())
+			}
 		})
 	}
 }

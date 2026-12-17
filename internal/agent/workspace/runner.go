@@ -334,6 +334,10 @@ func (w *wsRun) execute(ctx context.Context) runner.Outcome {
 	if err != nil {
 		return w.failed(runner.ReasonHarnessError, err)
 	}
+	codex := h.Resolved.Name == config.HarnessCodex
+	if codex && w.r.chatgpt.Refused(ctx) != nil {
+		return w.loginRefused()
+	}
 	gwCA, err := w.r.gatewayCA(ctx)
 	if err != nil {
 		return w.failed(runner.ReasonHarnessError, fmt.Errorf("the gateway CA: %w", err))
@@ -369,7 +373,21 @@ func (w *wsRun) execute(ctx context.Context) runner.Outcome {
 	// too) gets the host's usage: the run used the plan whatever the VM reported.
 	out := w.runVM(ctx, bundle, proxy)
 	hostUsage(out.Result, h.Resolved, gw.g.PlanUsage(), gw.g.ThreadCostUSD(), w.r.clk.Now())
+	if codex && out.Status == runner.StatusFailed && out.Reason != runner.ReasonCancelled && w.r.chatgpt.Err() != nil {
+		return w.loginRefused() // the login died during the run
+	}
 	return out
+}
+
+// loginRefused hands a codex task back throttled, for the worker's DefaultThrottle: chatgpt.com's
+// auth server refused the login's refresh token for good (chatgpt.ErrPermanent), so every codex
+// run here fails with 401s until the owner logs codex in again. The dispatcher then marks codex
+// throttled on this agent and gives its tasks to the next harness of the agent's order; the
+// first codex lease after the throttle reads the login again (Refresher.Refused), so a login
+// stored with factory-agent login codex runs without a restart.
+func (w *wsRun) loginRefused() runner.Outcome {
+	w.log.Warn("codex is unavailable on this agent: chatgpt.com refused its login; run `codex login`, then `factory-agent login codex`")
+	return runner.Outcome{Status: runner.StatusThrottled, Reason: runner.ReasonHarnessError}
 }
 
 // runVM puts the bundle in the started workspace, runs the agent there and collects its outcome.
