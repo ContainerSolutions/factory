@@ -1,0 +1,2 @@
+lisa-selfreview:
+- pass 1 (strict): no findings. Verified: golangci-lint --new-from-rev 0 issues; make check-generated catalog openapi-lint; go test server/catalog/cmd/catalog/api/rules/cel/controllers green (Go 1.26.6); authneg_test covers the new ops without credentials.
