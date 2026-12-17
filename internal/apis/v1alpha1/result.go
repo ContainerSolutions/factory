@@ -140,4 +140,7 @@ type HarnessQuota struct {
 	MaxUSDPerDay float64 `json:"maxUSDPerDay,omitzero"`
 	// MaxWeeklyPlanShare is the factory's share (0–1) of the plan's seven-day window.
 	MaxWeeklyPlanShare float64 `json:"maxWeeklyPlanShare,omitzero"`
+	// MaxConcurrent caps the tasks of this harness leased, running or cancelling on this
+	// agent at once. 0 is no cap.
+	MaxConcurrent int `json:"maxConcurrent,omitzero"`
 }

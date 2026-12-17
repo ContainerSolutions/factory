@@ -1955,6 +1955,11 @@ export interface components {
             maxUSDPerDay?: number;
             /** @description MaxWeeklyPlanShare is the factory's share (0–1) of the plan's seven-day window. */
             maxWeeklyPlanShare?: number;
+            /**
+             * @description MaxConcurrent caps the tasks of this harness leased, running or cancelling on this
+             *     agent at once. 0 is no cap.
+             */
+            maxConcurrent?: number;
         };
         /** @description HarnessRequest asks for a harness and config. */
         HarnessRequest: {
