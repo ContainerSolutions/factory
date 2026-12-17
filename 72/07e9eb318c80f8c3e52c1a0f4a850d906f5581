@@ -1,0 +1,5 @@
+lisa-design:
+- CAT1202 (CAT1201 is the A+C stack's gate coverage) is narrower than "same priority": it needs two different rules at the same effective priority on a common event type where one is final or sets a state key the other's where reads (textual stateReads); a plain tie of independent rules isn't worth a warning.
+- The ordering lives in catalog.CompareEvaluation (A+C's one sort for the engine and the pipelines), which now takes a RuleRef{Set, Order, Rule}; the engine's candidate builds one, so there is no second copy. A pipeline's rules from overlapping RuleSets come through the first RuleSet by (order, name), as the engine dedupes a rule fired through two RuleSets.
+- The reference catalog's poc-release-docs gets order: 1, which keeps every current evaluation order (it already sorted last by name) and makes its tie with dev-release-docs explicit.
+- announce-* rules are phase: notify: every fixture keeps its decisions; only their Match priority moves 0 -> -100, regenerated in its own commit.
