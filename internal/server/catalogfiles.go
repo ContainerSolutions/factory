@@ -42,13 +42,14 @@ func (s *Server) ListCatalogFiles(context.Context, gen.ListCatalogFilesRequestOb
 }
 
 // GetCatalogFile implements gen.StrictServerInterface: one prompt template or JSON Schema of
-// the live catalog, unrendered. A path outside prompts/ and schemas/, or not in its canonical
-// form (.., //, a trailing /), is a 400; the lookup is in the snapshot's maps only.
+// the live catalog, unrendered, or one YAML file of its objects as written (comments
+// included). Any other path, or one not in its canonical form (.., //, a trailing /), is a
+// 400; the lookup is in the snapshot only.
 func (s *Server) GetCatalogFile(_ context.Context, req gen.GetCatalogFileRequestObject) (gen.GetCatalogFileResponseObject, error) {
 	p := req.Params.Path
-	if !catalogFilePath(p) {
-		return nil, &apiError{status: http.StatusBadRequest, code: CodeInvalid, detail: "path must be a file under prompts/ or schemas/",
-			fields: []gen.FieldError{{Field: "path", Message: "not a file under prompts/ or schemas/"}}}
+	if !catalogFilePath(p) && !objectFilePath(p) {
+		return nil, &apiError{status: http.StatusBadRequest, code: CodeInvalid, detail: "path must be a file under prompts/ or schemas/, or a YAML file of catalog objects",
+			fields: []gen.FieldError{{Field: "path", Message: "not a prompt, schema or object file"}}}
 	}
 	cat, err := s.catalog()
 	if err != nil {
@@ -71,8 +72,38 @@ func catalogFilePath(p string) bool {
 		(strings.HasPrefix(p, schemasDir) && len(p) > len(schemasDir))
 }
 
-// catalogFile is the catalog's file at p, which catalogFilePath accepted.
+// objectFilePath reports whether p is a clean, relative path to a YAML file the catalog
+// loads objects from: .yaml or .yml, outside prompts/, schemas/ and testdata/, no hidden
+// segment (the loader skips those), at most 512 bytes.
+func objectFilePath(p string) bool {
+	if len(p) > 512 || path.Clean(p) != p || strings.Contains(p, `\`) || strings.HasPrefix(p, "/") {
+		return false
+	}
+	if ext := path.Ext(p); ext != ".yaml" && ext != ".yml" {
+		return false
+	}
+	segs := strings.Split(p, "/")
+	if segs[0] == "prompts" || segs[0] == "schemas" {
+		return false
+	}
+	for _, s := range segs {
+		if s == "testdata" || s == ".." || strings.HasPrefix(s, ".") {
+			return false
+		}
+	}
+	return true
+}
+
+// catalogFile is the catalog's file at p, which catalogFilePath or objectFilePath accepted.
 func catalogFile(cat *catalog.Catalog, p string) (gen.CatalogFile, bool) {
+	if objectFilePath(p) {
+		b, ok := cat.Files[p]
+		if !ok {
+			return gen.CatalogFile{}, false
+		}
+		sum := sha256.Sum256(b)
+		return gen.CatalogFile{Path: p, Kind: gen.CatalogFileKindObject, Digest: "sha256:" + hex.EncodeToString(sum[:]), Content: string(b)}, true
+	}
 	if strings.HasPrefix(p, promptsDir) {
 		pr := cat.Assets.Prompts[p]
 		if pr == nil {

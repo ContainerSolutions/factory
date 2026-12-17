@@ -441,21 +441,24 @@ func TestContract(t *testing.T) {
 	if f, p := gcf.JSON200, e.cat.Assets.Prompts["prompts/implement.md.tmpl"]; f.Content != p.Text || f.Digest != p.Digest {
 		t.Errorf("catalog file %+v", f)
 	}
-	// pipelines and draft validation: stubs until CAT-T1-3, so a reader gets a 501 problem.
 	lcp, err := e.c.ListCatalogPipelinesWithResponse(ctx, session(gus))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantProblem(t, "listCatalogPipelines", lcp.HTTPResponse, lcp.Body, http.StatusNotImplemented, CodeNotImplemented)
-	sh.check("listCatalogPipelines", lcp.HTTPResponse, lcp.Body, http.StatusNotImplemented)
+	sh.check("listCatalogPipelines", lcp.HTTPResponse, lcp.Body, http.StatusOK)
+	if p := lcp.JSON200; p.Sha != e.cat.SHA || len(p.Items) != len(e.cat.RuleSets) {
+		t.Errorf("pipelines %s", lcp.Body)
+	}
 	vc, err := e.c.ValidateCatalogWithResponse(ctx, apiclient.CatalogValidateRequest{Documents: []apiclient.CatalogDraft{
-		{Path: "rules/shared/closed-gate.yaml", Yaml: "kind: Rule\n"},
+		{Path: "rules/new.yaml", Yaml: "kind: Rule\n"},
 	}}, session(gus))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantProblem(t, "validateCatalog", vc.HTTPResponse, vc.Body, http.StatusNotImplemented, CodeNotImplemented)
-	sh.check("validateCatalog", vc.HTTPResponse, vc.Body, http.StatusNotImplemented)
+	sh.check("validateCatalog", vc.HTTPResponse, vc.Body, http.StatusOK)
+	if v := vc.JSON200; v.Valid || v.Errors == 0 || len(v.Pipelines) != 0 {
+		t.Errorf("validation %s", vc.Body)
+	}
 	dr, err := e.c.DryRunCatalogWithResponse(ctx, apiclient.DryRunRequest{Event: v1alpha1.Event{
 		ID: "github-public/gh-1/0", Source: ghProvider, Type: "issue.opened", Time: t0,
 		Data: v1alpha1.EventData{
