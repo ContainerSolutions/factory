@@ -1,46 +1,7 @@
 {
   "event": "gh-143/0",
   "workItem": "wi-train",
-  "matches": [
-    {
-      "ruleSet": "dev-release-docs",
-      "rule": "closed-gate",
-      "priority": 1000,
-      "result": "not-matched",
-      "inputs": [
-        "item"
-      ]
-    },
-    {
-      "ruleSet": "poc-release-docs",
-      "rule": "closed-gate",
-      "priority": 1000,
-      "result": "not-matched",
-      "inputs": [
-        "item"
-      ]
-    },
-    {
-      "ruleSet": "dev-release-docs",
-      "rule": "record-release-docs-merged",
-      "result": "not-matched",
-      "inputs": [
-        "event",
-        "item",
-        "params"
-      ]
-    },
-    {
-      "ruleSet": "poc-release-docs",
-      "rule": "record-release-docs-merged",
-      "result": "not-matched",
-      "inputs": [
-        "event",
-        "item",
-        "params"
-      ]
-    }
-  ],
+  "matches": [],
   "decisions": [],
   "stateAfter": {
     "manifest": "repos.yaml",
