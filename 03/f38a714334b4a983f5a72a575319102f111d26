@@ -4,3 +4,6 @@ lisa-design:
 - stateValues is a separate map[string][]string next to stateKeys (backward compatible, reads as a lookup table in YAML); values are strings only (no stateValues for non-string keys like announced).
 - Object source: getCatalog's object refs gain file/line and getCatalogFile serves object YAML files (kind object) with comments, rather than widening the oneOf CatalogObject (x-go-type aliases can't carry extra fields).
 - validateCatalog: reader access like the other catalog reads; drafts are YAML object files only, 1..32, <= 256 KiB each; pipelines returned only when the result has no errors.
+
+lisa-selfreview:
+- pass 1 (strict): no findings. Verified: make check-generated, make catalog, make openapi-lint (100/100), go test ./... (Go 1.26.6; only TestBaseScriptRuns fails, macOS-only: no /etc/os-release), golangci-lint --new-from-rev=origin/main 0 issues, web npm run reviewable green.
