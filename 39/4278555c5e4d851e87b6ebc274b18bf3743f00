@@ -1,0 +1,4 @@
+lisa-design:
+- Vars are macro-expanded at load (cel.ExpandVars: vars.<name> → (<expr>) outside string literals), not bound at runtime: a var is lazy like the code it replaces (an eager var would turn guarded misses into where-errors and change fixture Matches), an action value after a set sees the new state (build-stack-next relies on it), cost and Clauses() see the expansion, and the engine needs no change. The trade-off: a var used twice is evaluated twice (the cost estimate counts both).
+- No cross-references between vars: a var using vars is CAT601. vars isn't declared in the CEL env, so a leftover vars. reference can only come from a failed expansion, which is reported once (newView) and not compiled again.
+- The rule as written (Rule.Spec.Where, the typed actions) keeps vars.<name>: the pipeline view and the YAML show what the author wrote; only EffectiveRule.Where and CompiledAction.Tree hold the expansion.
