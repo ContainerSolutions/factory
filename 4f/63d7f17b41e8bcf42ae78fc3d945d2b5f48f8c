@@ -1,3 +1,11 @@
 lisa-selfreview:
 - pass 1 (strict): lint QF1002 in pipeline.go (tagged switch), anchor() compiled its regexp per call, catalog.Overlay had no test -> fixed in this commit. Verified: make check-generated catalog openapi-lint, golangci-lint --new-from-rev 0 issues, go test -race ./... (Go 1.26.6; only macOS-environment failures in internal/agent/host/provision TestBaseScriptRuns and a -race timing flake in internal/agent/host TestExecRunnerCancel, which passes alone).
 - deferred (should-fix, PoC): Clauses() is recomputed per check/view and per Pipelines() call; cheap (<=64 clauses), not cached.
+
+lisa-design:
+- Static where reading lives in internal/cel (Program.Clauses: disjunction of conjunctions over &&, ||, parentheses; max 64 clauses; unread tests dropped, so clauses over-approximate and checks only fail definite typos).
+- CAT606 without a pinned run.spec checks against every TaskSpec's outcomes catalog-wide (not only the RuleSet's dispatched ones): shared rules (escalate-needs-human) read outcomes of TaskSpecs other RuleSets dispatch, so a RuleSet-local check would flag correct rules; it is an error only when every TaskSpec declares outcomes.
+- stateValues checks: literals and where comparisons are errors; a set of =run.outcome whose pinned TaskSpec/outcomes include an undeclared value is a warning (best effort).
+- Pipeline model in internal/catalog (pure, JSON tags = the API's CatalogPipeline) so the server marshals it as is; Mermaid rendering lives in cmd/factory (a CLI concern).
+- catalog.Files keeps every file outside testdata/ as written; catalog.Overlay(files, drafts) is the draft-validation input (fstest.MapFS: an in-memory fs.FS, no testing import).
+- make catalog writes catalog/PIPELINES.md and fails on git status, the check-generated pattern.
