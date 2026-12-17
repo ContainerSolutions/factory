@@ -216,13 +216,18 @@ func (v *validator) checkStateValues() {
 				continue
 			}
 			for i, ca := range vw.actions {
+				set, _ := ca.Tree.(map[string]any) // the set as compiled: vars expanded
 				for _, k := range sortedKeys(ca.Action.Set) {
 					list, vals, ok := declared(k)
 					if !ok {
 						continue
 					}
 					p := actionPath(i, "set").at(k)
-					switch val := ca.Action.Set[k].(type) {
+					val := ca.Action.Set[k]
+					if t, ok := set[k]; ok {
+						val = t
+					}
+					switch val := val.(type) {
 					case string:
 						src, isExpr := cel.CELSource(val)
 						if !isExpr {

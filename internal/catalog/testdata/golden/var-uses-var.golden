@@ -1,0 +1,1 @@
+rules/work.yaml:6: CAT601 spec.vars.maintainer: uses vars: a var can't use another var

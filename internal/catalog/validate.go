@@ -26,11 +26,22 @@ type ruleEntry struct {
 	base     fieldPath
 	inlineOf string
 	where    *cel.Program
+	// whereSrc is the where with its vars expanded (cel.ExpandVars), what where compiles;
+	// empty until checkCEL, or when the expansion failed.
+	whereSrc string
 	// own is the rule with its own params (checked once, whatever selects it).
 	own *view
 }
 
 func (r *ruleEntry) path(elems ...any) fieldPath { return r.base.at(elems...) }
+
+// whereSource is the where as compiled (vars expanded), or as written before checkCEL.
+func (r *ruleEntry) whereSource() string {
+	if r.whereSrc != "" {
+		return r.whereSrc
+	}
+	return r.rule.Spec.Where
+}
 
 // ruleSetEntry is a RuleSet and its resolved selection.
 type ruleSetEntry struct {

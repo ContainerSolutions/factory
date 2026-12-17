@@ -311,7 +311,7 @@ func (v *validator) checkOverlap() {
 func orderTie(a, b *ruleSetEntry) (x, y *ruleEntry, t v1alpha1.EventType, ok bool) {
 	for _, x := range a.selected {
 		for _, y := range b.selected {
-			if x == y || x.rule.Spec.EffectivePriority() != y.rule.Spec.EffectivePriority() || !dependsOnOrder(x.rule, y.rule) {
+			if x == y || x.rule.Spec.EffectivePriority() != y.rule.Spec.EffectivePriority() || !dependsOnOrder(x, y) {
 				continue
 			}
 			for _, t := range append(slices.Clone(x.rule.Spec.On), y.rule.Spec.On...) {
@@ -421,13 +421,13 @@ func coversRepo(s CompiledScope, repo string) bool {
 
 // dependsOnOrder reports whether which of two rules runs first can change what happens: one
 // is final, or one sets a state key the other's where reads (textually, as stateReads).
-func dependsOnOrder(x, y *v1alpha1.Rule) bool {
-	return x.Spec.Final || y.Spec.Final || setsReadBy(x, y) || setsReadBy(y, x)
+func dependsOnOrder(x, y *ruleEntry) bool {
+	return x.rule.Spec.Final || y.rule.Spec.Final || setsReadBy(x, y) || setsReadBy(y, x)
 }
 
-func setsReadBy(w, r *v1alpha1.Rule) bool {
-	reads := stateReads(r.Spec.Where)
-	for _, a := range w.Spec.Actions {
+func setsReadBy(w, r *ruleEntry) bool {
+	reads := stateReads(r.whereSource())
+	for _, a := range w.rule.Spec.Actions {
 		for k := range a.Set {
 			if slices.Contains(reads, k) {
 				return true

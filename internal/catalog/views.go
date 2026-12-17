@@ -122,9 +122,39 @@ func (v *validator) newView(r *ruleEntry, rse *ruleSetEntry, params map[string]a
 			continue
 		}
 		m, _ := tree.(map[string]any)
-		vw.actions = append(vw.actions, CompiledAction{Type: typ, Action: a, Tree: m[typ]})
+		t := expandTree(m[typ], r.rule.Spec.Vars, actionPath(i, typ), func(p fieldPath, err error) {
+			v.viewErr(vw, p, CodeExpr, "%v", err)
+		})
+		vw.actions = append(vw.actions, CompiledAction{Type: typ, Action: a, Tree: t})
 	}
 	return vw
+}
+
+// expandTree expands the rule's vars in every "=CEL" leaf of an action's tree (in place, it is
+// the action's own copy); a leaf that fails is reported and left as written.
+func expandTree(t any, vars map[string]string, p fieldPath, report func(fieldPath, error)) any {
+	switch x := t.(type) {
+	case string:
+		src, ok := cel.CELSource(x)
+		if !ok {
+			return x
+		}
+		out, err := cel.ExpandVars(src, vars)
+		if err != nil {
+			report(p, err)
+			return x
+		}
+		return cel.ExprPrefix + out
+	case map[string]any:
+		for _, k := range sortedKeys(x) {
+			x[k] = expandTree(x[k], vars, p.at(k), report)
+		}
+	case []any:
+		for i, e := range x {
+			x[i] = expandTree(e, vars, p.at(i), report)
+		}
+	}
+	return t
 }
 
 // flatten returns the leaf errors of (nested) errors.Join results.

@@ -9,6 +9,8 @@
 | **Params substitution** | `{{ params.name }}` (whole string, or embedded) | **catalog load**, after RuleSet overrides/defaults are merged | any string in a Rule's `actions` |
 | **Runtime CEL** | a string whose first char is `=` (`"=event.release.tag"`) | **evaluation time** | `where` (always CEL, no `=`), action values, TaskSpec fields that depend on `inputs`/`task` (`workspace.repos[].ref`) |
 
+A rule's **`vars:`** (CAT-D-3) name CEL expressions it repeats: `vars: { versions: "event.train.repos…" }`, then `vars.versions` in its `where` and its `=` action values. `cel.ExpandVars` replaces each `vars.<name>` outside string literals with `(<expression>)` before the expression is compiled, so a var behaves exactly as if written where it's used: it is lazy (a guard before it short-circuits it), an action value after a `set` sees the new state, the cost estimate and the field allow-list check the expanded expression, and `Program.Clauses()` reads through it (pipelines, run and state-value checks). Nothing changes at evaluation. A var can't use `vars` (no cross-references); an unknown name is a load error (`CAT600` in a where, `CAT601` in a value or a var), and so is `vars` used other than as `vars.<name>`. Each var is also compiled on its own (`CAT601`–`CAT603` at `spec.vars.<name>`). `vars` is not a variable of the environment; debounce keys don't expand it.
+
 A literal string starting with `=` is written `"\\=..."` (escaped). `{{ }}` substitution produces strings, or the original typed value when the whole string is a single placeholder (so `harness: "{{ params.harness }}"` yields the object).
 
 ## Environment
