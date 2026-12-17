@@ -12,9 +12,9 @@ import {
 
 /**
  * One RuleSet as a pipeline: its flow (event → rule → TaskSpec → outcome → rule), its rules in
- * evaluation order (with the rules of the RuleSets whose scope overlaps it, greyed, marked with
- * their RuleSet) and its state machine, as `factory catalog describe` prints them. Picking a
- * rule (in the drawing or the table) emits `rule`.
+ * evaluation order, each with its phase (with the rules of the RuleSets whose scope overlaps
+ * it, greyed, marked with their RuleSet) and its state machine, as `factory catalog describe`
+ * prints them. Picking a rule (in the drawing or the table) emits `rule`.
  */
 const props = defineProps<{ pipeline: Pipeline }>();
 const emit = defineEmits<{ rule: [name: string] }>();
@@ -83,7 +83,7 @@ const flow = computed(() =>
             <th class="py-1 pe-2">Rule</th>
             <th class="py-1 pe-2">On</th>
             <th class="py-1 pe-2">Where</th>
-            <th class="py-1 pe-2">Priority</th>
+            <th class="py-1 pe-2">Phase</th>
             <th class="py-1 pe-2">Actions</th>
             <th class="py-1">From</th>
           </tr>
@@ -123,7 +123,10 @@ const flow = computed(() =>
             <td class="py-1 pe-2 font-mono break-all">
               {{ r.where || 'always' }}
             </td>
-            <td class="py-1 pe-2">{{ r.priority }}</td>
+            <td class="py-1 pe-2" data-testid="pipeline-rule-phase">
+              {{ r.phase }}
+              <span class="text-ccf-500">{{ r.priority }}</span>
+            </td>
             <td class="py-1 pe-2">
               <ul>
                 <li v-for="(a, j) in r.actions" :key="j">{{ a.summary }}</li>

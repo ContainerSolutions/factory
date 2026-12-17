@@ -48,6 +48,12 @@ describe('PipelineView', () => {
     expect(rows[0]!.findAll('td')[2]!.text()).toBe(
       'every event except issue.reopened, pr.reopened',
     );
+    // Each rule's phase, then the priority it's ordered by.
+    expect(
+      wrapper
+        .findAll('[data-testid="pipeline-rule-phase"]')
+        .map((c) => c.text().replace(/\s+/g, ' ')),
+    ).toEqual(['gate 1000', 'act 0', 'act 0']);
     expect(rows[1]!.findAll('td')[5]!.text()).toBe(
       'dispatch plan-epic on pocset plan = planning',
     );

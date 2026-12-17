@@ -278,6 +278,19 @@ const templates: readonly Schemas['Template'][] = [
   },
 ];
 
+const environments: readonly Schemas['Environment'][] = [
+  {
+    kind: 'Environment',
+    metadata: { name: 'local-dev-slate' },
+    spec: {
+      versions: { from: 'inputs', input: 'versions' },
+      up: 'cd /work/ro/local-dev\nmake demo-up-slate\n',
+      exposes: { FACTORY_STACK_URL: 'http://localhost:8000' },
+      ready: { http: ['http://localhost:8000/'], timeout: '20m' },
+    },
+  },
+];
+
 /** Every object of the mock catalog, by kind and name. */
 export const catalogObjects: readonly CatalogObject[] = [
   ...providerViews.map((v) => v.provider),
@@ -286,6 +299,7 @@ export const catalogObjects: readonly CatalogObject[] = [
   ...ruleSets,
   ...rules,
   ...taskSpecs,
+  ...environments,
   ...queueViews.map((v) => v.queue),
   ...poolViews.map((v) => v.pool),
 ];

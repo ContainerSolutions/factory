@@ -12,6 +12,7 @@ import {
 } from '@/components/catalog/editor';
 import GroupCard from '@/components/catalog/GroupCard.vue';
 import PipelineView from '@/components/catalog/PipelineView.vue';
+import EnvironmentCard from '@/components/catalog/EnvironmentCard.vue';
 import ProviderCard from '@/components/catalog/ProviderCard.vue';
 import QueuePoolCard from '@/components/catalog/QueuePoolCard.vue';
 import RuleCard from '@/components/catalog/RuleCard.vue';
@@ -49,6 +50,11 @@ const tabs = computed<Tab[]>(() => [
   { id: 'pipelines', label: 'Pipelines', count: store.pipelines.length },
   { id: 'taskspecs', label: 'Task Specs', count: store.taskSpecs.length },
   { id: 'prompts', label: 'Prompts', count: prompts.value.length },
+  {
+    id: 'environments',
+    label: 'Environments',
+    count: store.environments.length,
+  },
   { id: 'rules', label: 'Rules', count: store.rules.length },
   { id: 'rulesets', label: 'RuleSets', count: store.ruleSets.length },
   { id: 'templates', label: 'Templates', count: store.templates.length },
@@ -81,6 +87,7 @@ function selectTab(id: string): void {
 const lists = computed(() =>
   catalogLists({
     taskSpecs: store.taskSpecs,
+    environments: store.environments,
     rules: store.rules,
     ruleSets: store.ruleSets,
     templates: store.templates,
@@ -177,6 +184,7 @@ const byName = <T extends { metadata: { name: string } }>(
 ): T | undefined => objects.find((o) => o.metadata.name === item.value);
 const picked = computed(() => ({
   taskspecs: byName(store.taskSpecs),
+  environments: byName(store.environments),
   rules: byName(store.rules),
   rulesets: byName(store.ruleSets),
   templates: byName(store.templates),
@@ -191,6 +199,7 @@ const shownQueuePool = computed(() =>
 
 const LIST_LABEL: Record<string, string> = {
   taskspecs: 'TaskSpecs',
+  environments: 'Environments',
   rules: 'Rules',
   rulesets: 'RuleSets',
   templates: 'Templates',
@@ -200,6 +209,7 @@ const LIST_LABEL: Record<string, string> = {
 };
 const EMPTY: Record<string, string> = {
   taskspecs: 'No TaskSpecs.',
+  environments: 'No Environments.',
   rules: 'No Rules.',
   rulesets: 'No RuleSets.',
   templates: 'No Templates.',
@@ -253,9 +263,10 @@ async function reload(): Promise<void> {
 <template>
   <PageHeader title="Catalog">
     The configuration the dispatcher runs: each RuleSet as a pipeline, then one
-    tab per kind: TaskSpecs and their prompts and result schemas, rules and
-    RuleSets, templates, providers, queues and pools, and groups. Rules,
-    RuleSets and TaskSpecs open in an editor whose YAML you copy into git.
+    tab per kind: TaskSpecs and their prompts, shared environments and result
+    schemas, rules and RuleSets, templates, providers, queues and pools, and
+    groups. Rules, RuleSets and TaskSpecs open in an editor whose YAML you copy
+    into git.
   </PageHeader>
 
   <p
@@ -396,6 +407,10 @@ async function reload(): Promise<void> {
         <TaskSpecCard
           v-if="tab === 'taskspecs' && picked.taskspecs"
           :task-spec="picked.taskspecs"
+        />
+        <EnvironmentCard
+          v-else-if="tab === 'environments' && picked.environments"
+          :environment="picked.environments"
         />
         <RuleCard
           v-else-if="tab === 'rules' && picked.rules"

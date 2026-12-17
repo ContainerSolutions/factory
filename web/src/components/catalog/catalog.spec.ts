@@ -371,6 +371,16 @@ describe('catalogLists', () => {
   it('names each object and says what it is, in a few words', () => {
     const lists = catalogLists({
       taskSpecs: [],
+      environments: [
+        {
+          kind: 'Environment',
+          metadata: { name: 'slate' },
+          spec: {
+            up: 'make up\n',
+            exposes: { FACTORY_STACK_URL: 'u', FACTORY_STACK_API: 'a' },
+          },
+        },
+      ],
       rules,
       ruleSets,
       templates: [],
@@ -387,6 +397,13 @@ describe('catalogLists', () => {
     expect(lists.rulesets.map((r) => [r.id, r.secondary])).toEqual([
       ['docs', '3 rules'],
       ['api', '2 rules'],
+    ]);
+    expect(lists.environments).toEqual([
+      {
+        id: 'slate',
+        label: 'slate',
+        secondary: 'FACTORY_STACK_API, FACTORY_STACK_URL',
+      },
     ]);
     expect(lists.providers[1]!.secondary).toBe('github · degraded');
     // A queue and a pool may share a name: the id carries the kind.
