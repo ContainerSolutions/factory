@@ -9,58 +9,71 @@
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Budget caps spend."
     },
     "BudgetLimit": {
       "properties": {
         "runs": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Runs caps the runs per window."
         },
         "tokens": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Tokens caps the model tokens per window."
         },
         "usd": {
-          "type": "number"
+          "type": "number",
+          "description": "USD caps the spend per window, in US dollars."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "BudgetLimit is one budget window's limits; an unset limit is unlimited."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Name is unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Labels are key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
-          "type": "string"
+          "type": "string",
+          "description": "ResourceVersion is the store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "CreatedAt is when a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes)."
     },
     "QueueSpec": {
       "properties": {
         "pool": {
-          "type": "string"
+          "type": "string",
+          "description": "Pool names the Pool whose agents take the queue's tasks."
         },
         "concurrency": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Concurrency caps the queue's running tasks; 0 is unlimited."
         },
         "priority": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Priority orders queues of one pool, highest first."
         },
         "budget": {
           "$ref": "#/$defs/Budget"
@@ -73,35 +86,41 @@
       "type": "object",
       "required": [
         "pool"
-      ]
+      ],
+      "description": "QueueSpec is the spec of a Queue."
     },
     "RetryPolicy": {
       "properties": {
         "max": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Max is how many times a task is retried."
         },
         "on": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "On are the failures retried: agent-lost, infra-failure."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "max"
-      ]
+      ],
+      "description": "RetryPolicy says how often, and on what, a task is retried."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
-      "const": "factory.ccf.dev/v1alpha1"
+      "const": "factory.ccf.dev/v1alpha1",
+      "description": "APIVersion is factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
-      "const": "Queue"
+      "const": "Queue",
+      "description": "Kind is the object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
       "$ref": "#/$defs/ObjectMeta"
@@ -117,5 +136,6 @@
     "metadata",
     "spec"
   ],
-  "title": "Queue"
+  "title": "Queue",
+  "description": "Queue holds tasks until a pool's agents take them."
 }

@@ -3168,7 +3168,7 @@ components:
       x-go-type: v1alpha1.Action
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: 'Action is a tagged union: exactly one member is set.'
+      description: 'Action is a tagged union: exactly one member is set. String values starting with "=" are CEL evaluated at runtime; "{{ params.x }}" is substituted at catalog load.'
       type: object
       minProperties: 1
       maxProperties: 1
@@ -3218,7 +3218,7 @@ components:
       x-go-type: v1alpha1.Admission
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: 'Admission marks a registered pool that takes enrollments (P1 §6): an admin mints them with createEnrollment, naming each agent''s owner.'
+      description: 'Admission marks a registered pool that takes enrollments (P1 §6): an admin mints them with createEnrollment, naming each agent''s owner. Since P1 phase 6 the dispatcher reads neither field: TokenRef was the removed join token''s secret, and Owners, shown in the UI, is informational (who is expected to lend agents here).'
       type: object
       required:
         - tokenRef
@@ -3227,9 +3227,7 @@ components:
         tokenRef:
           $ref: '#/components/schemas/SecretRef'
         owners:
-          description: |-
-            Owners is the Group of the people expected to lend agents here (informational: the
-            admin who mints an enrollment names its owner).
+          description: 'Owners is the Group of the people expected to lend agents here (informational: the admin who mints an enrollment names its owner).'
           type: string
       additionalProperties: false
     Agent:
@@ -3244,10 +3242,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Agent
@@ -3311,7 +3311,7 @@ components:
       x-go-type: v1alpha1.AgentStatus
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: AgentStatus is the agent's state.
+      description: AgentStatus is the agent's state. ThrottledUntil is null unless the harness reported plan limits.
       type: object
       required:
         - phase
@@ -3333,9 +3333,7 @@ components:
         today:
           $ref: '#/components/schemas/AgentUsage'
         harnesses:
-          description: |-
-            Harnesses is each offered harness's state, by name: its throttle and its use against
-            its quota.
+          description: 'Harnesses is each offered harness''s state, by name: its throttle and its use against its quota.'
           type: object
           additionalProperties:
             $ref: '#/components/schemas/HarnessStatus'
@@ -3366,6 +3364,7 @@ components:
         - privateKeyRef
       properties:
         appID:
+          description: AppID is the GitHub App's numeric ID.
           type: integer
         privateKeyRef:
           $ref: '#/components/schemas/SecretRef'
@@ -3400,7 +3399,7 @@ components:
       x-go-type: v1alpha1.ApprovalSpec
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: ApprovalSpec is what is asked, of whom.
+      description: ApprovalSpec is what is asked, of whom. It is also the payload of the requestApproval action.
       type: object
       required:
         - name
@@ -3413,6 +3412,7 @@ components:
           description: Approvers is a Group.
           type: string
         quorum:
+          description: Quorum is how many approvers must approve; default 1.
           type: integer
         via:
           description: Via is where it's presented and answers are accepted.
@@ -3420,6 +3420,7 @@ components:
           items:
             type: string
         template:
+          description: Template names the Template of the approval prompt.
           type: string
         expires:
           $ref: '#/components/schemas/Duration'
@@ -3458,10 +3459,13 @@ components:
       type: object
       properties:
         runs:
+          description: Runs caps the runs per window.
           type: integer
         tokens:
+          description: Tokens caps the model tokens per window.
           type: integer
         usd:
+          description: USD caps the spend per window, in US dollars.
           type: number
       additionalProperties: false
     CancelAction:
@@ -3474,6 +3478,7 @@ components:
         - taskSpec
       properties:
         taskSpec:
+          description: TaskSpec names the TaskSpec whose active tasks are cancelled.
           type: string
       additionalProperties: false
     ChannelRef:
@@ -3487,8 +3492,10 @@ components:
         - name
       properties:
         provider:
+          description: Provider names the Provider the channel is on.
           type: string
         name:
+          description: 'Name is the channel, e.g. #ccf-docs.'
           type: string
       additionalProperties: false
     ContextItem:
@@ -3524,6 +3531,7 @@ components:
         window:
           $ref: '#/components/schemas/Duration'
         key:
+          description: Key is CEL giving what bursts are grouped by; default the work item.
           type: string
       additionalProperties: false
     Decision:
@@ -3559,24 +3567,25 @@ components:
         reason:
           type: string
         replay:
-          description: |-
-            Replay marks a decision an admin's replay of its event made (replayEvent): only the
-            decisions that differ from the event's earlier ones are recorded.
+          description: 'Replay marks a decision an admin''s replay of its event made (replayEvent): only the decisions that differ from the event''s earlier ones are recorded.'
           type: boolean
       additionalProperties: false
     Destination:
       x-go-type: v1alpha1.Destination
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: Destination is one recipient of a notification.
+      description: Destination is one recipient of a notification. Set one of group, channel or item.
       type: object
       properties:
         group:
+          description: Group sends to the members of this Group.
           type: string
           minLength: 1
         via:
+          description: Via names the Provider the message goes through, e.g. slack-ccf.
           type: string
         as:
+          description: 'As is how a Group is reached: a mention or a dm.'
           type: string
           enum:
             - mention
@@ -3609,8 +3618,10 @@ components:
         - queue
       properties:
         taskSpec:
+          description: TaskSpec names the TaskSpec of the task to create.
           type: string
         queue:
+          description: Queue names the Queue the task waits in.
           type: string
         inputs:
           description: Inputs must match the TaskSpec's declared inputs.
@@ -3646,10 +3657,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Effect
@@ -3780,13 +3793,12 @@ components:
       type: object
       properties:
         allow:
+          description: Allow are the effect ops the task may run.
           type: array
           items:
             $ref: '#/components/schemas/EffectOp'
         labels:
-          description: |-
-            Labels are globs every label an effect can write is checked against: label.add/remove,
-            and the labels other ops carry (create-issue and pr.open labels, pr.merge's mergeLabel).
+          description: 'Labels are globs every label an effect can write is checked against: label.add/remove, and the labels other ops carry (create-issue and pr.open labels, pr.merge''s mergeLabel).'
           type: array
           items:
             type: string
@@ -3799,19 +3811,13 @@ components:
       type: object
       properties:
         mode:
-          description: |-
-            Mode is default (open through the gateway, except its denied ranges) or deny-by-default
-            (only Allow, plus the git host and the dispatcher).
+          description: Mode is default (open through the gateway, except its denied ranges) or deny-by-default (only Allow, plus the git host and the dispatcher).
           type: string
           enum:
             - default
             - deny-by-default
         allow:
-          description: |-
-            Allow are hostnames reachable under deny-by-default: each a lowercase hostname of at
-            least two labels with an optional port and an optional single leading "*." label
-            followed by at least two labels (*.example.com, not *.com); no scheme, path, userinfo,
-            IP literal or localhost; at most 20 (ValidateHost). Only valid with deny-by-default.
+          description: 'Allow are hostnames reachable under deny-by-default: each a lowercase hostname of at least two labels with an optional port and an optional single leading "*." label followed by at least two labels (*.example.com, not *.com); no scheme, path, userinfo, IP literal or localhost; at most 20 (ValidateHost). Only valid with deny-by-default.'
           type: array
           items:
             type: string
@@ -3832,10 +3838,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Environment
@@ -3848,30 +3856,27 @@ components:
       x-go-type: v1alpha1.EnvironmentSpec
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: 'EnvironmentSpec is what a task''s workspace brings up before the harness runs: plain commands run as root inside the task''s VM workspace, which has its own Docker.'
+      description: 'EnvironmentSpec is what a task''s workspace brings up before the harness runs: plain commands run as root inside the task''s VM workspace, which has its own Docker. It never runs on the dispatcher, and the factory knows nothing about what the commands start.'
       type: object
       properties:
         versions:
           $ref: '#/components/schemas/VersionSource'
         setup:
-          description: |-
-            Setup runs first (install tools the base image lacks); Up brings the environment up;
-            Down runs best effort at the end. Each is a shell script for /bin/bash, at most 64 KiB.
+          description: Setup runs first (install tools the base image lacks); Up brings the environment up; Down runs best effort at the end. Each is a shell script for /bin/bash, at most 64 KiB.
           type: string
           maxLength: 65536
         up:
+          description: Up brings the environment up, after setup.
           type: string
           maxLength: 65536
         down:
+          description: Down runs best effort when the task ends.
           type: string
           maxLength: 65536
         ready:
           $ref: '#/components/schemas/ReadyCheck'
         exposes:
-          description: |-
-            Exposes are exported to the harness's environment: FACTORY_* names to values, typically
-            URLs inside the workspace (FACTORY_STACK_URL: http://localhost:8000). At most 20; no
-            name the runtime sets (ReservedEnvNames, FACTORY_VERSION_*).
+          description: 'Exposes are exported to the harness''s environment: FACTORY_* names to values, typically URLs inside the workspace (FACTORY_STACK_URL: http://localhost:8000). At most 20; no name the runtime sets (ReservedEnvNames, FACTORY_VERSION_*).'
           type: object
           maxProperties: 20
           additionalProperties:
@@ -3896,10 +3901,12 @@ components:
         - data
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Event
@@ -3943,10 +3950,7 @@ components:
           type: object
           additionalProperties: true
         effect:
-          description: |-
-            Effect is the idempotency key of the factory effect that created the event's object
-            (its Effect's spec.idempotencyKey), read from the object's hidden effect marker. Set
-            only on the event that creates the object, and only when the factory's own App wrote it.
+          description: Effect is the idempotency key of the factory effect that created the event's object (its Effect's spec.idempotencyKey), read from the object's hidden effect marker. Set only on the event that creates the object, and only when the factory's own App wrote it.
           type: string
         raw:
           description: Raw is the provider payload, kept for audit; never shown to rules.
@@ -3999,28 +4003,34 @@ components:
         - description: 'An expression: "{{ params.x }}" (substituted at catalog load) or "=CEL" (evaluated at runtime).'
           type: string
           pattern: ^=|\{\{[\s\S]*\}\}
-        - type: object
+        - description: HarnessRequest asks for a harness and config. Strings are patterns; it must fall inside the TaskSpec's constraints.
+          type: object
           required:
             - name
           properties:
             name:
+              description: Name is the harness asked for; a pattern.
               type: string
             config:
+              description: Config asks for a model and effort.
               type: object
               properties:
                 model:
+                  description: Model is the model asked for; a pattern or a list of them.
                   oneOf:
                     - type: string
                     - type: array
                       items:
                         type: string
                 reasoningEffort:
+                  description: ReasoningEffort is the effort asked for, from minimal, low, medium, high and max.
                   oneOf:
                     - type: string
                     - type: array
                       items:
                         type: string
                 prefer:
+                  description: Prefer orders candidate models when several match.
                   type: array
                   items:
                     type: string
@@ -4044,16 +4054,12 @@ components:
         repo:
           type: string
         readRepos:
-          description: |-
-            ReadRepos are the task's other repos, which it only reads. Each gets its own read-only
-            token (contents: read) at lease time, unless PublicReads is set.
+          description: 'ReadRepos are the task''s other repos, which it only reads. Each gets its own read-only token (contents: read) at lease time, unless PublicReads is set.'
           type: array
           items:
             type: string
         publicReads:
-          description: |-
-            PublicReads says the read repos are public (the TaskSpec's workspace.publicReads): the
-            agent clones them anonymously and they get no token.
+          description: 'PublicReads says the read repos are public (the TaskSpec''s workspace.publicReads): the agent clones them anonymously and they get no token.'
           type: boolean
         permissions:
           type: object
@@ -4074,10 +4080,13 @@ components:
         - workflow
       properties:
         providerRef:
+          description: ProviderRef names the Provider the workflow runs on.
           type: string
         repo:
+          description: Repo is the owner/repo holding the workflow.
           type: string
         workflow:
+          description: Workflow is the workflow file, e.g. agent.yml.
           type: string
       additionalProperties: false
     GitHubProviderSpec:
@@ -4091,6 +4100,7 @@ components:
         - identities
       properties:
         apiURL:
+          description: APIURL is the GitHub API's base URL; empty is api.github.com (set it for GHE).
           type: string
         webhook:
           $ref: '#/components/schemas/Webhook'
@@ -4112,10 +4122,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Group
@@ -4140,23 +4152,27 @@ components:
       x-go-type: v1alpha1.GroupSource
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: GroupSource is one source of members on one provider.
+      description: GroupSource is one source of members on one provider. Set exactly one of the sources.
       type: object
       required:
         - provider
       properties:
         provider:
+          description: Provider is the Provider the members are resolved on.
           type: string
         team:
+          description: Team is a GitHub team, org/team-slug.
           type: string
           minLength: 1
         orgRole:
           $ref: '#/components/schemas/OrgRole'
         users:
+          description: Users are logins, listed by hand.
           type: array
           items:
             type: string
         userGroup:
+          description: UserGroup is a Slack user group.
           type: string
           minLength: 1
       additionalProperties: false
@@ -4206,12 +4222,13 @@ components:
       x-go-type: v1alpha1.HarnessConstraint
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: HarnessConstraint bounds what a harness may run.
+      description: HarnessConstraint bounds what a harness may run. Strings are patterns.
       type: object
       required:
         - name
       properties:
         name:
+          description: Name is the harness, e.g. codex or claude; a pattern.
           type: string
         models:
           $ref: '#/components/schemas/StringOrList'
@@ -4239,9 +4256,7 @@ components:
           items:
             type: string
         defaultModel:
-          description: |-
-            DefaultModel is the model the harness uses when none is asked for; resolution prefers
-            it over the highest version (patterns LLD). Empty when the probe can't tell.
+          description: DefaultModel is the model the harness uses when none is asked for; resolution prefers it over the highest version (patterns LLD). Empty when the probe can't tell.
           type: string
         reasoningEffort:
           type: array
@@ -4269,7 +4284,7 @@ components:
       x-go-type: v1alpha1.HarnessQuota
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: HarnessQuota caps one harness of one agent.
+      description: HarnessQuota caps one harness of one agent. Days are UTC days; an unset key is no cap. A cap is checked before a run starts, so a run in flight can pass it.
       type: object
       properties:
         maxRunsPerDay:
@@ -4283,21 +4298,20 @@ components:
           description: MaxWeeklyPlanShare is the factory's share (0–1) of the plan's seven-day window.
           type: number
         maxConcurrent:
-          description: |-
-            MaxConcurrent caps the tasks of this harness leased, running or cancelling on this
-            agent at once. 0 is no cap.
+          description: MaxConcurrent caps the tasks of this harness leased, running or cancelling on this agent at once. 0 is no cap.
           type: integer
       additionalProperties: false
     HarnessRequest:
       x-go-type: v1alpha1.HarnessRequest
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: HarnessRequest asks for a harness and config.
+      description: HarnessRequest asks for a harness and config. Strings are patterns; it must fall inside the TaskSpec's constraints.
       type: object
       required:
         - name
       properties:
         name:
+          description: Name is the harness asked for; a pattern.
           type: string
         config:
           $ref: '#/components/schemas/HarnessConfig'
@@ -4346,7 +4360,7 @@ components:
       x-go-type: v1alpha1.HarnessUsage
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: HarnessUsage is a harness's use today.
+      description: HarnessUsage is a harness's use today. USD counts costUSD, else estimatedCostUSD.
       type: object
       required:
         - runs
@@ -4383,6 +4397,7 @@ components:
       type: object
       properties:
         type:
+          description: Type is the input's JSON type.
           type: string
           enum:
             - string
@@ -4392,10 +4407,13 @@ components:
             - object
             - array
         enum:
+          description: Enum are the values the input may take.
           type: array
           items: {}
-        default: {}
+        default:
+          description: Default is the value an input that isn't given takes.
         required:
+          description: Required inputs must be given by every dispatch.
           type: boolean
       additionalProperties: false
     Instructions:
@@ -4408,8 +4426,10 @@ components:
         - template
       properties:
         template:
+          description: Template is the prompt template's path under prompts/, e.g. prompts/implement.md.tmpl.
           type: string
         headless:
+          description: Headless runs the harness without interaction (the default).
           type: boolean
       additionalProperties: false
     LLMAuth:
@@ -4430,6 +4450,7 @@ components:
       type: object
       properties:
         matchLabels:
+          description: MatchLabels are labels an object must have, all of them.
           type: object
           additionalProperties:
             type: string
@@ -4449,8 +4470,10 @@ components:
         - operator
       properties:
         key:
+          description: Key is the label.
           type: string
         operator:
+          description: Operator is In, NotIn, Exists or DoesNotExist.
           type: string
           enum:
             - In
@@ -4458,6 +4481,7 @@ components:
             - Exists
             - DoesNotExist
         values:
+          description: Values are the label's values, for In and NotIn.
           type: array
           items:
             type: string
@@ -4474,13 +4498,14 @@ components:
         heartbeat:
           $ref: '#/components/schemas/Duration'
         maxTasksPerAgent:
+          description: MaxTasksPerAgent caps the tasks one agent holds at once.
           type: integer
       additionalProperties: false
     Lending:
       x-go-type: v1alpha1.Lending
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: 'Lending is the owner''s consent: what the agent may take.'
+      description: 'Lending is the owner''s consent: what the agent may take. Unlimited means any queue, any hour, no daily cap.'
       type: object
       properties:
         unlimited:
@@ -4514,30 +4539,19 @@ components:
       type: object
       properties:
         maxTurns:
+          description: MaxTurns caps the harness's turns.
           type: integer
         maxWallClock:
           $ref: '#/components/schemas/Duration'
         maxCostUSD:
+          description: MaxCostUSD caps the run's cost, in US dollars.
           type: number
         cpus:
-          description: |-
-            CPUs is the workspace VM's vCPUs for this task: at least 1, and hard-capped at the
-            agent's workspace.size.cpus. A larger request gets workspace.size.cpus, and the run says
-            so (a warning in the agent's log and a progress message with the requested and the
-            granted size). There is no budget or overcommit, by design: a task that needs more runs
-            on an agent whose workspace.size is that big (requires.labels can pick one). A smaller
-            value is taken as given: on tart the VM gets cpus vCPUs; on kata the container gets
-            max(cpus-1, 1) and Kata adds a vCPU of its own, so cpus 1 and cpus 2 both give a 2-vCPU
-            guest. Unset means the agent's size.
+          description: 'CPUs is the workspace VM''s vCPUs for this task: at least 1, and hard-capped at the agent''s workspace.size.cpus. A larger request gets workspace.size.cpus, and the run says so (a warning in the agent''s log and a progress message with the requested and the granted size). There is no budget or overcommit, by design: a task that needs more runs on an agent whose workspace.size is that big (requires.labels can pick one). A smaller value is taken as given: on tart the VM gets cpus vCPUs; on kata the container gets max(cpus-1, 1) and Kata adds a vCPU of its own, so cpus 1 and cpus 2 both give a 2-vCPU guest. Unset means the agent''s size.'
           type: integer
           minimum: 1
         memory:
-          description: |-
-            Memory is the workspace VM's memory for this task: a whole number of GiB in the form of
-            the agent's workspace.size.memory (e.g. "4Gi"), at least 2Gi on every driver (the minimum
-            workspace.size.memory has too), and hard-capped at the agent's workspace.size.memory as
-            cpus is: a larger request gets workspace.size.memory, and the run says so. A value in
-            between is taken as given. Unset means the agent's size.
+          description: 'Memory is the workspace VM''s memory for this task: a whole number of GiB in the form of the agent''s workspace.size.memory (e.g. "4Gi"), at least 2Gi on every driver (the minimum workspace.size.memory has too), and hard-capped at the agent''s workspace.size.memory as cpus is: a larger request gets workspace.size.memory, and the run says so. A value in between is taken as given. Unset means the agent''s size.'
           type: string
           pattern: ^([2-9]|[1-9][0-9]{1,5})Gi$
       additionalProperties: false
@@ -4584,6 +4598,7 @@ components:
         - to
       properties:
         template:
+          description: Template names the Template of the message.
           type: string
         to:
           type: array
@@ -4600,15 +4615,18 @@ components:
         - name
       properties:
         name:
+          description: Name is unique within its kind; references to the object use it.
           type: string
         labels:
+          description: 'Labels are key/value pairs selectors match, e.g. a rule''s pack: release.'
           type: object
           additionalProperties:
             type: string
         resourceVersion:
-          description: runtime kinds only
+          description: ResourceVersion is the store's version of a runtime object; catalog objects leave it unset.
           type: string
         createdAt:
+          description: CreatedAt is when a runtime object was stored; catalog objects leave it unset.
           type: string
           format: date-time
       additionalProperties: false
@@ -4616,7 +4634,7 @@ components:
       x-go-type: v1alpha1.ObjectRef
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: ObjectRef identifies a provider object, e.g.
+      description: ObjectRef identifies a provider object, e.g. {github-public, issue, compliance-framework/docs#42}.
       type: object
       required:
         - ref
@@ -4632,15 +4650,17 @@ components:
       x-go-type: v1alpha1.OrgRole
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: OrgRole selects the members of an org with a role, e.g.
+      description: OrgRole selects the members of an org with a role, e.g. the admins.
       type: object
       required:
         - org
         - role
       properties:
         org:
+          description: Org is the GitHub org.
           type: string
         role:
+          description: Role is the org role whose members are taken, e.g. admin.
           type: string
       additionalProperties: false
     OutputSpec:
@@ -4651,8 +4671,10 @@ components:
       type: object
       properties:
         schema:
+          description: Schema is the result's JSON Schema, a path under schemas/.
           type: string
         outcomes:
+          description: Outcomes are the values the result's outcome may take; rules read them as run.outcome.
           type: array
           items:
             type: string
@@ -4661,7 +4683,7 @@ components:
       x-go-type: v1alpha1.PlanShare
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: 'PlanShare is the factory''s share (0–1) of a plan window: the sum of its runs'' utilisation increase since the window last reset (resetsAt moved later).'
+      description: 'PlanShare is the factory''s share (0–1) of a plan window: the sum of its runs'' utilisation increase since the window last reset (resetsAt moved later). Highest is the highest reading counted in the window, so overlapping runs don''t count the same increase twice.'
       type: object
       required:
         - window
@@ -4722,10 +4744,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Pool
@@ -4744,6 +4768,7 @@ components:
         - type
       properties:
         type:
+          description: Type is the backend, e.g. github-actions.
           type: string
         githubActions:
           $ref: '#/components/schemas/GitHubActionsBackend'
@@ -4765,12 +4790,13 @@ components:
       x-go-type: v1alpha1.PoolSpec
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: PoolSpec is the spec of a Pool.
+      description: PoolSpec is the spec of a Pool. Backend, Image, Scaling and LLMAuth are for ephemeral pools.
       type: object
       required:
         - mode
       properties:
         mode:
+          description: Mode is registered (agents people lend) or ephemeral (agents a backend starts).
           type: string
           enum:
             - registered
@@ -4782,10 +4808,12 @@ components:
         require:
           $ref: '#/components/schemas/PoolRequirements'
         fairness:
+          description: 'Fairness orders agents that can take a task: prefer-limited (default) or prefer-unlimited.'
           type: string
         backend:
           $ref: '#/components/schemas/PoolBackend'
         image:
+          description: Image is the ephemeral agents' container image.
           type: string
         scaling:
           $ref: '#/components/schemas/Scaling'
@@ -4852,7 +4880,7 @@ components:
       x-go-type: v1alpha1.Provider
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: Provider says how to connect to one provider instance.
+      description: Provider says how to connect to one provider instance. It never holds secrets inline.
       type: object
       required:
         - kind
@@ -4860,10 +4888,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Provider
@@ -4880,10 +4910,12 @@ components:
       type: object
       properties:
         orgs:
+          description: Orgs are the GitHub orgs the provider covers.
           type: array
           items:
             type: string
         channels:
+          description: Channels are the Slack channels the provider covers.
           type: array
           items:
             type: string
@@ -4898,6 +4930,7 @@ components:
         - type
       properties:
         type:
+          description: 'Type is the provider adapter: github or slack.'
           type: string
           enum:
             - github
@@ -4944,10 +4977,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Queue
@@ -4966,10 +5001,13 @@ components:
         - pool
       properties:
         pool:
+          description: Pool names the Pool whose agents take the queue's tasks.
           type: string
         concurrency:
+          description: Concurrency caps the queue's running tasks; 0 is unlimited.
           type: integer
         priority:
+          description: Priority orders queues of one pool, highest first.
           type: integer
         budget:
           $ref: '#/components/schemas/Budget'
@@ -5027,16 +5065,11 @@ components:
         - task
       properties:
         task:
-          description: |-
-            Task is the id of the task to redispatch: a literal id or "=CEL" giving one, e.g.
-            "=item.state.escalatedTask".
+          description: 'Task is the id of the task to redispatch: a literal id or "=CEL" giving one, e.g. "=item.state.escalatedTask".'
           type: string
           minLength: 1
         guidance:
-          description: |-
-            Guidance is optional direction for the model: "=CEL" giving a string, or a list of
-            comments in event.comments' shape (DiscussionComment), which the dispatcher renders as
-            the discussion; any other string is the text itself.
+          description: 'Guidance is optional direction for the model: "=CEL" giving a string, or a list of comments in event.comments'' shape (DiscussionComment), which the dispatcher renders as the discussion; any other string is the text itself.'
           type: string
       additionalProperties: false
     RepoMount:
@@ -5052,6 +5085,7 @@ components:
           description: Ref is owner/repo@ref, or "=CEL".
           type: string
         mode:
+          description: Mode is ro (read-only) or rw (the task's one writable repo).
           type: string
           enum:
             - ro
@@ -5065,6 +5099,7 @@ components:
       type: object
       properties:
         labels:
+          description: Labels are the agent labels the task needs, e.g. arch=arm64.
           type: array
           items:
             type: string
@@ -5073,7 +5108,7 @@ components:
       x-go-type: v1alpha1.Result
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: Result is what an agent reports when a run completes.
+      description: Result is what an agent reports when a run completes. Spec-specific fields go under Data and are validated by the TaskSpec's output schema.
       type: object
       required:
         - task
@@ -5137,10 +5172,7 @@ components:
         usage:
           $ref: '#/components/schemas/Usage'
         planUsage:
-          description: |-
-            PlanUsage is the plan's utilisation the harness reported during the run, per window,
-            when it reports one: the dispatcher sums last − first of seven_day into the agent's
-            weekly plan share.
+          description: 'PlanUsage is the plan''s utilisation the harness reported during the run, per window, when it reports one: the dispatcher sums last − first of seven_day into the agent''s weekly plan share.'
           type: array
           items:
             $ref: '#/components/schemas/PlanUsage'
@@ -5167,8 +5199,10 @@ components:
         - max
       properties:
         max:
+          description: Max is how many times a task is retried.
           type: integer
         on:
+          description: 'On are the failures retried: agent-lost, infra-failure.'
           type: array
           items:
             type: string
@@ -5177,7 +5211,7 @@ components:
       x-go-type: v1alpha1.Rule
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: Rule is when and what.
+      description: 'Rule is when and what. It has no scope: the RuleSets that select it decide where it applies.'
       type: object
       required:
         - kind
@@ -5185,10 +5219,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Rule
@@ -5205,12 +5241,14 @@ components:
       type: object
       properties:
         refs:
+          description: Refs are rules selected by name.
           type: array
           items:
             type: string
         selector:
           $ref: '#/components/schemas/LabelSelector'
         exclude:
+          description: Exclude are rule names taken out of the selection.
           type: array
           items:
             type: string
@@ -5219,7 +5257,7 @@ components:
       x-go-type: v1alpha1.RuleSet
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: 'RuleSet is where rules apply: it binds provider instances, sets the scope, selects rules and overrides their params.'
+      description: 'RuleSet is where rules apply: it binds provider instances, sets the scope, selects rules and overrides their params. Rules only fire through a RuleSet.'
       type: object
       required:
         - kind
@@ -5227,10 +5265,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - RuleSet
@@ -5268,9 +5308,7 @@ components:
         budget:
           $ref: '#/components/schemas/Budget'
         order:
-          description: |-
-            Order breaks ties between RuleSets: rules of equal priority are evaluated in the
-            order of their RuleSets' order, lowest first, then by RuleSet name. Default 0.
+          description: 'Order breaks ties between RuleSets: rules of equal priority are evaluated in the order of their RuleSets'' order, lowest first, then by RuleSet name. Default 0.'
           type: integer
         stateKeys:
           description: StateKeys, when declared, are the only keys `set` may write.
@@ -5278,11 +5316,7 @@ components:
           items:
             type: string
         stateValues:
-          description: |-
-            StateValues are the values a state key may hold, by key: `set` literals and where
-            comparisons (item.state.<key> == '<value>') must use one of them. A key without
-            declared values is unconstrained. With stateKeys declared, every key here is one of
-            them.
+          description: 'StateValues are the values a state key may hold, by key: `set` literals and where comparisons (item.state.<key> == ''<value>'') must use one of them. A key without declared values is unconstrained. With stateKeys declared, every key here is one of them.'
           type: object
           additionalProperties:
             type: array
@@ -5305,16 +5339,12 @@ components:
         - actions
       properties:
         ruleSet:
+          description: RuleSet ties a standalone rule to one RuleSet, which then selects it; most rules leave it unset and are selected by label.
           type: string
         providerSelector:
           $ref: '#/components/schemas/LabelSelector'
         on:
-          description: |-
-            On are the event types the rule listens on. ["*"] (AnyEvent, alone) is every event type
-            some other rule of the catalog listens on, minus Except: a gate such as closed-gate
-            covers new event types without a hand-kept list. A wildcard rule is a candidate only
-            alongside a rule that names the event type, so it never makes an event worth
-            evaluating on its own.
+          description: 'On are the event types the rule listens on. ["*"] (AnyEvent, alone) is every event type some other rule of the catalog listens on, minus Except: a gate such as closed-gate covers new event types without a hand-kept list. A wildcard rule is a candidate only alongside a rule that names the event type, so it never makes an event worth evaluating on its own.'
           type: array
           items:
             anyOf:
@@ -5324,9 +5354,7 @@ components:
                 enum:
                   - '*'
         except:
-          description: |-
-            Except are the event types a wildcard rule (on: ["*"]) does not listen on; only with
-            on: ["*"].
+          description: 'Except are the event types a wildcard rule (on: ["*"]) does not listen on; only with on: ["*"].'
           type: array
           items:
             $ref: '#/components/schemas/EventType'
@@ -5334,13 +5362,12 @@ components:
           description: Where is CEL over event, actor, item, run, approval, provider, params, now.
           type: string
         vars:
-          description: |-
-            Vars are named CEL expressions over the same variables as where, usable as
-            vars.<name> in where and in "=" action values. A var can't use another var.
+          description: Vars are named CEL expressions over the same variables as where, usable as vars.<name> in where and in "=" action values. A var can't use another var.
           type: object
           additionalProperties:
             type: string
         params:
+          description: Params are the rule's declared params and their defaults, used as {{ params.<name> }}; RuleSets override them.
           type: object
           additionalProperties: true
         actions:
@@ -5348,10 +5375,7 @@ components:
           items:
             $ref: '#/components/schemas/Action'
         phase:
-          description: |-
-            Phase places the rule in the evaluation order: gate, record, act, then notify. Each
-            phase is a band of priorities (PhaseBand); without a priority, the rule gets the band's
-            default.
+          description: 'Phase places the rule in the evaluation order: gate, record, act, then notify. Each phase is a band of priorities (PhaseBand); without a priority, the rule gets the band''s default.'
           type: string
           enum:
             - gate
@@ -5359,11 +5383,10 @@ components:
             - act
             - notify
         priority:
-          description: |-
-            Priority orders rules, highest first: with a phase, within the phase's band (0 is unset);
-            without one, as it is.
+          description: 'Priority orders rules, highest first: with a phase, within the phase''s band (0 is unset); without one, as it is.'
           type: integer
         final:
+          description: 'Final stops the evaluation when the rule matches: the rules after it don''t run.'
           type: boolean
         debounce:
           $ref: '#/components/schemas/Debounce'
@@ -5383,10 +5406,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Run
@@ -5449,9 +5474,7 @@ components:
         transcriptRef:
           type: string
         environmentLogRef:
-          description: |-
-            EnvironmentLogRef is set once the agent uploaded the workspace's environment log (the
-            TaskSpec environment's scripts' output, redacted).
+          description: EnvironmentLogRef is set once the agent uploaded the workspace's environment log (the TaskSpec environment's scripts' output, redacted).
           type: string
         usage:
           $ref: '#/components/schemas/Usage'
@@ -5472,8 +5495,10 @@ components:
         - max
       properties:
         min:
+          description: Min is the fewest agents kept running.
           type: integer
         max:
+          description: Max is the most agents running at once.
           type: integer
       additionalProperties: false
     Scope:
@@ -5484,18 +5509,22 @@ components:
       type: object
       properties:
         repos:
+          description: Repos are owner/repo globs the RuleSet covers.
           type: array
           items:
             type: string
         exclude:
+          description: Exclude are repo globs taken out of repos.
           type: array
           items:
             type: string
         channels:
+          description: Channels are the Slack channels the RuleSet covers.
           type: array
           items:
             type: string
         branches:
+          description: Branches are branch globs the RuleSet covers; empty is every branch.
           type: array
           items:
             type: string
@@ -5504,33 +5533,39 @@ components:
       x-go-type: v1alpha1.SecretRef
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: SecretRef points at a secret held outside the catalog.
+      description: SecretRef points at a secret held outside the catalog. Secrets are never inline.
       type: object
       required:
         - name
         - key
       properties:
         name:
+          description: Name is the secret's name in the dispatcher's secret store.
           type: string
         key:
+          description: Key is the entry within the secret.
           type: string
       additionalProperties: false
     SkillRef:
       x-go-type: v1alpha1.SkillRef
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: SkillRef pins skills from a skills repo.
+      description: SkillRef pins skills from a skills repo. Commit is filled in on a Task.
       type: object
       required:
         - source
       properties:
         source:
+          description: Source is the skills repository, a name or a URL.
           type: string
         ref:
+          description: Ref is the tag or branch of the skills repository.
           type: string
         commit:
+          description: Commit is the commit Ref resolved to; the dispatcher fills it on a Task.
           type: string
         use:
+          description: Use are the skills the task loads; empty is all of them.
           type: array
           items:
             type: string
@@ -5543,6 +5578,7 @@ components:
       type: object
       properties:
         mode:
+          description: Mode is how the dispatcher connects to Slack (future).
           type: string
         appTokenRef:
           $ref: '#/components/schemas/SecretRef'
@@ -5584,10 +5620,13 @@ components:
       type: object
       properties:
         provider:
+          description: Provider names the Provider the task acts on; default the event's.
           type: string
         repo:
+          description: Repo is the owner/repo the task acts on; default the event's.
           type: string
         ref:
+          description: Ref is the git ref the task starts from.
           type: string
       additionalProperties: false
     Task:
@@ -5602,10 +5641,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Task
@@ -5620,7 +5661,7 @@ components:
       x-go-type: v1alpha1.TaskCredentials
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: TaskCredentials are the credentials a task gets.
+      description: 'TaskCredentials are the credentials a task gets. LLM is always "agent-local": the factory never sees LLM credentials.'
       type: object
       properties:
         git:
@@ -5639,9 +5680,7 @@ components:
         - text
       properties:
         source:
-          description: |-
-            Source is command (the redispatch command: the Factory UI or API) or rule (a
-            redispatch action, e.g. the maintainers' discussion when needs-human was removed).
+          description: 'Source is command (the redispatch command: the Factory UI or API) or rule (a redispatch action, e.g. the maintainers'' discussion when needs-human was removed).'
           type: string
           enum:
             - command
@@ -5758,10 +5797,7 @@ components:
         environment:
           $ref: '#/components/schemas/EnvironmentSpec'
         versions:
-          description: |-
-            Versions are the environment's component versions, resolved at compile time from
-            environment.versions (component name -> version). The workspace runtime exports each as
-            FACTORY_VERSION_<COMPONENT>, so a Redispatch re-resolves explicitly.
+          description: Versions are the environment's component versions, resolved at compile time from environment.versions (component name -> version). The workspace runtime exports each as FACTORY_VERSION_<COMPONENT>, so a Redispatch re-resolves explicitly.
           type: object
           maxProperties: 50
           additionalProperties:
@@ -5783,10 +5819,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - TaskSpec
@@ -5813,10 +5851,11 @@ components:
       x-go-type: v1alpha1.TaskSpecSpec
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: TaskSpecSpec is the spec of a TaskSpec.
+      description: TaskSpecSpec is the spec of a TaskSpec. String fields that depend on inputs may be "=CEL".
       type: object
       properties:
         description:
+          description: Description says what the task does, for people reading the catalog.
           type: string
         inputs:
           description: Inputs are the declared, typed inputs that dispatch.inputs must satisfy.
@@ -5836,8 +5875,10 @@ components:
         workspace:
           $ref: '#/components/schemas/Workspace'
         identity:
+          description: 'Identity is the factory identity the task acts as: author or reviewer.'
           type: string
         permissions:
+          description: 'Permissions are the provider token''s permissions, e.g. contents: write.'
           type: object
           additionalProperties:
             type: string
@@ -5852,7 +5893,7 @@ components:
       x-go-type: v1alpha1.TaskStatus
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: TaskStatus is a Task's status.
+      description: TaskStatus is a Task's status. Agent is null until the task is leased.
       type: object
       required:
         - phase
@@ -5866,9 +5907,7 @@ components:
         reason:
           type: string
         reasonDetail:
-          description: |-
-            ReasonDetail is a human sentence for a pending task's reason: for git-credential, the
-            App identity, the repo and the fix.
+          description: 'ReasonDetail is a human sentence for a pending task''s reason: for git-credential, the App identity, the repo and the fix.'
           type: string
         attempts:
           type: integer
@@ -5888,10 +5927,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - Template
@@ -5927,6 +5968,7 @@ components:
         - bodies
       properties:
         bodies:
+          description: 'Bodies are the message text by provider type: github or slack.'
           type: object
           additionalProperties:
             $ref: '#/components/schemas/TemplateBody'
@@ -5935,31 +5977,36 @@ components:
       x-go-type: v1alpha1.TrustRule
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: TrustRule maps actors to a trust tier.
+      description: TrustRule maps actors to a trust tier. The matchers are ANDed; a rule with none matches anyone.
       type: object
       required:
         - tier
       properties:
         tier:
+          description: Tier is the actor.tier this rule resolves to, e.g. maintainer, contributor or anyone.
           type: string
         group:
+          description: Group matches the members of this Group.
           type: string
         authorAssociation:
+          description: AuthorAssociation matches GitHub's author association, e.g. CONTRIBUTOR or COLLABORATOR.
           type: array
           items:
             type: string
         bots:
+          description: Bots matches these bot logins, e.g. dependabot[bot].
           type: array
           items:
             type: string
         workspaceMember:
+          description: WorkspaceMember matches members of the Slack workspace.
           type: boolean
       additionalProperties: false
     Usage:
       x-go-type: v1alpha1.Usage
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: Usage is what a run consumed.
+      description: Usage is what a run consumed. CostUSD is null unless the run is billed by an API key (subscription and selfHosted runs carry none). EstimatedCostUSD is what a subscription run would have cost, when the harness reports it; omitted otherwise.
       type: object
       required:
         - inputTokens
@@ -5990,18 +6037,14 @@ components:
         - from
       properties:
         from:
-          description: |-
-            From is latest (each component's latest final release), inputs (a map in the task's
-            inputs) or train (a release-train reference in the task's inputs).
+          description: From is latest (each component's latest final release), inputs (a map in the task's inputs) or train (a release-train reference in the task's inputs).
           type: string
           enum:
             - latest
             - inputs
             - train
         input:
-          description: |-
-            Input names the TaskSpec input that holds the map (inputs) or the train reference
-            (train). Required for those two, forbidden for latest.
+          description: Input names the TaskSpec input that holds the map (inputs) or the train reference (train). Required for those two, forbidden for latest.
           type: string
       additionalProperties: false
     Webhook:
@@ -6015,6 +6058,7 @@ components:
         - secretRef
       properties:
         path:
+          description: Path is where the dispatcher mounts the provider's webhook, e.g. /hooks/github-public.
           type: string
         secretRef:
           $ref: '#/components/schemas/SecretRef'
@@ -6031,10 +6075,12 @@ components:
         - spec
       properties:
         apiVersion:
+          description: APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
           type: string
           enum:
             - factory.ccf.dev/v1alpha1
         kind:
+          description: Kind is the object's kind, e.g. Rule or TaskSpec.
           type: string
           enum:
             - WorkItem
@@ -6124,18 +6170,15 @@ components:
           items:
             $ref: '#/components/schemas/RepoMount'
         checkout:
+          description: 'Checkout is how the target repo is checked out when no repo is rw: read-only, or rebase-only (writable, for merges).'
           type: string
         publicReads:
-          description: |-
-            PublicReads lets the agent clone public repos anonymously at runtime, and says the ro
-            repos are public: they are cloned anonymously and get no read-only token.
+          description: 'PublicReads lets the agent clone public repos anonymously at runtime, and says the ro repos are public: they are cloned anonymously and get no read-only token.'
           type: boolean
         environment:
           $ref: '#/components/schemas/EnvironmentSpec'
         environmentRef:
-          description: |-
-            EnvironmentRef names a catalog Environment to use as environment, which it excludes.
-            The catalog loader resolves it, so the Task is the same as with the environment inline.
+          description: EnvironmentRef names a catalog Environment to use as environment, which it excludes. The catalog loader resolves it, so the Task is the same as with the environment inline.
           type: string
       additionalProperties: false
     # ---- END GENERATED ------------------------------------------------------------------------

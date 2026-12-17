@@ -5,7 +5,8 @@
     "AppIdentity": {
       "properties": {
         "appID": {
-          "type": "integer"
+          "type": "integer",
+          "description": "AppID is the GitHub App's numeric ID."
         },
         "privateKeyRef": {
           "$ref": "#/$defs/SecretRef"
@@ -16,7 +17,8 @@
       "required": [
         "appID",
         "privateKeyRef"
-      ]
+      ],
+      "description": "AppIdentity is a GitHub App."
     },
     "Duration": {
       "type": "string",
@@ -25,7 +27,8 @@
     "GitHubProviderSpec": {
       "properties": {
         "apiURL": {
-          "type": "string"
+          "type": "string",
+          "description": "APIURL is the GitHub API's base URL; empty is api.github.com (set it for GHE)."
         },
         "webhook": {
           "$ref": "#/$defs/Webhook"
@@ -34,7 +37,8 @@
           "additionalProperties": {
             "$ref": "#/$defs/AppIdentity"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Identities are the GitHub Apps this provider can act as, by role (author, reviewer)."
         }
       },
       "additionalProperties": false,
@@ -42,32 +46,38 @@
       "required": [
         "webhook",
         "identities"
-      ]
+      ],
+      "description": "GitHubProviderSpec is the connection to a GitHub (or GHE) instance."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Name is unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Labels are key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
-          "type": "string"
+          "type": "string",
+          "description": "ResourceVersion is the store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "CreatedAt is when a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes)."
     },
     "ProviderScope": {
       "properties": {
@@ -75,17 +85,20 @@
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Orgs are the GitHub orgs the provider covers."
         },
         "channels": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Channels are the Slack channels the provider covers."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "ProviderScope bounds what a provider instance covers."
     },
     "ProviderSpec": {
       "properties": {
@@ -94,7 +107,8 @@
           "enum": [
             "github",
             "slack"
-          ]
+          ],
+          "description": "Type is the provider adapter: github or slack."
         },
         "github": {
           "$ref": "#/$defs/GitHubProviderSpec"
@@ -103,13 +117,15 @@
           "$ref": "#/$defs/SlackProviderSpec"
         },
         "scope": {
-          "$ref": "#/$defs/ProviderScope"
+          "$ref": "#/$defs/ProviderScope",
+          "description": "Scope is the outer bound of what the factory sees; RuleSets can only narrow it."
         },
         "trust": {
           "items": {
             "$ref": "#/$defs/TrustRule"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Trust resolves actor.tier; the first matching rule wins."
         },
         "resync": {
           "$ref": "#/$defs/ResyncPolicy"
@@ -119,7 +135,8 @@
       "type": "object",
       "required": [
         "type"
-      ]
+      ],
+      "description": "ProviderSpec is the spec of a Provider."
     },
     "ResyncPolicy": {
       "properties": {
@@ -131,15 +148,18 @@
       "type": "object",
       "required": [
         "every"
-      ]
+      ],
+      "description": "ResyncPolicy says how often the provider's objects are re-observed."
     },
     "SecretRef": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Name is the secret's name in the dispatcher's secret store."
         },
         "key": {
-          "type": "string"
+          "type": "string",
+          "description": "Key is the entry within the secret."
         }
       },
       "additionalProperties": false,
@@ -147,12 +167,14 @@
       "required": [
         "name",
         "key"
-      ]
+      ],
+      "description": "SecretRef points at a secret held outside the catalog. Secrets are never inline."
     },
     "SlackProviderSpec": {
       "properties": {
         "mode": {
-          "type": "string"
+          "type": "string",
+          "description": "Mode is how the dispatcher connects to Slack (future)."
         },
         "appTokenRef": {
           "$ref": "#/$defs/SecretRef"
@@ -162,42 +184,50 @@
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "SlackProviderSpec is the connection to a Slack workspace (future)."
     },
     "TrustRule": {
       "properties": {
         "tier": {
-          "type": "string"
+          "type": "string",
+          "description": "Tier is the actor.tier this rule resolves to, e.g. maintainer, contributor or anyone."
         },
         "group": {
-          "type": "string"
+          "type": "string",
+          "description": "Group matches the members of this Group."
         },
         "authorAssociation": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "AuthorAssociation matches GitHub's author association, e.g. CONTRIBUTOR or COLLABORATOR."
         },
         "bots": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Bots matches these bot logins, e.g. dependabot[bot]."
         },
         "workspaceMember": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "WorkspaceMember matches members of the Slack workspace."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "tier"
-      ]
+      ],
+      "description": "TrustRule maps actors to a trust tier. The matchers are ANDed; a rule with none matches anyone."
     },
     "Webhook": {
       "properties": {
         "path": {
-          "type": "string"
+          "type": "string",
+          "description": "Path is where the dispatcher mounts the provider's webhook, e.g. /hooks/github-public."
         },
         "secretRef": {
           "$ref": "#/$defs/SecretRef"
@@ -208,17 +238,20 @@
       "required": [
         "path",
         "secretRef"
-      ]
+      ],
+      "description": "Webhook is where the provider's webhook is mounted, and the secret that signs it."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
-      "const": "factory.ccf.dev/v1alpha1"
+      "const": "factory.ccf.dev/v1alpha1",
+      "description": "APIVersion is factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
-      "const": "Provider"
+      "const": "Provider",
+      "description": "Kind is the object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
       "$ref": "#/$defs/ObjectMeta"
@@ -234,5 +267,6 @@
     "metadata",
     "spec"
   ],
-  "title": "Provider"
+  "title": "Provider",
+  "description": "Provider says how to connect to one provider instance. It never holds secrets inline."
 }

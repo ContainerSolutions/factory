@@ -16,7 +16,8 @@
       "type": "object",
       "required": [
         "ttl"
-      ]
+      ],
+      "description": "GroupCache says how long resolved members are cached."
     },
     "GroupSource": {
       "oneOf": [
@@ -43,11 +44,13 @@
       ],
       "properties": {
         "provider": {
-          "type": "string"
+          "type": "string",
+          "description": "Provider is the Provider the members are resolved on."
         },
         "team": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Team is a GitHub team, org/team-slug."
         },
         "orgRole": {
           "$ref": "#/$defs/OrgRole"
@@ -56,18 +59,21 @@
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Users are logins, listed by hand."
         },
         "userGroup": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "UserGroup is a Slack user group."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "provider"
-      ]
+      ],
+      "description": "GroupSource is one source of members on one provider. Set exactly one of the sources."
     },
     "GroupSpec": {
       "properties": {
@@ -85,40 +91,48 @@
       "type": "object",
       "required": [
         "members"
-      ]
+      ],
+      "description": "GroupSpec is the spec of a Group."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Name is unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Labels are key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
-          "type": "string"
+          "type": "string",
+          "description": "ResourceVersion is the store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "CreatedAt is when a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes)."
     },
     "OrgRole": {
       "properties": {
         "org": {
-          "type": "string"
+          "type": "string",
+          "description": "Org is the GitHub org."
         },
         "role": {
-          "type": "string"
+          "type": "string",
+          "description": "Role is the org role whose members are taken, e.g. admin."
         }
       },
       "additionalProperties": false,
@@ -126,17 +140,20 @@
       "required": [
         "org",
         "role"
-      ]
+      ],
+      "description": "OrgRole selects the members of an org with a role, e.g. the admins."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
-      "const": "factory.ccf.dev/v1alpha1"
+      "const": "factory.ccf.dev/v1alpha1",
+      "description": "APIVersion is factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
-      "const": "Group"
+      "const": "Group",
+      "description": "Kind is the object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
       "$ref": "#/$defs/ObjectMeta"
@@ -152,5 +169,6 @@
     "metadata",
     "spec"
   ],
-  "title": "Group"
+  "title": "Group",
+  "description": "Group is a named set of people, resolved per provider."
 }

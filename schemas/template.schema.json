@@ -5,27 +5,32 @@
     "ObjectMeta": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Name is unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Labels are key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
-          "type": "string"
+          "type": "string",
+          "description": "ResourceVersion is the store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "CreatedAt is when a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes)."
     },
     "TemplateBody": {
       "oneOf": [
@@ -61,24 +66,28 @@
               "slack"
             ]
           },
-          "type": "object"
+          "type": "object",
+          "description": "Bodies are the message text by provider type: github or slack."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "bodies"
-      ]
+      ],
+      "description": "TemplateSpec is the spec of a Template."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
-      "const": "factory.ccf.dev/v1alpha1"
+      "const": "factory.ccf.dev/v1alpha1",
+      "description": "APIVersion is factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
-      "const": "Template"
+      "const": "Template",
+      "description": "Kind is the object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
       "$ref": "#/$defs/ObjectMeta"
@@ -94,5 +103,6 @@
     "metadata",
     "spec"
   ],
-  "title": "Template"
+  "title": "Template",
+  "description": "Template is the text of notifications and approval prompts, one body per provider type."
 }

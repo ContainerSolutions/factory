@@ -8,7 +8,8 @@
           "$ref": "#/$defs/SecretRef"
         },
         "owners": {
-          "type": "string"
+          "type": "string",
+          "description": "Owners is the Group of the people expected to lend agents here (informational: the admin who mints an enrollment names its owner)."
         }
       },
       "additionalProperties": false,
@@ -16,7 +17,8 @@
       "required": [
         "tokenRef",
         "owners"
-      ]
+      ],
+      "description": "Admission marks a registered pool that takes enrollments (P1 §6): an admin mints them with createEnrollment, naming each agent's owner. Since P1 phase 6 the dispatcher reads neither field: TokenRef was the removed join token's secret, and Owners, shown in the UI, is informational (who is expected to lend agents here)."
     },
     "Duration": {
       "type": "string",
@@ -25,13 +27,16 @@
     "GitHubActionsBackend": {
       "properties": {
         "providerRef": {
-          "type": "string"
+          "type": "string",
+          "description": "ProviderRef names the Provider the workflow runs on."
         },
         "repo": {
-          "type": "string"
+          "type": "string",
+          "description": "Repo is the owner/repo holding the workflow."
         },
         "workflow": {
-          "type": "string"
+          "type": "string",
+          "description": "Workflow is the workflow file, e.g. agent.yml."
         }
       },
       "additionalProperties": false,
@@ -40,7 +45,8 @@
         "providerRef",
         "repo",
         "workflow"
-      ]
+      ],
+      "description": "GitHubActionsBackend runs agents as a workflow."
     },
     "LLMAuth": {
       "properties": {
@@ -49,7 +55,8 @@
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "LLMAuth is the LLM credential ephemeral agents use."
     },
     "LeasePolicy": {
       "properties": {
@@ -60,41 +67,49 @@
           "$ref": "#/$defs/Duration"
         },
         "maxTasksPerAgent": {
-          "type": "integer"
+          "type": "integer",
+          "description": "MaxTasksPerAgent caps the tasks one agent holds at once."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "LeasePolicy sets lease timing."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Name is unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Labels are key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
-          "type": "string"
+          "type": "string",
+          "description": "ResourceVersion is the store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "CreatedAt is when a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes)."
     },
     "PoolBackend": {
       "properties": {
         "type": {
-          "type": "string"
+          "type": "string",
+          "description": "Type is the backend, e.g. github-actions."
         },
         "githubActions": {
           "$ref": "#/$defs/GitHubActionsBackend"
@@ -104,7 +119,8 @@
       "type": "object",
       "required": [
         "type"
-      ]
+      ],
+      "description": "PoolBackend runs ephemeral agents."
     },
     "PoolRequirements": {
       "properties": {
@@ -112,11 +128,13 @@
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Harnesses: any of."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "PoolRequirements is the minimum an agent must offer to join."
     },
     "PoolSpec": {
       "properties": {
@@ -125,7 +143,8 @@
           "enum": [
             "registered",
             "ephemeral"
-          ]
+          ],
+          "description": "Mode is registered (agents people lend) or ephemeral (agents a backend starts)."
         },
         "admission": {
           "$ref": "#/$defs/Admission"
@@ -137,13 +156,15 @@
           "$ref": "#/$defs/PoolRequirements"
         },
         "fairness": {
-          "type": "string"
+          "type": "string",
+          "description": "Fairness orders agents that can take a task: prefer-limited (default) or prefer-unlimited."
         },
         "backend": {
           "$ref": "#/$defs/PoolBackend"
         },
         "image": {
-          "type": "string"
+          "type": "string",
+          "description": "Image is the ephemeral agents' container image."
         },
         "scaling": {
           "$ref": "#/$defs/Scaling"
@@ -156,15 +177,18 @@
       "type": "object",
       "required": [
         "mode"
-      ]
+      ],
+      "description": "PoolSpec is the spec of a Pool. Backend, Image, Scaling and LLMAuth are for ephemeral pools."
     },
     "Scaling": {
       "properties": {
         "min": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Min is the fewest agents kept running."
         },
         "max": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Max is the most agents running at once."
         }
       },
       "additionalProperties": false,
@@ -172,15 +196,18 @@
       "required": [
         "min",
         "max"
-      ]
+      ],
+      "description": "Scaling bounds an ephemeral pool's size."
     },
     "SecretRef": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Name is the secret's name in the dispatcher's secret store."
         },
         "key": {
-          "type": "string"
+          "type": "string",
+          "description": "Key is the entry within the secret."
         }
       },
       "additionalProperties": false,
@@ -188,17 +215,20 @@
       "required": [
         "name",
         "key"
-      ]
+      ],
+      "description": "SecretRef points at a secret held outside the catalog. Secrets are never inline."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
-      "const": "factory.ccf.dev/v1alpha1"
+      "const": "factory.ccf.dev/v1alpha1",
+      "description": "APIVersion is factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
-      "const": "Pool"
+      "const": "Pool",
+      "description": "Kind is the object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
       "$ref": "#/$defs/ObjectMeta"
@@ -214,5 +244,6 @@
     "metadata",
     "spec"
   ],
-  "title": "Pool"
+  "title": "Pool",
+  "description": "Pool is who takes tasks out of queues and how capacity scales."
 }

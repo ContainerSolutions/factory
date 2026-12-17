@@ -1794,7 +1794,7 @@ export interface components {
             /** @description Member of the `maintainers` Group; may send commands. */
             isAdmin: boolean;
         };
-        /** @description Action is a tagged union: exactly one member is set. */
+        /** @description Action is a tagged union: exactly one member is set. String values starting with "=" are CEL evaluated at runtime; "{{ params.x }}" is substituted at catalog load. */
         Action: {
             dispatch?: components["schemas"]["DispatchAction"];
             /** @description Set updates work-item state keys; values are literals or "=CEL". */
@@ -1818,20 +1818,23 @@ export interface components {
             /** @description Identity is the factory identity (author, reviewer) when IsFactory. */
             identity?: string;
         };
-        /** @description Admission marks a registered pool that takes enrollments (P1 §6): an admin mints them with createEnrollment, naming each agent's owner. */
+        /** @description Admission marks a registered pool that takes enrollments (P1 §6): an admin mints them with createEnrollment, naming each agent's owner. Since P1 phase 6 the dispatcher reads neither field: TokenRef was the removed join token's secret, and Owners, shown in the UI, is informational (who is expected to lend agents here). */
         Admission: {
             tokenRef: components["schemas"]["SecretRef"];
-            /**
-             * @description Owners is the Group of the people expected to lend agents here (informational: the
-             *     admin who mints an enrollment names its owner).
-             */
+            /** @description Owners is the Group of the people expected to lend agents here (informational: the admin who mints an enrollment names its owner). */
             owners: string;
         };
         /** @description Agent is a registered worker. */
         Agent: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
-            /** @enum {string} */
+            /**
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec.
+             * @enum {string}
+             */
             kind: "Agent";
             metadata: components["schemas"]["ObjectMeta"];
             spec: components["schemas"]["AgentSpec"];
@@ -1855,7 +1858,7 @@ export interface components {
             capabilities: components["schemas"]["AgentCapabilities"];
             lending?: components["schemas"]["Lending"];
         };
-        /** @description AgentStatus is the agent's state. */
+        /** @description AgentStatus is the agent's state. ThrottledUntil is null unless the harness reported plan limits. */
         AgentStatus: {
             phase: components["schemas"]["AgentPhase"];
             /** Format: date-time */
@@ -1864,10 +1867,7 @@ export interface components {
             lastHeartbeat?: string;
             running?: string[];
             today?: components["schemas"]["AgentUsage"];
-            /**
-             * @description Harnesses is each offered harness's state, by name: its throttle and its use against
-             *     its quota.
-             */
+            /** @description Harnesses is each offered harness's state, by name: its throttle and its use against its quota. */
             harnesses?: {
                 [key: string]: components["schemas"]["HarnessStatus"];
             };
@@ -1879,6 +1879,7 @@ export interface components {
         };
         /** @description AppIdentity is a GitHub App. */
         AppIdentity: {
+            /** @description AppID is the GitHub App's numeric ID. */
             appID: number;
             privateKeyRef: components["schemas"]["SecretRef"];
         };
@@ -1892,15 +1893,17 @@ export interface components {
             name: string;
             phase: components["schemas"]["ApprovalPhase"];
         };
-        /** @description ApprovalSpec is what is asked, of whom. */
+        /** @description ApprovalSpec is what is asked, of whom. It is also the payload of the requestApproval action. */
         ApprovalSpec: {
             /** @description Name is what rules test: approval.name == 'implement'. */
             name: string;
             /** @description Approvers is a Group. */
             approvers: string;
+            /** @description Quorum is how many approvers must approve; default 1. */
             quorum?: number;
             /** @description Via is where it's presented and answers are accepted. */
             via?: string[];
+            /** @description Template names the Template of the approval prompt. */
             template?: string;
             expires?: components["schemas"]["Duration"];
         };
@@ -1916,17 +1919,23 @@ export interface components {
         };
         /** @description BudgetLimit is one budget window's limits; an unset limit is unlimited. */
         BudgetLimit: {
+            /** @description Runs caps the runs per window. */
             runs?: number;
+            /** @description Tokens caps the model tokens per window. */
             tokens?: number;
+            /** @description USD caps the spend per window, in US dollars. */
             usd?: number;
         };
         /** @description CancelAction cancels the active tasks of a task spec for the work item. */
         CancelAction: {
+            /** @description TaskSpec names the TaskSpec whose active tasks are cancelled. */
             taskSpec: string;
         };
         /** @description ChannelRef is a channel on a provider. */
         ChannelRef: {
+            /** @description Provider names the Provider the channel is on. */
             provider: string;
+            /** @description Name is the channel, e.g. #ccf-docs. */
             name: string;
         };
         /** @description ContextItem is something the agent is given, with its trust label. */
@@ -1940,6 +1949,7 @@ export interface components {
         /** @description Debounce collapses bursts of events into one action. */
         Debounce: {
             window: components["schemas"]["Duration"];
+            /** @description Key is CEL giving what bursts are grouped by; default the work item. */
             key?: string;
         };
         /** @description Decision records why a rule did (or didn't) act: the UI's "why did this happen?". */
@@ -1957,17 +1967,19 @@ export interface components {
             rails?: components["schemas"]["RailVerdict"][];
             actions?: string[];
             reason?: string;
-            /**
-             * @description Replay marks a decision an admin's replay of its event made (replayEvent): only the
-             *     decisions that differ from the event's earlier ones are recorded.
-             */
+            /** @description Replay marks a decision an admin's replay of its event made (replayEvent): only the decisions that differ from the event's earlier ones are recorded. */
             replay?: boolean;
         };
-        /** @description Destination is one recipient of a notification. */
+        /** @description Destination is one recipient of a notification. Set one of group, channel or item. */
         Destination: {
+            /** @description Group sends to the members of this Group. */
             group?: string;
+            /** @description Via names the Provider the message goes through, e.g. slack-ccf. */
             via?: string;
-            /** @enum {string} */
+            /**
+             * @description As is how a Group is reached: a mention or a dm.
+             * @enum {string}
+             */
             as?: "mention" | "dm";
             channel?: components["schemas"]["ChannelRef"];
             /**
@@ -1978,7 +1990,9 @@ export interface components {
         } & (unknown | unknown | unknown);
         /** @description DispatchAction creates a Task (Pending) in a queue. */
         DispatchAction: {
+            /** @description TaskSpec names the TaskSpec of the task to create. */
             taskSpec: string;
+            /** @description Queue names the Queue the task waits in. */
             queue: string;
             /** @description Inputs must match the TaskSpec's declared inputs. */
             inputs?: {
@@ -1994,9 +2008,15 @@ export interface components {
         Duration: string;
         /** @description Effect is an audit record of one provider write. */
         Effect: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
-            /** @enum {string} */
+            /**
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec.
+             * @enum {string}
+             */
             kind: "Effect";
             metadata: components["schemas"]["ObjectMeta"];
             spec: components["schemas"]["EffectSpec"];
@@ -2044,57 +2064,47 @@ export interface components {
         };
         /** @description EffectsPolicy is what a task may do. */
         EffectsPolicy: {
+            /** @description Allow are the effect ops the task may run. */
             allow?: components["schemas"]["EffectOp"][];
-            /**
-             * @description Labels are globs every label an effect can write is checked against: label.add/remove,
-             *     and the labels other ops carry (create-issue and pr.open labels, pr.merge's mergeLabel).
-             */
+            /** @description Labels are globs every label an effect can write is checked against: label.add/remove, and the labels other ops carry (create-issue and pr.open labels, pr.merge's mergeLabel). */
             labels?: string[];
         };
         /** @description EgressPolicy narrows a workspace's network. */
         EgressPolicy: {
             /**
-             * @description Mode is default (open through the gateway, except its denied ranges) or deny-by-default
-             *     (only Allow, plus the git host and the dispatcher).
+             * @description Mode is default (open through the gateway, except its denied ranges) or deny-by-default (only Allow, plus the git host and the dispatcher).
              * @enum {string}
              */
             mode?: "default" | "deny-by-default";
-            /**
-             * @description Allow are hostnames reachable under deny-by-default: each a lowercase hostname of at
-             *     least two labels with an optional port and an optional single leading "*." label
-             *     followed by at least two labels (*.example.com, not *.com); no scheme, path, userinfo,
-             *     IP literal or localhost; at most 20 (ValidateHost). Only valid with deny-by-default.
-             */
+            /** @description Allow are hostnames reachable under deny-by-default: each a lowercase hostname of at least two labels with an optional port and an optional single leading "*." label followed by at least two labels (*.example.com, not *.com); no scheme, path, userinfo, IP literal or localhost; at most 20 (ValidateHost). Only valid with deny-by-default. */
             allow?: string[];
         };
         /** @description Environment is a named workspace environment that TaskSpecs share by workspace.environmentRef instead of each repeating it. */
         Environment: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "Environment";
             metadata: components["schemas"]["ObjectMeta"];
             spec: components["schemas"]["EnvironmentSpec"];
         };
-        /** @description EnvironmentSpec is what a task's workspace brings up before the harness runs: plain commands run as root inside the task's VM workspace, which has its own Docker. */
+        /** @description EnvironmentSpec is what a task's workspace brings up before the harness runs: plain commands run as root inside the task's VM workspace, which has its own Docker. It never runs on the dispatcher, and the factory knows nothing about what the commands start. */
         EnvironmentSpec: {
             versions?: components["schemas"]["VersionSource"];
-            /**
-             * @description Setup runs first (install tools the base image lacks); Up brings the environment up;
-             *     Down runs best effort at the end. Each is a shell script for /bin/bash, at most 64 KiB.
-             */
+            /** @description Setup runs first (install tools the base image lacks); Up brings the environment up; Down runs best effort at the end. Each is a shell script for /bin/bash, at most 64 KiB. */
             setup?: string;
+            /** @description Up brings the environment up, after setup. */
             up?: string;
+            /** @description Down runs best effort when the task ends. */
             down?: string;
             ready?: components["schemas"]["ReadyCheck"];
-            /**
-             * @description Exposes are exported to the harness's environment: FACTORY_* names to values, typically
-             *     URLs inside the workspace (FACTORY_STACK_URL: http://localhost:8000). At most 20; no
-             *     name the runtime sets (ReservedEnvNames, FACTORY_VERSION_*).
-             */
+            /** @description Exposes are exported to the harness's environment: FACTORY_* names to values, typically URLs inside the workspace (FACTORY_STACK_URL: http://localhost:8000). At most 20; no name the runtime sets (ReservedEnvNames, FACTORY_VERSION_*). */
             exposes?: {
                 [key: string]: string;
             };
@@ -2102,9 +2112,15 @@ export interface components {
         };
         /** @description Event is a normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type). */
         Event: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
-            /** @enum {string} */
+            /**
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec.
+             * @enum {string}
+             */
             kind: "Event";
             id: string;
             source: string;
@@ -2126,11 +2142,7 @@ export interface components {
             facts?: {
                 [key: string]: unknown;
             };
-            /**
-             * @description Effect is the idempotency key of the factory effect that created the event's object
-             *     (its Effect's spec.idempotencyKey), read from the object's hidden effect marker. Set
-             *     only on the event that creates the object, and only when the factory's own App wrote it.
-             */
+            /** @description Effect is the idempotency key of the factory effect that created the event's object (its Effect's spec.idempotencyKey), read from the object's hidden effect marker. Set only on the event that creates the object, and only when the factory's own App wrote it. */
             effect?: string;
             /** @description Raw is the provider payload, kept for audit; never shown to rules. */
             raw?: unknown;
@@ -2142,10 +2154,15 @@ export interface components {
         EventType: "issue.opened" | "issue.commented" | "issue.labeled" | "issue.closed" | "issue.reopened" | "issue.unlabeled" | "pr.opened" | "pr.updated" | "pr.ready_for_review" | "pr.labeled" | "pr.review.submitted" | "pr.checks.completed" | "pr.merged" | "pr.closed" | "pr.reopened" | "pr.unlabeled" | "release.published" | "deploy.succeeded" | "deploy.failed" | "message.posted" | "message.mention" | "factory.run.completed" | "factory.run.failed" | "factory.approval.granted" | "factory.approval.denied" | "factory.approval.expired" | "factory.schedule.tick" | "factory.workitem.resynced" | "factory.command.pause" | "factory.command.resume" | "factory.command.redispatch" | "factory.command.cancel";
         /** @description ExprOr holds either an expression string or a typed value. */
         ExprOrHarnessRequest: string | {
+            /** @description Name is the harness asked for; a pattern. */
             name: string;
+            /** @description Config asks for a model and effort. */
             config?: {
+                /** @description Model is the model asked for; a pattern or a list of them. */
                 model?: string | string[];
+                /** @description ReasoningEffort is the effort asked for, from minimal, low, medium, high and max. */
                 reasoningEffort?: string | string[];
+                /** @description Prefer orders candidate models when several match. */
                 prefer?: string[];
             };
         };
@@ -2154,15 +2171,9 @@ export interface components {
             provider: string;
             identity: string;
             repo: string;
-            /**
-             * @description ReadRepos are the task's other repos, which it only reads. Each gets its own read-only
-             *     token (contents: read) at lease time, unless PublicReads is set.
-             */
+            /** @description ReadRepos are the task's other repos, which it only reads. Each gets its own read-only token (contents: read) at lease time, unless PublicReads is set. */
             readRepos?: string[];
-            /**
-             * @description PublicReads says the read repos are public (the TaskSpec's workspace.publicReads): the
-             *     agent clones them anonymously and they get no token.
-             */
+            /** @description PublicReads says the read repos are public (the TaskSpec's workspace.publicReads): the agent clones them anonymously and they get no token. */
             publicReads?: boolean;
             permissions?: {
                 [key: string]: string;
@@ -2171,12 +2182,16 @@ export interface components {
         };
         /** @description GitHubActionsBackend runs agents as a workflow. */
         GitHubActionsBackend: {
+            /** @description ProviderRef names the Provider the workflow runs on. */
             providerRef: string;
+            /** @description Repo is the owner/repo holding the workflow. */
             repo: string;
+            /** @description Workflow is the workflow file, e.g. agent.yml. */
             workflow: string;
         };
         /** @description GitHubProviderSpec is the connection to a GitHub (or GHE) instance. */
         GitHubProviderSpec: {
+            /** @description APIURL is the GitHub API's base URL; empty is api.github.com (set it for GHE). */
             apiURL?: string;
             webhook: components["schemas"]["Webhook"];
             /** @description Identities are the GitHub Apps this provider can act as, by role (author, reviewer). */
@@ -2186,10 +2201,13 @@ export interface components {
         };
         /** @description Group is a named set of people, resolved per provider. */
         Group: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "Group";
@@ -2200,12 +2218,16 @@ export interface components {
         GroupCache: {
             ttl: components["schemas"]["Duration"];
         };
-        /** @description GroupSource is one source of members on one provider. */
+        /** @description GroupSource is one source of members on one provider. Set exactly one of the sources. */
         GroupSource: {
+            /** @description Provider is the Provider the members are resolved on. */
             provider: string;
+            /** @description Team is a GitHub team, org/team-slug. */
             team?: string;
             orgRole?: components["schemas"]["OrgRole"];
+            /** @description Users are logins, listed by hand. */
             users?: string[];
+            /** @description UserGroup is a Slack user group. */
             userGroup?: string;
         } & (unknown | unknown | unknown | unknown);
         /** @description GroupSpec is the spec of a Group. */
@@ -2220,8 +2242,9 @@ export interface components {
             /** @description Prefer orders candidate models when several match. */
             prefer?: string[];
         };
-        /** @description HarnessConstraint bounds what a harness may run. */
+        /** @description HarnessConstraint bounds what a harness may run. Strings are patterns. */
         HarnessConstraint: {
+            /** @description Name is the harness, e.g. codex or claude; a pattern. */
             name: string;
             models?: components["schemas"]["StringOrList"];
             reasoningEffort?: components["schemas"]["StringOrList"];
@@ -2233,10 +2256,7 @@ export interface components {
             /** @description Auth is subscription, apiKey, accessToken, cloud or selfHosted. */
             auth?: string;
             models?: string[];
-            /**
-             * @description DefaultModel is the model the harness uses when none is asked for; resolution prefers
-             *     it over the highest version (patterns LLD). Empty when the probe can't tell.
-             */
+            /** @description DefaultModel is the model the harness uses when none is asked for; resolution prefers it over the highest version (patterns LLD). Empty when the probe can't tell. */
             defaultModel?: string;
             reasoningEffort?: string[];
             quota?: components["schemas"]["HarnessQuota"];
@@ -2247,7 +2267,7 @@ export interface components {
             allowed?: components["schemas"]["HarnessConstraint"][];
             default?: components["schemas"]["HarnessRequest"];
         };
-        /** @description HarnessQuota caps one harness of one agent. */
+        /** @description HarnessQuota caps one harness of one agent. Days are UTC days; an unset key is no cap. A cap is checked before a run starts, so a run in flight can pass it. */
         HarnessQuota: {
             maxRunsPerDay?: number;
             maxTokensPerDay?: number;
@@ -2255,14 +2275,12 @@ export interface components {
             maxUSDPerDay?: number;
             /** @description MaxWeeklyPlanShare is the factory's share (0–1) of the plan's seven-day window. */
             maxWeeklyPlanShare?: number;
-            /**
-             * @description MaxConcurrent caps the tasks of this harness leased, running or cancelling on this
-             *     agent at once. 0 is no cap.
-             */
+            /** @description MaxConcurrent caps the tasks of this harness leased, running or cancelling on this agent at once. 0 is no cap. */
             maxConcurrent?: number;
         };
-        /** @description HarnessRequest asks for a harness and config. */
+        /** @description HarnessRequest asks for a harness and config. Strings are patterns; it must fall inside the TaskSpec's constraints. */
         HarnessRequest: {
+            /** @description Name is the harness asked for; a pattern. */
             name: string;
             config?: components["schemas"]["HarnessConfig"];
         };
@@ -2282,7 +2300,7 @@ export interface components {
             today: components["schemas"]["HarnessUsage"];
             planShare?: components["schemas"]["PlanShare"];
         };
-        /** @description HarnessUsage is a harness's use today. */
+        /** @description HarnessUsage is a harness's use today. USD counts costUSD, else estimatedCostUSD. */
         HarnessUsage: {
             runs: number;
             tokens: number;
@@ -2295,15 +2313,23 @@ export interface components {
         };
         /** @description InputSpec declares one TaskSpec input. */
         InputSpec: {
-            /** @enum {string} */
+            /**
+             * @description Type is the input's JSON type.
+             * @enum {string}
+             */
             type?: "string" | "number" | "integer" | "boolean" | "object" | "array";
+            /** @description Enum are the values the input may take. */
             enum?: unknown[];
+            /** @description Default is the value an input that isn't given takes. */
             default?: unknown;
+            /** @description Required inputs must be given by every dispatch. */
             required?: boolean;
         };
         /** @description Instructions is the prompt template. */
         Instructions: {
+            /** @description Template is the prompt template's path under prompts/, e.g. prompts/implement.md.tmpl. */
             template: string;
+            /** @description Headless runs the harness without interaction (the default). */
             headless?: boolean;
         };
         /** @description LLMAuth is the LLM credential ephemeral agents use. */
@@ -2312,6 +2338,7 @@ export interface components {
         };
         /** @description LabelSelector selects objects by their labels, as in Kubernetes. */
         LabelSelector: {
+            /** @description MatchLabels are labels an object must have, all of them. */
             matchLabels?: {
                 [key: string]: string;
             };
@@ -2319,18 +2346,24 @@ export interface components {
         };
         /** @description LabelSelectorRequirement is one matchExpressions entry. */
         LabelSelectorRequirement: {
+            /** @description Key is the label. */
             key: string;
-            /** @enum {string} */
+            /**
+             * @description Operator is In, NotIn, Exists or DoesNotExist.
+             * @enum {string}
+             */
             operator: "In" | "NotIn" | "Exists" | "DoesNotExist";
+            /** @description Values are the label's values, for In and NotIn. */
             values?: string[];
         };
         /** @description LeasePolicy sets lease timing. */
         LeasePolicy: {
             ttl?: components["schemas"]["Duration"];
             heartbeat?: components["schemas"]["Duration"];
+            /** @description MaxTasksPerAgent caps the tasks one agent holds at once. */
             maxTasksPerAgent?: number;
         };
-        /** @description Lending is the owner's consent: what the agent may take. */
+        /** @description Lending is the owner's consent: what the agent may take. Unlimited means any queue, any hour, no daily cap. */
         Lending: {
             unlimited?: boolean;
             queues?: string[];
@@ -2343,27 +2376,14 @@ export interface components {
         };
         /** @description Limits bound a run. */
         Limits: {
+            /** @description MaxTurns caps the harness's turns. */
             maxTurns?: number;
             maxWallClock?: components["schemas"]["Duration"];
+            /** @description MaxCostUSD caps the run's cost, in US dollars. */
             maxCostUSD?: number;
-            /**
-             * @description CPUs is the workspace VM's vCPUs for this task: at least 1, and hard-capped at the
-             *     agent's workspace.size.cpus. A larger request gets workspace.size.cpus, and the run says
-             *     so (a warning in the agent's log and a progress message with the requested and the
-             *     granted size). There is no budget or overcommit, by design: a task that needs more runs
-             *     on an agent whose workspace.size is that big (requires.labels can pick one). A smaller
-             *     value is taken as given: on tart the VM gets cpus vCPUs; on kata the container gets
-             *     max(cpus-1, 1) and Kata adds a vCPU of its own, so cpus 1 and cpus 2 both give a 2-vCPU
-             *     guest. Unset means the agent's size.
-             */
+            /** @description CPUs is the workspace VM's vCPUs for this task: at least 1, and hard-capped at the agent's workspace.size.cpus. A larger request gets workspace.size.cpus, and the run says so (a warning in the agent's log and a progress message with the requested and the granted size). There is no budget or overcommit, by design: a task that needs more runs on an agent whose workspace.size is that big (requires.labels can pick one). A smaller value is taken as given: on tart the VM gets cpus vCPUs; on kata the container gets max(cpus-1, 1) and Kata adds a vCPU of its own, so cpus 1 and cpus 2 both give a 2-vCPU guest. Unset means the agent's size. */
             cpus?: number;
-            /**
-             * @description Memory is the workspace VM's memory for this task: a whole number of GiB in the form of
-             *     the agent's workspace.size.memory (e.g. "4Gi"), at least 2Gi on every driver (the minimum
-             *     workspace.size.memory has too), and hard-capped at the agent's workspace.size.memory as
-             *     cpus is: a larger request gets workspace.size.memory, and the run says so. A value in
-             *     between is taken as given. Unset means the agent's size.
-             */
+            /** @description Memory is the workspace VM's memory for this task: a whole number of GiB in the form of the agent's workspace.size.memory (e.g. "4Gi"), at least 2Gi on every driver (the minimum workspace.size.memory has too), and hard-capped at the agent's workspace.size.memory as cpus is: a larger request gets workspace.size.memory, and the run says so. A value in between is taken as given. Unset means the agent's size. */
             memory?: string;
         };
         /** @description Link is a provider object that belongs to the work item. */
@@ -2380,37 +2400,47 @@ export interface components {
         };
         /** @description NotifyAction sends a templated message through the providers; no LLM involved. */
         NotifyAction: {
+            /** @description Template names the Template of the message. */
             template: string;
             to: components["schemas"]["Destination"][];
         };
         /** @description ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes). */
         ObjectMeta: {
+            /** @description Name is unique within its kind; references to the object use it. */
             name: string;
+            /** @description Labels are key/value pairs selectors match, e.g. a rule's pack: release. */
             labels?: {
                 [key: string]: string;
             };
-            /** @description runtime kinds only */
+            /** @description ResourceVersion is the store's version of a runtime object; catalog objects leave it unset. */
             resourceVersion?: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description CreatedAt is when a runtime object was stored; catalog objects leave it unset.
+             */
             createdAt?: string;
         };
-        /** @description ObjectRef identifies a provider object, e.g. */
+        /** @description ObjectRef identifies a provider object, e.g. {github-public, issue, compliance-framework/docs#42}. */
         ObjectRef: {
             provider?: string;
             kind?: string;
             ref: string;
         };
-        /** @description OrgRole selects the members of an org with a role, e.g. */
+        /** @description OrgRole selects the members of an org with a role, e.g. the admins. */
         OrgRole: {
+            /** @description Org is the GitHub org. */
             org: string;
+            /** @description Role is the org role whose members are taken, e.g. admin. */
             role: string;
         };
         /** @description OutputSpec is the expected Result: its spec-specific schema and outcomes. */
         OutputSpec: {
+            /** @description Schema is the result's JSON Schema, a path under schemas/. */
             schema?: string;
+            /** @description Outcomes are the values the result's outcome may take; rules read them as run.outcome. */
             outcomes?: string[];
         };
-        /** @description PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt moved later). */
+        /** @description PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt moved later). Highest is the highest reading counted in the window, so overlapping runs don't count the same increase twice. */
         PlanShare: {
             window: components["schemas"]["PlanWindow"];
             share: number;
@@ -2433,10 +2463,13 @@ export interface components {
         PlanWindow: "five_hour" | "seven_day";
         /** @description Pool is who takes tasks out of queues and how capacity scales. */
         Pool: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "Pool";
@@ -2445,6 +2478,7 @@ export interface components {
         };
         /** @description PoolBackend runs ephemeral agents. */
         PoolBackend: {
+            /** @description Type is the backend, e.g. github-actions. */
             type: string;
             githubActions?: components["schemas"]["GitHubActionsBackend"];
         };
@@ -2453,15 +2487,20 @@ export interface components {
             /** @description Harnesses: any of. */
             harnesses?: string[];
         };
-        /** @description PoolSpec is the spec of a Pool. */
+        /** @description PoolSpec is the spec of a Pool. Backend, Image, Scaling and LLMAuth are for ephemeral pools. */
         PoolSpec: {
-            /** @enum {string} */
+            /**
+             * @description Mode is registered (agents people lend) or ephemeral (agents a backend starts).
+             * @enum {string}
+             */
             mode: "registered" | "ephemeral";
             admission?: components["schemas"]["Admission"];
             lease?: components["schemas"]["LeasePolicy"];
             require?: components["schemas"]["PoolRequirements"];
+            /** @description Fairness orders agents that can take a task: prefer-limited (default) or prefer-unlimited. */
             fairness?: string;
             backend?: components["schemas"]["PoolBackend"];
+            /** @description Image is the ephemeral agents' container image. */
             image?: string;
             scaling?: components["schemas"]["Scaling"];
             llmAuth?: components["schemas"]["LLMAuth"];
@@ -2488,12 +2527,15 @@ export interface components {
             rule: string;
             catalogSHA: string;
         };
-        /** @description Provider says how to connect to one provider instance. */
+        /** @description Provider says how to connect to one provider instance. It never holds secrets inline. */
         Provider: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "Provider";
@@ -2502,12 +2544,17 @@ export interface components {
         };
         /** @description ProviderScope bounds what a provider instance covers. */
         ProviderScope: {
+            /** @description Orgs are the GitHub orgs the provider covers. */
             orgs?: string[];
+            /** @description Channels are the Slack channels the provider covers. */
             channels?: string[];
         };
         /** @description ProviderSpec is the spec of a Provider. */
         ProviderSpec: {
-            /** @enum {string} */
+            /**
+             * @description Type is the provider adapter: github or slack.
+             * @enum {string}
+             */
             type: "github" | "slack";
             github?: components["schemas"]["GitHubProviderSpec"];
             slack?: components["schemas"]["SlackProviderSpec"];
@@ -2524,10 +2571,13 @@ export interface components {
         };
         /** @description Queue holds tasks until a pool's agents take them. */
         Queue: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "Queue";
@@ -2536,8 +2586,11 @@ export interface components {
         };
         /** @description QueueSpec is the spec of a Queue. */
         QueueSpec: {
+            /** @description Pool names the Pool whose agents take the queue's tasks. */
             pool: string;
+            /** @description Concurrency caps the queue's running tasks; 0 is unlimited. */
             concurrency?: number;
+            /** @description Priority orders queues of one pool, highest first. */
             priority?: number;
             budget?: components["schemas"]["Budget"];
             retry?: components["schemas"]["RetryPolicy"];
@@ -2560,30 +2613,27 @@ export interface components {
         };
         /** @description RedispatchAction redispatches one of the rule's work item's tasks, as the redispatch command does, with optional guidance. */
         RedispatchAction: {
-            /**
-             * @description Task is the id of the task to redispatch: a literal id or "=CEL" giving one, e.g.
-             *     "=item.state.escalatedTask".
-             */
+            /** @description Task is the id of the task to redispatch: a literal id or "=CEL" giving one, e.g. "=item.state.escalatedTask". */
             task: string;
-            /**
-             * @description Guidance is optional direction for the model: "=CEL" giving a string, or a list of
-             *     comments in event.comments' shape (DiscussionComment), which the dispatcher renders as
-             *     the discussion; any other string is the text itself.
-             */
+            /** @description Guidance is optional direction for the model: "=CEL" giving a string, or a list of comments in event.comments' shape (DiscussionComment), which the dispatcher renders as the discussion; any other string is the text itself. */
             guidance?: string;
         };
         /** @description RepoMount is one repo in the workspace. */
         RepoMount: {
             /** @description Ref is owner/repo@ref, or "=CEL". */
             ref: string;
-            /** @enum {string} */
+            /**
+             * @description Mode is ro (read-only) or rw (the task's one writable repo).
+             * @enum {string}
+             */
             mode?: "ro" | "rw";
         };
         /** @description Requires lists the agent labels a task needs. */
         Requires: {
+            /** @description Labels are the agent labels the task needs, e.g. arch=arm64. */
             labels?: string[];
         };
-        /** @description Result is what an agent reports when a run completes. */
+        /** @description Result is what an agent reports when a run completes. Spec-specific fields go under Data and are validated by the TaskSpec's output schema. */
         Result: {
             task: string;
             /** @enum {string} */
@@ -2610,11 +2660,7 @@ export interface components {
             auth?: string;
             effectiveConfig: components["schemas"]["EffectiveConfig"];
             usage: components["schemas"]["Usage"];
-            /**
-             * @description PlanUsage is the plan's utilisation the harness reported during the run, per window,
-             *     when it reports one: the dispatcher sums last − first of seven_day into the agent's
-             *     weekly plan share.
-             */
+            /** @description PlanUsage is the plan's utilisation the harness reported during the run, per window, when it reports one: the dispatcher sums last − first of seven_day into the agent's weekly plan share. */
             planUsage?: components["schemas"]["PlanUsage"][];
         };
         /** @description ResyncPolicy says how often the provider's objects are re-observed. */
@@ -2623,15 +2669,20 @@ export interface components {
         };
         /** @description RetryPolicy says how often, and on what, a task is retried. */
         RetryPolicy: {
+            /** @description Max is how many times a task is retried. */
             max: number;
+            /** @description On are the failures retried: agent-lost, infra-failure. */
             on?: string[];
         };
-        /** @description Rule is when and what. */
+        /** @description Rule is when and what. It has no scope: the RuleSets that select it decide where it applies. */
         Rule: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "Rule";
@@ -2640,16 +2691,21 @@ export interface components {
         };
         /** @description RuleSelection picks rules: refs ∪ selector, minus exclude. */
         RuleSelection: {
+            /** @description Refs are rules selected by name. */
             refs?: string[];
             selector?: components["schemas"]["LabelSelector"];
+            /** @description Exclude are rule names taken out of the selection. */
             exclude?: string[];
         };
-        /** @description RuleSet is where rules apply: it binds provider instances, sets the scope, selects rules and overrides their params. */
+        /** @description RuleSet is where rules apply: it binds provider instances, sets the scope, selects rules and overrides their params. Rules only fire through a RuleSet. */
         RuleSet: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "RuleSet";
@@ -2672,19 +2728,11 @@ export interface components {
                 [key: string]: unknown;
             };
             budget?: components["schemas"]["Budget"];
-            /**
-             * @description Order breaks ties between RuleSets: rules of equal priority are evaluated in the
-             *     order of their RuleSets' order, lowest first, then by RuleSet name. Default 0.
-             */
+            /** @description Order breaks ties between RuleSets: rules of equal priority are evaluated in the order of their RuleSets' order, lowest first, then by RuleSet name. Default 0. */
             order?: number;
             /** @description StateKeys, when declared, are the only keys `set` may write. */
             stateKeys?: string[];
-            /**
-             * @description StateValues are the values a state key may hold, by key: `set` literals and where
-             *     comparisons (item.state.<key> == '<value>') must use one of them. A key without
-             *     declared values is unconstrained. With stateKeys declared, every key here is one of
-             *     them.
-             */
+            /** @description StateValues are the values a state key may hold, by key: `set` literals and where comparisons (item.state.<key> == '<value>') must use one of them. A key without declared values is unconstrained. With stateKeys declared, every key here is one of them. */
             stateValues?: {
                 [key: string]: string[];
             };
@@ -2693,46 +2741,32 @@ export interface components {
         };
         /** @description RuleSpec is the spec of a Rule. */
         RuleSpec: {
+            /** @description RuleSet ties a standalone rule to one RuleSet, which then selects it; most rules leave it unset and are selected by label. */
             ruleSet?: string;
             providerSelector?: components["schemas"]["LabelSelector"];
-            /**
-             * @description On are the event types the rule listens on. ["*"] (AnyEvent, alone) is every event type
-             *     some other rule of the catalog listens on, minus Except: a gate such as closed-gate
-             *     covers new event types without a hand-kept list. A wildcard rule is a candidate only
-             *     alongside a rule that names the event type, so it never makes an event worth
-             *     evaluating on its own.
-             */
+            /** @description On are the event types the rule listens on. ["*"] (AnyEvent, alone) is every event type some other rule of the catalog listens on, minus Except: a gate such as closed-gate covers new event types without a hand-kept list. A wildcard rule is a candidate only alongside a rule that names the event type, so it never makes an event worth evaluating on its own. */
             on: (components["schemas"]["EventType"] | "*")[];
-            /**
-             * @description Except are the event types a wildcard rule (on: ["*"]) does not listen on; only with
-             *     on: ["*"].
-             */
+            /** @description Except are the event types a wildcard rule (on: ["*"]) does not listen on; only with on: ["*"]. */
             except?: components["schemas"]["EventType"][];
             /** @description Where is CEL over event, actor, item, run, approval, provider, params, now. */
             where?: string;
-            /**
-             * @description Vars are named CEL expressions over the same variables as where, usable as
-             *     vars.<name> in where and in "=" action values. A var can't use another var.
-             */
+            /** @description Vars are named CEL expressions over the same variables as where, usable as vars.<name> in where and in "=" action values. A var can't use another var. */
             vars?: {
                 [key: string]: string;
             };
+            /** @description Params are the rule's declared params and their defaults, used as {{ params.<name> }}; RuleSets override them. */
             params?: {
                 [key: string]: unknown;
             };
             actions: components["schemas"]["Action"][];
             /**
-             * @description Phase places the rule in the evaluation order: gate, record, act, then notify. Each
-             *     phase is a band of priorities (PhaseBand); without a priority, the rule gets the band's
-             *     default.
+             * @description Phase places the rule in the evaluation order: gate, record, act, then notify. Each phase is a band of priorities (PhaseBand); without a priority, the rule gets the band's default.
              * @enum {string}
              */
             phase?: "gate" | "record" | "act" | "notify";
-            /**
-             * @description Priority orders rules, highest first: with a phase, within the phase's band (0 is unset);
-             *     without one, as it is.
-             */
+            /** @description Priority orders rules, highest first: with a phase, within the phase's band (0 is unset); without one, as it is. */
             priority?: number;
+            /** @description Final stops the evaluation when the rule matches: the rules after it don't run. */
             final?: boolean;
             debounce?: components["schemas"]["Debounce"];
             /** @description Schedule is a cron expression, only with on: [factory.schedule.tick]. */
@@ -2740,9 +2774,15 @@ export interface components {
         };
         /** @description Run is one attempt at a Task by one agent. */
         Run: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
-            /** @enum {string} */
+            /**
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec.
+             * @enum {string}
+             */
             kind: "Run";
             metadata: components["schemas"]["ObjectMeta"];
             spec: components["schemas"]["RunSpec"];
@@ -2770,10 +2810,7 @@ export interface components {
             progress?: components["schemas"]["ProgressEvent"][];
             result?: components["schemas"]["Result"];
             transcriptRef?: string;
-            /**
-             * @description EnvironmentLogRef is set once the agent uploaded the workspace's environment log (the
-             *     TaskSpec environment's scripts' output, redacted).
-             */
+            /** @description EnvironmentLogRef is set once the agent uploaded the workspace's environment log (the TaskSpec environment's scripts' output, redacted). */
             environmentLogRef?: string;
             usage?: components["schemas"]["Usage"];
             /** @description Questions are the questions the run posted with question.ask, in order (run.questions). */
@@ -2781,30 +2818,43 @@ export interface components {
         };
         /** @description Scaling bounds an ephemeral pool's size. */
         Scaling: {
+            /** @description Min is the fewest agents kept running. */
             min: number;
+            /** @description Max is the most agents running at once. */
             max: number;
         };
         /** @description Scope narrows a RuleSet to repos (globs) or channels. */
         Scope: {
+            /** @description Repos are owner/repo globs the RuleSet covers. */
             repos?: string[];
+            /** @description Exclude are repo globs taken out of repos. */
             exclude?: string[];
+            /** @description Channels are the Slack channels the RuleSet covers. */
             channels?: string[];
+            /** @description Branches are branch globs the RuleSet covers; empty is every branch. */
             branches?: string[];
         };
-        /** @description SecretRef points at a secret held outside the catalog. */
+        /** @description SecretRef points at a secret held outside the catalog. Secrets are never inline. */
         SecretRef: {
+            /** @description Name is the secret's name in the dispatcher's secret store. */
             name: string;
+            /** @description Key is the entry within the secret. */
             key: string;
         };
-        /** @description SkillRef pins skills from a skills repo. */
+        /** @description SkillRef pins skills from a skills repo. Commit is filled in on a Task. */
         SkillRef: {
+            /** @description Source is the skills repository, a name or a URL. */
             source: string;
+            /** @description Ref is the tag or branch of the skills repository. */
             ref?: string;
+            /** @description Commit is the commit Ref resolved to; the dispatcher fills it on a Task. */
             commit?: string;
+            /** @description Use are the skills the task loads; empty is all of them. */
             use?: string[];
         };
         /** @description SlackProviderSpec is the connection to a Slack workspace (future). */
         SlackProviderSpec: {
+            /** @description Mode is how the dispatcher connects to Slack (future). */
             mode?: string;
             appTokenRef?: components["schemas"]["SecretRef"];
             botTokenRef?: components["schemas"]["SecretRef"];
@@ -2821,21 +2871,30 @@ export interface components {
         };
         /** @description Target says which repo or object the work happens on, when it isn't the event's object. */
         Target: {
+            /** @description Provider names the Provider the task acts on; default the event's. */
             provider?: string;
+            /** @description Repo is the owner/repo the task acts on; default the event's. */
             repo?: string;
+            /** @description Ref is the git ref the task starts from. */
             ref?: string;
         };
         /** @description Task is one instantiation of a TaskSpec for a work item. */
         Task: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
-            /** @enum {string} */
+            /**
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec.
+             * @enum {string}
+             */
             kind: "Task";
             metadata: components["schemas"]["TaskMeta"];
             spec: components["schemas"]["TaskRunSpec"];
             status?: components["schemas"]["TaskStatus"];
         };
-        /** @description TaskCredentials are the credentials a task gets. */
+        /** @description TaskCredentials are the credentials a task gets. LLM is always "agent-local": the factory never sees LLM credentials. */
         TaskCredentials: {
             git?: components["schemas"]["GitCredentialSpec"];
             llm?: string;
@@ -2843,8 +2902,7 @@ export interface components {
         /** @description TaskGuidance is a task's guidance: where it came from, who gave it and the text. */
         TaskGuidance: {
             /**
-             * @description Source is command (the redispatch command: the Factory UI or API) or rule (a
-             *     redispatch action, e.g. the maintainers' discussion when needs-human was removed).
+             * @description Source is command (the redispatch command: the Factory UI or API) or rule (a redispatch action, e.g. the maintainers' discussion when needs-human was removed).
              * @enum {string}
              */
             source: "command" | "rule";
@@ -2895,11 +2953,7 @@ export interface components {
             limits?: components["schemas"]["Limits"];
             output?: components["schemas"]["OutputSpec"];
             environment?: components["schemas"]["EnvironmentSpec"];
-            /**
-             * @description Versions are the environment's component versions, resolved at compile time from
-             *     environment.versions (component name -> version). The workspace runtime exports each as
-             *     FACTORY_VERSION_<COMPONENT>, so a Redispatch re-resolves explicitly.
-             */
+            /** @description Versions are the environment's component versions, resolved at compile time from environment.versions (component name -> version). The workspace runtime exports each as FACTORY_VERSION_<COMPONENT>, so a Redispatch re-resolves explicitly. */
             versions?: {
                 [key: string]: string;
             };
@@ -2907,10 +2961,13 @@ export interface components {
         };
         /** @description TaskSpec is what and how for one role, with no triggers or transitions. */
         TaskSpec: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "TaskSpec";
@@ -2922,8 +2979,9 @@ export interface components {
             name: string;
             digest?: string;
         };
-        /** @description TaskSpecSpec is the spec of a TaskSpec. */
+        /** @description TaskSpecSpec is the spec of a TaskSpec. String fields that depend on inputs may be "=CEL". */
         TaskSpecSpec: {
+            /** @description Description says what the task does, for people reading the catalog. */
             description?: string;
             /** @description Inputs are the declared, typed inputs that dispatch.inputs must satisfy. */
             inputs?: {
@@ -2934,7 +2992,9 @@ export interface components {
             requires?: components["schemas"]["Requires"];
             harness?: components["schemas"]["HarnessPolicy"];
             workspace?: components["schemas"]["Workspace"];
+            /** @description Identity is the factory identity the task acts as: author or reviewer. */
             identity?: string;
+            /** @description Permissions are the provider token's permissions, e.g. contents: write. */
             permissions?: {
                 [key: string]: string;
             };
@@ -2942,15 +3002,12 @@ export interface components {
             limits?: components["schemas"]["Limits"];
             output?: components["schemas"]["OutputSpec"];
         };
-        /** @description TaskStatus is a Task's status. */
+        /** @description TaskStatus is a Task's status. Agent is null until the task is leased. */
         TaskStatus: {
             phase: components["schemas"]["TaskPhase"];
             agent: string | null;
             reason?: string;
-            /**
-             * @description ReasonDetail is a human sentence for a pending task's reason: for git-credential, the
-             *     App identity, the repo and the fix.
-             */
+            /** @description ReasonDetail is a human sentence for a pending task's reason: for git-credential, the App identity, the repo and the fix. */
             reasonDetail?: string;
             attempts?: number;
             /** Format: date-time */
@@ -2958,10 +3015,13 @@ export interface components {
         };
         /** @description Template is the text of notifications and approval prompts, one body per provider type. */
         Template: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
             /**
-             * @description discriminator enum property added by openapi-typescript
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec. (enum property replaced by openapi-typescript)
              * @enum {string}
              */
             kind: "Template";
@@ -2975,19 +3035,25 @@ export interface components {
         };
         /** @description TemplateSpec is the spec of a Template. */
         TemplateSpec: {
+            /** @description Bodies are the message text by provider type: github or slack. */
             bodies: {
                 [key: string]: components["schemas"]["TemplateBody"];
             };
         };
-        /** @description TrustRule maps actors to a trust tier. */
+        /** @description TrustRule maps actors to a trust tier. The matchers are ANDed; a rule with none matches anyone. */
         TrustRule: {
+            /** @description Tier is the actor.tier this rule resolves to, e.g. maintainer, contributor or anyone. */
             tier: string;
+            /** @description Group matches the members of this Group. */
             group?: string;
+            /** @description AuthorAssociation matches GitHub's author association, e.g. CONTRIBUTOR or COLLABORATOR. */
             authorAssociation?: string[];
+            /** @description Bots matches these bot logins, e.g. dependabot[bot]. */
             bots?: string[];
+            /** @description WorkspaceMember matches members of the Slack workspace. */
             workspaceMember?: boolean;
         };
-        /** @description Usage is what a run consumed. */
+        /** @description Usage is what a run consumed. CostUSD is null unless the run is billed by an API key (subscription and selfHosted runs carry none). EstimatedCostUSD is what a subscription run would have cost, when the harness reports it; omitted otherwise. */
         Usage: {
             inputTokens: number;
             outputTokens: number;
@@ -2999,27 +3065,30 @@ export interface components {
         /** @description VersionSource is where an environment's component versions come from. */
         VersionSource: {
             /**
-             * @description From is latest (each component's latest final release), inputs (a map in the task's
-             *     inputs) or train (a release-train reference in the task's inputs).
+             * @description From is latest (each component's latest final release), inputs (a map in the task's inputs) or train (a release-train reference in the task's inputs).
              * @enum {string}
              */
             from: "latest" | "inputs" | "train";
-            /**
-             * @description Input names the TaskSpec input that holds the map (inputs) or the train reference
-             *     (train). Required for those two, forbidden for latest.
-             */
+            /** @description Input names the TaskSpec input that holds the map (inputs) or the train reference (train). Required for those two, forbidden for latest. */
             input?: string;
         };
         /** @description Webhook is where the provider's webhook is mounted, and the secret that signs it. */
         Webhook: {
+            /** @description Path is where the dispatcher mounts the provider's webhook, e.g. /hooks/github-public. */
             path: string;
             secretRef: components["schemas"]["SecretRef"];
         };
         /** @description WorkItem groups the provider objects that are about one piece of work. */
         WorkItem: {
-            /** @enum {string} */
+            /**
+             * @description APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
+             * @enum {string}
+             */
             apiVersion?: "factory.ccf.dev/v1alpha1";
-            /** @enum {string} */
+            /**
+             * @description Kind is the object's kind, e.g. Rule or TaskSpec.
+             * @enum {string}
+             */
             kind: "WorkItem";
             metadata: components["schemas"]["ObjectMeta"];
             spec: components["schemas"]["WorkItemSpec"];
@@ -3058,17 +3127,12 @@ export interface components {
         Workspace: {
             /** @description Repos are mounted repos; at most one is rw. */
             repos?: components["schemas"]["RepoMount"][];
+            /** @description Checkout is how the target repo is checked out when no repo is rw: read-only, or rebase-only (writable, for merges). */
             checkout?: string;
-            /**
-             * @description PublicReads lets the agent clone public repos anonymously at runtime, and says the ro
-             *     repos are public: they are cloned anonymously and get no read-only token.
-             */
+            /** @description PublicReads lets the agent clone public repos anonymously at runtime, and says the ro repos are public: they are cloned anonymously and get no read-only token. */
             publicReads?: boolean;
             environment?: components["schemas"]["EnvironmentSpec"];
-            /**
-             * @description EnvironmentRef names a catalog Environment to use as environment, which it excludes.
-             *     The catalog loader resolves it, so the Task is the same as with the environment inline.
-             */
+            /** @description EnvironmentRef names a catalog Environment to use as environment, which it excludes. The catalog loader resolves it, so the Task is the same as with the environment inline. */
             environmentRef?: string;
         };
     };

@@ -39,17 +39,20 @@
           "items": {
             "$ref": "#/$defs/EffectOp"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Allow are the effect ops the task may run."
         },
         "labels": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Labels are globs every label an effect can write is checked against: label.add/remove, and the labels other ops carry (create-issue and pr.open labels, pr.merge's mergeLabel)."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "EffectsPolicy is what a task may do."
     },
     "EgressPolicy": {
       "properties": {
@@ -58,7 +61,8 @@
           "enum": [
             "default",
             "deny-by-default"
-          ]
+          ],
+          "description": "Mode is default (open through the gateway, except its denied ranges) or deny-by-default (only Allow, plus the git host and the dispatcher)."
         },
         "allow": {
           "items": {
@@ -69,31 +73,38 @@
             "pattern": "^(\\*\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?(:([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?$"
           },
           "type": "array",
-          "maxItems": 20
+          "maxItems": 20,
+          "description": "Allow are hostnames reachable under deny-by-default: each a lowercase hostname of at least two labels with an optional port and an optional single leading \"*.\" label followed by at least two labels (*.example.com, not *.com); no scheme, path, userinfo, IP literal or localhost; at most 20 (ValidateHost). Only valid with deny-by-default."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "EgressPolicy narrows a workspace's network."
     },
     "EnvironmentSpec": {
       "properties": {
         "versions": {
-          "$ref": "#/$defs/VersionSource"
+          "$ref": "#/$defs/VersionSource",
+          "description": "Versions says where component versions come from; the compiler resolves them into the Task's spec.versions."
         },
         "setup": {
           "type": "string",
-          "maxLength": 65536
+          "maxLength": 65536,
+          "description": "Setup runs first (install tools the base image lacks); Up brings the environment up; Down runs best effort at the end. Each is a shell script for /bin/bash, at most 64 KiB."
         },
         "up": {
           "type": "string",
-          "maxLength": 65536
+          "maxLength": 65536,
+          "description": "Up brings the environment up, after setup."
         },
         "down": {
           "type": "string",
-          "maxLength": 65536
+          "maxLength": 65536,
+          "description": "Down runs best effort when the task ends."
         },
         "ready": {
-          "$ref": "#/$defs/ReadyCheck"
+          "$ref": "#/$defs/ReadyCheck",
+          "description": "Ready is checked after Up; the run fails (environment failure) if it isn't ready in time."
         },
         "exposes": {
           "additionalProperties": {
@@ -128,50 +139,61 @@
             "pattern": "^FACTORY_[A-Z0-9_]+$"
           },
           "type": "object",
-          "maxProperties": 20
+          "maxProperties": 20,
+          "description": "Exposes are exported to the harness's environment: FACTORY_* names to values, typically URLs inside the workspace (FACTORY_STACK_URL: http://localhost:8000). At most 20; no name the runtime sets (ReservedEnvNames, FACTORY_VERSION_*)."
         },
         "egress": {
-          "$ref": "#/$defs/EgressPolicy"
+          "$ref": "#/$defs/EgressPolicy",
+          "description": "Egress narrows the workspace's network (P1 §3); default is open through the gateway. Egress widens what a prompt-injected run could reach, so a catalog change to egress.allow (or a mode away from deny-by-default) needs two approvals (FACTORY-CAT-002)."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "EnvironmentSpec is what a task's workspace brings up before the harness runs: plain commands run as root inside the task's VM workspace, which has its own Docker. It never runs on the dispatcher, and the factory knows nothing about what the commands start."
     },
     "HarnessConfig": {
       "properties": {
         "model": {
-          "$ref": "#/$defs/StringOrList"
+          "$ref": "#/$defs/StringOrList",
+          "description": "Model is the model asked for; a pattern or a list of them."
         },
         "reasoningEffort": {
-          "$ref": "#/$defs/StringOrList"
+          "$ref": "#/$defs/StringOrList",
+          "description": "ReasoningEffort is the effort asked for, from minimal, low, medium, high and max."
         },
         "prefer": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Prefer orders candidate models when several match."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "HarnessConfig is a requested harness config."
     },
     "HarnessConstraint": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Name is the harness, e.g. codex or claude; a pattern."
         },
         "models": {
-          "$ref": "#/$defs/StringOrList"
+          "$ref": "#/$defs/StringOrList",
+          "description": "Models are the model patterns allowed."
         },
         "reasoningEffort": {
-          "$ref": "#/$defs/StringOrList"
+          "$ref": "#/$defs/StringOrList",
+          "description": "ReasoningEffort are the efforts allowed."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "HarnessConstraint bounds what a harness may run. Strings are patterns."
     },
     "HarnessPolicy": {
       "properties": {
@@ -179,29 +201,34 @@
           "items": {
             "$ref": "#/$defs/HarnessConstraint"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Allowed are constraints: nothing outside them runs for this task spec."
         },
         "default": {
           "$ref": "#/$defs/HarnessRequest"
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "HarnessPolicy is a TaskSpec's harness constraints and default request."
     },
     "HarnessRequest": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Name is the harness asked for; a pattern."
         },
         "config": {
-          "$ref": "#/$defs/HarnessConfig"
+          "$ref": "#/$defs/HarnessConfig",
+          "description": "Config asks for a model and effort."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "HarnessRequest asks for a harness and config. Strings are patterns; it must fall inside the TaskSpec's constraints."
     },
     "InputSpec": {
       "properties": {
@@ -214,97 +241,120 @@
             "boolean",
             "object",
             "array"
-          ]
+          ],
+          "description": "Type is the input's JSON type."
         },
         "enum": {
           "items": true,
-          "type": "array"
+          "type": "array",
+          "description": "Enum are the values the input may take."
         },
-        "default": true,
+        "default": {
+          "description": "Default is the value an input that isn't given takes."
+        },
         "required": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Required inputs must be given by every dispatch."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "InputSpec declares one TaskSpec input."
     },
     "Instructions": {
       "properties": {
         "template": {
-          "type": "string"
+          "type": "string",
+          "description": "Template is the prompt template's path under prompts/, e.g. prompts/implement.md.tmpl."
         },
         "headless": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Headless runs the harness without interaction (the default)."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "template"
-      ]
+      ],
+      "description": "Instructions is the prompt template."
     },
     "Limits": {
       "properties": {
         "maxTurns": {
-          "type": "integer"
+          "type": "integer",
+          "description": "MaxTurns caps the harness's turns."
         },
         "maxWallClock": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "MaxWallClock caps the run's duration."
         },
         "maxCostUSD": {
-          "type": "number"
+          "type": "number",
+          "description": "MaxCostUSD caps the run's cost, in US dollars."
         },
         "cpus": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "description": "CPUs is the workspace VM's vCPUs for this task: at least 1, and hard-capped at the agent's workspace.size.cpus. A larger request gets workspace.size.cpus, and the run says so (a warning in the agent's log and a progress message with the requested and the granted size). There is no budget or overcommit, by design: a task that needs more runs on an agent whose workspace.size is that big (requires.labels can pick one). A smaller value is taken as given: on tart the VM gets cpus vCPUs; on kata the container gets max(cpus-1, 1) and Kata adds a vCPU of its own, so cpus 1 and cpus 2 both give a 2-vCPU guest. Unset means the agent's size."
         },
         "memory": {
           "type": "string",
-          "pattern": "^([2-9]|[1-9][0-9]{1,5})Gi$"
+          "pattern": "^([2-9]|[1-9][0-9]{1,5})Gi$",
+          "description": "Memory is the workspace VM's memory for this task: a whole number of GiB in the form of the agent's workspace.size.memory (e.g. \"4Gi\"), at least 2Gi on every driver (the minimum workspace.size.memory has too), and hard-capped at the agent's workspace.size.memory as cpus is: a larger request gets workspace.size.memory, and the run says so. A value in between is taken as given. Unset means the agent's size."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Limits bound a run."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Name is unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Labels are key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
-          "type": "string"
+          "type": "string",
+          "description": "ResourceVersion is the store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "CreatedAt is when a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes)."
     },
     "OutputSpec": {
       "properties": {
         "schema": {
-          "type": "string"
+          "type": "string",
+          "description": "Schema is the result's JSON Schema, a path under schemas/."
         },
         "outcomes": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Outcomes are the values the result's outcome may take; rules read them as run.outcome."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "OutputSpec is the expected Result: its spec-specific schema and outcomes."
     },
     "ReadyCheck": {
       "properties": {
@@ -315,33 +365,39 @@
           },
           "type": "array",
           "maxItems": 10,
-          "minItems": 1
+          "minItems": 1,
+          "description": "HTTP URLs that must each answer 2xx or 3xx; at most 10, http or https."
         },
         "timeout": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "Timeout for all of them together; default 15m, at most 60m."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "ReadyCheck is how the runtime waits for an environment."
     },
     "RepoMount": {
       "properties": {
         "ref": {
-          "type": "string"
+          "type": "string",
+          "description": "Ref is owner/repo@ref, or \"=CEL\"."
         },
         "mode": {
           "type": "string",
           "enum": [
             "ro",
             "rw"
-          ]
+          ],
+          "description": "Mode is ro (read-only) or rw (the task's one writable repo)."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "ref"
-      ]
+      ],
+      "description": "RepoMount is one repo in the workspace."
     },
     "Requires": {
       "properties": {
@@ -349,35 +405,42 @@
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Labels are the agent labels the task needs, e.g. arch=arm64."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Requires lists the agent labels a task needs."
     },
     "SkillRef": {
       "properties": {
         "source": {
-          "type": "string"
+          "type": "string",
+          "description": "Source is the skills repository, a name or a URL."
         },
         "ref": {
-          "type": "string"
+          "type": "string",
+          "description": "Ref is the tag or branch of the skills repository."
         },
         "commit": {
-          "type": "string"
+          "type": "string",
+          "description": "Commit is the commit Ref resolved to; the dispatcher fills it on a Task."
         },
         "use": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Use are the skills the task loads; empty is all of them."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "source"
-      ]
+      ],
+      "description": "SkillRef pins skills from a skills repo. Commit is filled in on a Task."
     },
     "StringOrList": {
       "oneOf": [
@@ -395,13 +458,15 @@
     "TaskSpecSpec": {
       "properties": {
         "description": {
-          "type": "string"
+          "type": "string",
+          "description": "Description says what the task does, for people reading the catalog."
         },
         "inputs": {
           "additionalProperties": {
             "$ref": "#/$defs/InputSpec"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Inputs are the declared, typed inputs that dispatch.inputs must satisfy."
         },
         "instructions": {
           "$ref": "#/$defs/Instructions"
@@ -413,7 +478,8 @@
           "type": "array"
         },
         "requires": {
-          "$ref": "#/$defs/Requires"
+          "$ref": "#/$defs/Requires",
+          "description": "Requires lists agent labels needed; dispatch can add to it."
         },
         "harness": {
           "$ref": "#/$defs/HarnessPolicy"
@@ -422,13 +488,15 @@
           "$ref": "#/$defs/Workspace"
         },
         "identity": {
-          "type": "string"
+          "type": "string",
+          "description": "Identity is the factory identity the task acts as: author or reviewer."
         },
         "permissions": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Permissions are the provider token's permissions, e.g. contents: write."
         },
         "effects": {
           "$ref": "#/$defs/EffectsPolicy"
@@ -441,7 +509,8 @@
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "TaskSpecSpec is the spec of a TaskSpec. String fields that depend on inputs may be \"=CEL\"."
     },
     "VersionSource": {
       "properties": {
@@ -451,17 +520,20 @@
             "latest",
             "inputs",
             "train"
-          ]
+          ],
+          "description": "From is latest (each component's latest final release), inputs (a map in the task's inputs) or train (a release-train reference in the task's inputs)."
         },
         "input": {
-          "type": "string"
+          "type": "string",
+          "description": "Input names the TaskSpec input that holds the map (inputs) or the train reference (train). Required for those two, forbidden for latest."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "from"
-      ]
+      ],
+      "description": "VersionSource is where an environment's component versions come from."
     },
     "Workspace": {
       "properties": {
@@ -469,33 +541,41 @@
           "items": {
             "$ref": "#/$defs/RepoMount"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Repos are mounted repos; at most one is rw."
         },
         "checkout": {
-          "type": "string"
+          "type": "string",
+          "description": "Checkout is how the target repo is checked out when no repo is rw: read-only, or rebase-only (writable, for merges)."
         },
         "publicReads": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "PublicReads lets the agent clone public repos anonymously at runtime, and says the ro repos are public: they are cloned anonymously and get no read-only token."
         },
         "environment": {
-          "$ref": "#/$defs/EnvironmentSpec"
+          "$ref": "#/$defs/EnvironmentSpec",
+          "description": "Environment is what the task's VM workspace brings up before the harness runs (P1 §4). The compiler copies it to the Task's spec.environment."
         },
         "environmentRef": {
-          "type": "string"
+          "type": "string",
+          "description": "EnvironmentRef names a catalog Environment to use as environment, which it excludes. The catalog loader resolves it, so the Task is the same as with the environment inline."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Workspace says what the agent checks out."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
-      "const": "factory.ccf.dev/v1alpha1"
+      "const": "factory.ccf.dev/v1alpha1",
+      "description": "APIVersion is factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
-      "const": "TaskSpec"
+      "const": "TaskSpec",
+      "description": "Kind is the object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
       "$ref": "#/$defs/ObjectMeta"
@@ -511,5 +591,6 @@
     "metadata",
     "spec"
   ],
-  "title": "TaskSpec"
+  "title": "TaskSpec",
+  "description": "TaskSpec is what and how for one role, with no triggers or transitions."
 }
