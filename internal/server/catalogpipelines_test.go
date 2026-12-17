@@ -238,4 +238,20 @@ func TestDryRunDrafts(t *testing.T) {
 	if got := string(e.cat.Files[rule]); got != orig {
 		t.Error("the loaded catalog changed")
 	}
+
+	// 25 broken documents: the 400 names 20 errors, then says there are more.
+	many := []apiclient.CatalogDraft{{Path: "rules/broken.yaml", Yaml: strings.Repeat("---\nkind: Rule\n", 25)}}
+	r, err := e.c.DryRunCatalogWithResponse(e.ctx, apiclient.DryRunRequest{Event: ev, Drafts: many}, cli)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p struct {
+		Errors []apiclient.FieldError `json:"errors"`
+	}
+	if err := json.Unmarshal(r.Body, &p); err != nil || r.StatusCode() != http.StatusBadRequest {
+		t.Fatalf("status %d: %s (%v)", r.StatusCode(), r.Body, err)
+	}
+	if len(p.Errors) != maxDraftErrors+1 || !strings.HasPrefix(p.Errors[maxDraftErrors].Message, "more errors") {
+		t.Errorf("%d errors, last %+v", len(p.Errors), p.Errors[len(p.Errors)-1])
+	}
 }
