@@ -1,0 +1,2 @@
+lisa-addressed:
+Fixed on #313: objectFilePath uses catalog.IsObjectFile; ValidateCatalog 400s a draft under a file/draft (thread PRRT_kwDOVK0lgs7FlmUj); TestPipelinesRoundTrip guards catalog.Pipeline <-> gen.CatalogPipeline.
