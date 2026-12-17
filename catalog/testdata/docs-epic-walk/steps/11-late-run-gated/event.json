@@ -1,0 +1,28 @@
+{
+  "kind": "Event",
+  "id": "factory-run-implement-late",
+  "source": "factory",
+  "type": "factory.run.completed",
+  "time": "2026-10-19T11:12:00Z",
+  "data": {
+    "provider": "factory",
+    "facts": {
+      "run": {
+        "id": "run-implement-late",
+        "spec": "implement",
+        "outcome": "pr-updated",
+        "status": "done",
+        "inputs": {
+          "mode": "address-review",
+          "target": "stack"
+        },
+        "result": {
+          "pr": "compliance-framework/docs#95",
+          "branch": "factory/stack/wi-epic-walk/1",
+          "threadsResolved": 0
+        }
+      }
+    }
+  },
+  "workItem": "wi-epic-walk"
+}

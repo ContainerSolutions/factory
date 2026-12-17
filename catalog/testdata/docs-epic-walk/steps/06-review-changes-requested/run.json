@@ -1,0 +1,17 @@
+{
+  "spec": "docs-review",
+  "outcome": "changes-requested",
+  "result": {
+    "findings": {
+      "posted": 1,
+      "blocking": true
+    },
+    "prs": [
+      {
+        "pr": "compliance-framework/docs#95",
+        "event": "request-changes",
+        "threads": 1
+      }
+    ]
+  }
+}
