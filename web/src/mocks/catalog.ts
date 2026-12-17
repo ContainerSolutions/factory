@@ -1,4 +1,5 @@
 import { http, HttpResponse, type HttpHandler } from 'msw';
+import { parseAllDocuments, stringify } from 'yaml';
 import { API_BASE, type Schemas } from '@/api/client';
 import { examples } from './examples';
 import { poolViews, queueViews } from './pools';
@@ -289,15 +290,135 @@ export const catalogObjects: readonly CatalogObject[] = [
   ...poolViews.map((v) => v.pool),
 ];
 
-/** The example's summary, listing every mock object. */
+const DIRS: Record<CatalogObject['kind'], string> = {
+  Provider: 'providers',
+  Group: 'groups',
+  Template: 'templates',
+  RuleSet: 'rulesets',
+  Rule: 'rules',
+  TaskSpec: 'taskspecs',
+  Queue: 'queues',
+  Pool: 'pools',
+};
+
+/** The file a mock object is written in: rules/<pack>/<name>.yaml, <kind dir>/<name>.yaml. */
+export function objectFile(o: CatalogObject): string {
+  const pack = o.kind === 'Rule' ? o.metadata.labels?.pack : undefined;
+  return `${DIRS[o.kind]}/${pack ? `${pack}/` : ''}${o.metadata.name}.yaml`;
+}
+
+/** A mock object's file as written: a comment saying why, then the object. */
+export function objectSource(o: CatalogObject): string {
+  return `# ${o.kind} ${o.metadata.name}: why it exists goes here.\n${stringify(o, { lineWidth: 0 })}`;
+}
+
+/** The example's summary, listing every mock object and its file. */
 export const catalogSummary: Schemas['CatalogSummary'] = {
   ...exampleSummary,
-  objects: catalogObjects.map((o) =>
-    o.metadata.labels
-      ? { kind: o.kind, name: o.metadata.name, labels: o.metadata.labels }
-      : { kind: o.kind, name: o.metadata.name },
-  ),
+  objects: catalogObjects.map((o) => ({
+    kind: o.kind,
+    name: o.metadata.name,
+    ...(o.metadata.labels ? { labels: o.metadata.labels } : {}),
+    file: objectFile(o),
+    line: 2,
+  })),
 };
+
+/** The contract's example pipelines: the docs-epic pack, as a dispatcher reads it. */
+export const catalogPipelines = examples.get(
+  'listCatalogPipelines',
+) as Schemas['CatalogPipelineList'];
+
+type DraftDiagnostic = Schemas['CatalogDiagnostic'];
+
+/**
+ * A mock validation of the drafts: a YAML error is CAT003, a dispatch of a TaskSpec the mock
+ * catalog lacks CAT200 on its field; otherwise valid, with the example pipelines, a drafted
+ * rule added to the first one (so the editor shows where it lands).
+ */
+export function validateDrafts(
+  docs: Schemas['CatalogDraft'][],
+): Schemas['CatalogValidation'] {
+  const diagnostics: DraftDiagnostic[] = [];
+  const pipelines = structuredClone(catalogPipelines.items);
+  for (const d of docs) {
+    const parsed = parseAllDocuments(d.yaml);
+    for (const doc of Array.isArray(parsed) ? parsed : []) {
+      const err = doc.errors[0];
+      if (err) {
+        diagnostics.push({
+          code: 'CAT003',
+          severity: 'error',
+          message: err.message.split('\n')[0]!,
+          file: d.path,
+          line: err.linePos?.[0]?.line,
+        });
+        continue;
+      }
+      const o = doc.toJS() as CatalogObject | null;
+      if (o?.kind !== 'Rule') continue;
+      o.spec.actions?.forEach((a, i) => {
+        const spec = a.dispatch?.taskSpec;
+        if (spec && !taskSpecs.some((t) => t.metadata.name === spec)) {
+          diagnostics.push({
+            code: 'CAT200',
+            severity: 'error',
+            message: `spec.actions[${i}].dispatch.taskSpec: TaskSpec "${spec}" does not exist`,
+            file: d.path,
+            field: `spec.actions[${i}].dispatch.taskSpec`,
+            object: { kind: 'Rule', name: o.metadata.name },
+          });
+        }
+      });
+      const p = pipelines[0];
+      if (!p || p.rules.some((r) => r.name === o.metadata.name)) continue;
+      p.rules.push({
+        name: o.metadata.name,
+        file: d.path,
+        on: o.spec.on ?? [],
+        where: o.spec.where,
+        priority: o.spec.priority ?? 0,
+        final: !!o.spec.final,
+        gate: !!o.spec.final && !o.spec.actions?.length,
+        actions: (o.spec.actions ?? []).map((a) => {
+          const [type, body] = Object.entries(a)[0] ?? ['unknown', {}];
+          const spec = (body as { taskSpec?: string }).taskSpec;
+          return { type, summary: spec ? `${type} ${spec}` : type };
+        }),
+      });
+      for (const a of o.spec.actions ?? []) {
+        const spec = a.dispatch?.taskSpec;
+        if (!spec) continue;
+        if (!p.taskSpecs.some((t) => t.name === spec))
+          p.taskSpecs.push({ name: spec, outcomes: [] });
+        p.edges.push({
+          from: `rule:${o.metadata.name}`,
+          to: `taskspec:${spec}`,
+          kind: 'dispatch',
+          label: 'dispatch',
+        });
+      }
+      for (const e of o.spec.on ?? []) {
+        if (!p.events.includes(e)) p.events.push(e);
+        p.edges.push({
+          from: `event:${e}`,
+          to: `rule:${o.metadata.name}`,
+          kind: 'trigger',
+          label: e,
+        });
+      }
+    }
+  }
+  const errors = diagnostics.filter((x) => x.severity === 'error').length;
+  return {
+    sha: catalogSummary.sha,
+    valid: errors === 0,
+    errors,
+    warnings: diagnostics.length - errors,
+    diagnostics,
+    pipelines: errors ? [] : pipelines,
+  };
+}
 
 const exampleFile = examples.get('getCatalogFile') as Schemas['CatalogFile'];
 
@@ -445,8 +566,42 @@ export const catalogHandlers: HttpHandler[] = [
         .sort((a, b) => a.path.localeCompare(b.path)),
     }),
   ),
+  http.get(`${API_BASE}/catalog/pipelines`, () =>
+    HttpResponse.json<Schemas['CatalogPipelineList']>(catalogPipelines),
+  ),
+  http.post(`${API_BASE}/catalog/validate`, async ({ request }) => {
+    const body = (await request.json().catch(() => null)) as {
+      documents?: Schemas['CatalogDraft'][];
+    } | null;
+    const docs = body?.documents ?? [];
+    if (!docs.length) return badRequest('1 to 32 drafts', 'documents');
+    const bad = docs.findIndex(
+      (d) =>
+        !/\.ya?ml$/.test(d.path) ||
+        /^(prompts|schemas)\//.test(d.path) ||
+        d.path.split('/').some((s) => s === '..' || s === 'testdata'),
+    );
+    if (bad >= 0)
+      return badRequest(
+        'not a YAML file of catalog objects',
+        `documents[${bad}].path`,
+      );
+    return HttpResponse.json<Schemas['CatalogValidation']>(
+      validateDrafts(docs),
+    );
+  }),
   http.get(`${API_BASE}/catalog/file`, async ({ request }) => {
     const path = new URL(request.url).searchParams.get('path') ?? '';
+    const object = catalogObjects.find((o) => objectFile(o) === path);
+    if (object) {
+      const content = objectSource(object);
+      return HttpResponse.json<Schemas['CatalogFile']>({
+        path,
+        kind: 'object',
+        content,
+        digest: await digest(content),
+      });
+    }
     if (!/^(prompts|schemas)\/./.test(path) || path.includes('..')) {
       return badRequest(
         'path must be a file under prompts/ or schemas/',

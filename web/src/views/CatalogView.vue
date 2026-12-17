@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import CatalogEditor from '@/components/catalog/CatalogEditor.vue';
 import CatalogFiles from '@/components/catalog/CatalogFiles.vue';
 import CatalogStatus from '@/components/catalog/CatalogStatus.vue';
 import DryRunPanel from '@/components/catalog/DryRunPanel.vue';
+import {
+  newRulePath,
+  newRuleText,
+  type EditKind,
+} from '@/components/catalog/editor';
 import GroupCard from '@/components/catalog/GroupCard.vue';
+import PipelineView from '@/components/catalog/PipelineView.vue';
 import ProviderCard from '@/components/catalog/ProviderCard.vue';
 import QueuePoolCard from '@/components/catalog/QueuePoolCard.vue';
 import RuleCard from '@/components/catalog/RuleCard.vue';
@@ -23,6 +30,7 @@ import PageHeader from '@/components/shared/PageHeader.vue';
 import TabList from '@/components/shared/TabList.vue';
 import { pickTab, tabPanelAttrs, type Tab } from '@/components/shared/tabs';
 import { useCatalogStore } from '@/stores/catalog';
+import Dialog from '@/volt/Dialog.vue';
 import Message from '@/volt/Message.vue';
 import SecondaryButton from '@/volt/SecondaryButton.vue';
 
@@ -38,6 +46,7 @@ const schemas = computed(() => store.files.filter((f) => f.kind === 'schema'));
 const usedBy = computed(() => fileUsers(store.taskSpecs));
 
 const tabs = computed<Tab[]>(() => [
+  { id: 'pipelines', label: 'Pipelines', count: store.pipelines.length },
   { id: 'taskspecs', label: 'Task Specs', count: store.taskSpecs.length },
   { id: 'prompts', label: 'Prompts', count: prompts.value.length },
   { id: 'rules', label: 'Rules', count: store.rules.length },
@@ -89,6 +98,79 @@ const item = computed(() => pickItem(listed.value, route.query.item));
 function selectItem(id: string): void {
   router.replace({ query: { ...route.query, item: id } });
 }
+
+/** The Pipelines tab: one per RuleSet, the picked one (the URL's, else the first) shown. */
+const pipelineItems = computed(() =>
+  store.pipelines.map((p) => ({
+    id: p.ruleSet,
+    label: p.ruleSet,
+    secondary: `${p.rules.length} rules`,
+  })),
+);
+const pipelineShown = computed(() => {
+  const id = pickItem(pipelineItems.value, route.query.item);
+  return store.pipelines.find((p) => p.ruleSet === id);
+});
+
+/** A rule picked in a pipeline opens it on the Rules tab. */
+function showRule(name: string): void {
+  router.replace({ query: { tab: 'rules', item: name } });
+}
+
+/** The editor: the object, its file and the file's text when it opened. */
+const editing = ref<{
+  kind: EditKind;
+  name?: string;
+  path: string;
+  source: string;
+  isNew: boolean;
+} | null>(null);
+const editorOpen = ref(false);
+const editError = ref('');
+// An error opening one object's file is about that object only.
+watch([tab, item], () => (editError.value = ''));
+
+async function edit(kind: EditKind, name: string): Promise<void> {
+  editError.value = '';
+  const path = store.fileOf(kind, name);
+  if (!path) {
+    editError.value = `The dispatcher doesn't say which file ${kind} ${name} is in.`;
+    return;
+  }
+  await store.loadFile(path);
+  const file = store.fileContents[path];
+  if (!file) {
+    editError.value = `Couldn't load ${path}: ${store.fileErrors[path] ?? 'unknown error'}`;
+    return;
+  }
+  editing.value = { kind, name, path, source: file.content, isNew: false };
+  editorOpen.value = true;
+}
+
+function newRule(): void {
+  const pack = picked.value.rules?.metadata.labels?.pack ?? '';
+  editing.value = {
+    kind: 'Rule',
+    path: newRulePath(pack, 'new-rule'),
+    source: newRuleText(pack),
+    isNew: true,
+  };
+  editorOpen.value = true;
+}
+
+/** The kind the Edit button opens on this tab (an inline rule is edited with its RuleSet). */
+const editKind = computed<EditKind | null>(() => {
+  switch (tab.value) {
+    case 'rules':
+      return 'Rule';
+    case 'rulesets':
+      return 'RuleSet';
+    case 'taskspecs':
+      return 'TaskSpec';
+    default:
+      return null;
+  }
+});
 
 const byName = <T extends { metadata: { name: string } }>(
   objects: readonly T[],
@@ -170,9 +252,10 @@ async function reload(): Promise<void> {
 
 <template>
   <PageHeader title="Catalog">
-    The configuration the dispatcher runs, one tab per kind: TaskSpecs and their
-    prompts and result schemas, rules and RuleSets, templates, providers, queues
-    and pools, and groups.
+    The configuration the dispatcher runs: each RuleSet as a pipeline, then one
+    tab per kind: TaskSpecs and their prompts and result schemas, rules and
+    RuleSets, templates, providers, queues and pools, and groups. Rules,
+    RuleSets and TaskSpecs open in an editor whose YAML you copy into git.
   </PageHeader>
 
   <p
@@ -230,10 +313,71 @@ async function reload(): Promise<void> {
     />
 
     <section
-      v-if="tab in LIST_LABEL"
+      v-if="tab === 'pipelines'"
       v-bind="tabPanelAttrs('catalog', tab)"
       class="mb-8"
     >
+      <Message
+        v-if="store.pipelinesError"
+        severity="error"
+        class="mb-4"
+        role="alert"
+      >
+        Couldn't load the pipelines: {{ store.pipelinesError }}
+      </Message>
+      <ListDetail
+        v-if="pipelineItems.length"
+        :items="pipelineItems"
+        :selected="pipelineShown?.ruleSet ?? ''"
+        label="Pipelines"
+        @select="selectItem"
+      >
+        <PipelineView
+          v-if="pipelineShown"
+          :pipeline="pipelineShown"
+          @rule="showRule"
+        />
+      </ListDetail>
+      <p v-else class="text-sm text-ccf-500 dark:text-ccf-400">No pipelines.</p>
+    </section>
+
+    <section
+      v-else-if="tab in LIST_LABEL"
+      v-bind="tabPanelAttrs('catalog', tab)"
+      class="mb-8"
+    >
+      <div
+        v-if="tab === 'rules' || editKind"
+        class="mb-3 flex flex-wrap items-center gap-2"
+      >
+        <SecondaryButton
+          v-if="editKind && item"
+          size="small"
+          :label="`Edit ${editKind} ${item}`"
+          data-testid="edit-object"
+          @click="edit(editKind, item)"
+        />
+        <SecondaryButton
+          v-if="tab === 'rules'"
+          size="small"
+          label="New rule"
+          data-testid="new-rule"
+          @click="newRule"
+        />
+        <span class="text-xs text-ccf-500">
+          Edit in a form or as YAML, validate against the live catalog, and copy
+          the file into git.
+        </span>
+      </div>
+      <Message
+        v-if="editError"
+        severity="error"
+        class="mb-4"
+        role="alert"
+        data-testid="edit-error"
+      >
+        {{ editError }}
+      </Message>
       <Message
         v-if="tab === 'providers' && store.providersError"
         severity="error"
@@ -322,5 +466,27 @@ async function reload(): Promise<void> {
       class="border-t border-ccf-200 pt-6 dark:border-ccf-800"
       :catalog-sha="store.summary?.sha"
     />
+
+    <Dialog
+      v-model:visible="editorOpen"
+      :header="
+        editing?.isNew
+          ? `New ${editing.kind}`
+          : `Edit ${editing?.kind} ${editing?.name}`
+      "
+      modal
+      :draggable="false"
+      :theme="{ root: 'w-[calc(100%-2rem)] max-w-7xl' }"
+    >
+      <CatalogEditor
+        v-if="editing"
+        :key="`${editing.kind}/${editing.name ?? 'new'}`"
+        :kind="editing.kind"
+        :name="editing.name"
+        :path="editing.path"
+        :source="editing.source"
+        :is-new="editing.isNew"
+      />
+    </Dialog>
   </template>
 </template>

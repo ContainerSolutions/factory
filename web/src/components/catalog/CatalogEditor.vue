@@ -1,0 +1,348 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import type { Schemas } from '@/api/client';
+import { useCatalogStore } from '@/stores/catalog';
+import Button from '@/volt/Button.vue';
+import InputText from '@/volt/InputText.vue';
+import Message from '@/volt/Message.vue';
+import SecondaryButton from '@/volt/SecondaryButton.vue';
+import Textarea from '@/volt/Textarea.vue';
+import PipelineView from './PipelineView.vue';
+import {
+  diagnosticsByField,
+  FIELDS,
+  newRulePath,
+  parseFile,
+  readFields,
+  writeField,
+  type EditKind,
+  type Field,
+  type FormValues,
+} from './editor';
+import { pipelinesOf } from './pipeline';
+
+/**
+ * Edits one catalog object's file: a form for the common fields next to the whole file's YAML.
+ * A form edit rewrites that field in the YAML (the file's comments stay); a YAML edit fills the
+ * form. "Validate" sends the file as a draft (`POST /catalog/validate`) and shows the
+ * diagnostics on the fields and the pipelines with the draft; "Copy YAML" copies the file to
+ * paste into the catalog's repository. Nothing is saved: the catalog changes only through git.
+ */
+const props = defineProps<{
+  kind: EditKind;
+  /** The object's name; none for a new object. */
+  name?: string;
+  /** The file's catalog-relative path; a new object's is editable. */
+  path: string;
+  /** The file as the catalog holds it (or a new object's template). */
+  source: string;
+  isNew?: boolean;
+}>();
+
+const store = useCatalogStore();
+const text = ref(props.source);
+const path = ref(props.path);
+const pathEdited = ref(false);
+const objName = ref(props.name);
+const form = ref<FormValues>({});
+const formError = ref('');
+const yamlError = ref('');
+const validating = ref(false);
+const validation = ref<Schemas['CatalogValidation'] | null>(null);
+const failure = ref<{
+  message: string;
+  fields: Schemas['FieldError'][];
+} | null>(null);
+const copied = ref('');
+
+const fields = computed(() => FIELDS[props.kind]);
+
+/** Reads the YAML back into the form (a text edit, or the file on open). */
+function readBack(): void {
+  const parsed = parseFile(text.value, props.kind, objName.value);
+  if (!parsed.ok) {
+    yamlError.value = parsed.error;
+    return;
+  }
+  yamlError.value = '';
+  form.value = readFields(parsed.docs[parsed.index]!, props.kind, text.value);
+  const n = form.value.name;
+  if (typeof n === 'string' && n) objName.value = n;
+}
+readBack();
+
+watch(text, readBack);
+
+// A verdict is about the text it validated: any edit to the YAML or the path clears it, so
+// Copy YAML never sits next to a verdict on other text.
+watch([text, path], () => {
+  validation.value = null;
+  failure.value = null;
+  copied.value = '';
+});
+
+// A new rule's path follows its pack and name until it is edited.
+watch(
+  () => [form.value.pack, form.value.name],
+  () => {
+    if (props.isNew && props.kind === 'Rule' && !pathEdited.value)
+      path.value = newRulePath(
+        String(form.value.pack ?? ''),
+        String(form.value.name ?? ''),
+      );
+  },
+);
+
+function setField(f: Field, raw: string | boolean): void {
+  const r = writeField(text.value, props.kind, objName.value, f, raw);
+  if ('error' in r) {
+    formError.value = r.error;
+    return;
+  }
+  formError.value = '';
+  text.value = r.text;
+}
+
+const byField = computed(() =>
+  validation.value
+    ? diagnosticsByField(validation.value.diagnostics, path.value, props.kind)
+    : {},
+);
+const elsewhere = computed(
+  () =>
+    validation.value?.diagnostics.filter(
+      (d) => d.file !== path.value && d.severity === 'error',
+    ) ?? [],
+);
+const shownPipelines = computed(() =>
+  validation.value
+    ? pipelinesOf(
+        props.kind,
+        String(form.value.name ?? ''),
+        validation.value.pipelines,
+      )
+    : [],
+);
+
+async function validate(): Promise<void> {
+  validating.value = true;
+  failure.value = null;
+  const sent = { path: path.value, yaml: text.value };
+  const r = await store.validateDrafts([sent]);
+  validating.value = false;
+  // Edited while it ran: the verdict would be about other text.
+  if (sent.path !== path.value || sent.yaml !== text.value) return;
+  if (r.ok) validation.value = r.validation;
+  else {
+    validation.value = null;
+    failure.value = { message: r.message, fields: r.fields };
+  }
+}
+
+async function copy(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text.value);
+    copied.value = `Copied. Paste it into ${path.value} under the catalog directory of its repository, then commit it with a rules test fixture and the regenerated PIPELINES.md (make catalog).`;
+  } catch {
+    copied.value = "Couldn't copy: select the YAML and copy it yourself.";
+  }
+}
+
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? '' : 's'}`;
+}
+
+function diagText(d: Schemas['CatalogDiagnostic']): string {
+  return `${d.code}${d.line ? ` (line ${d.line})` : ''}: ${d.message}`;
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-4 text-sm" data-testid="catalog-editor">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-xs font-medium text-ccf-600 dark:text-ccf-400"
+        >File</span
+      >
+      <InputText
+        v-if="isNew"
+        v-model="path"
+        class="min-w-96 font-mono text-xs"
+        aria-label="File path"
+        data-testid="editor-path"
+        @input="pathEdited = true"
+      />
+      <code v-else class="text-xs" data-testid="editor-path">{{ path }}</code>
+      <span class="text-xs text-ccf-500"
+        >relative to the catalog directory</span
+      >
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-2">
+      <form class="flex flex-col gap-3" aria-label="Fields" @submit.prevent>
+        <div v-for="f in fields" :key="f.key" class="flex flex-col gap-1">
+          <label
+            :for="`editor-${f.key}`"
+            class="text-xs font-medium text-ccf-600 dark:text-ccf-400"
+          >
+            {{ f.label }}
+            <span v-if="f.hint" class="font-normal text-ccf-500"
+              >— {{ f.hint }}</span
+            >
+          </label>
+          <input
+            v-if="f.type === 'bool'"
+            :id="`editor-${f.key}`"
+            type="checkbox"
+            class="h-4 w-4 self-start"
+            :checked="form[f.key] === true"
+            :disabled="!!yamlError"
+            :data-testid="`field-${f.key}`"
+            @change="setField(f, ($event.target as HTMLInputElement).checked)"
+          />
+          <Textarea
+            v-else-if="f.type === 'yaml' || f.type === 'cel'"
+            :id="`editor-${f.key}`"
+            :model-value="String(form[f.key] ?? '')"
+            :rows="f.type === 'cel' ? 3 : 4"
+            spellcheck="false"
+            class="font-mono text-xs"
+            :disabled="!!yamlError"
+            :data-testid="`field-${f.key}`"
+            @change="setField(f, ($event.target as HTMLTextAreaElement).value)"
+          />
+          <InputText
+            v-else
+            :id="`editor-${f.key}`"
+            :model-value="String(form[f.key] ?? '')"
+            class="font-mono text-xs"
+            :disabled="!!yamlError"
+            :data-testid="`field-${f.key}`"
+            @change="setField(f, ($event.target as HTMLInputElement).value)"
+          />
+          <ul
+            v-if="byField[f.key]?.length"
+            class="text-xs text-red-700 dark:text-red-300"
+            :data-testid="`diagnostics-${f.key}`"
+          >
+            <li v-for="(d, i) in byField[f.key]" :key="i">{{ diagText(d) }}</li>
+          </ul>
+        </div>
+      </form>
+
+      <label class="flex flex-col gap-1">
+        <span class="text-xs font-medium text-ccf-600 dark:text-ccf-400"
+          >YAML (the whole file)</span
+        >
+        <Textarea
+          v-model="text"
+          rows="28"
+          wrap="off"
+          spellcheck="false"
+          class="font-mono text-xs"
+          data-testid="editor-yaml"
+        />
+      </label>
+    </div>
+
+    <Message
+      v-if="yamlError"
+      severity="error"
+      role="alert"
+      data-testid="editor-yaml-error"
+    >
+      The YAML doesn't parse, so the form is paused: {{ yamlError }}
+    </Message>
+    <Message
+      v-if="formError"
+      severity="error"
+      role="alert"
+      data-testid="editor-form-error"
+    >
+      {{ formError }}
+    </Message>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <Button
+        label="Validate"
+        :loading="validating"
+        data-testid="editor-validate"
+        @click="validate"
+      />
+      <SecondaryButton
+        label="Copy YAML"
+        data-testid="editor-copy"
+        @click="copy"
+      />
+      <span class="text-xs text-ccf-500"
+        >Nothing is saved here: the catalog changes through git.</span
+      >
+    </div>
+    <Message
+      v-if="copied"
+      severity="info"
+      role="status"
+      data-testid="editor-copied"
+    >
+      {{ copied }}
+    </Message>
+
+    <Message
+      v-if="failure"
+      severity="error"
+      role="alert"
+      data-testid="editor-validate-error"
+    >
+      Couldn't validate: {{ failure.message }}
+      <ul v-if="failure.fields.length" class="mt-1 list-disc ps-5">
+        <li v-for="f in failure.fields" :key="f.field">
+          <code class="text-xs">{{ f.field }}</code
+          >: {{ f.message }}
+        </li>
+      </ul>
+    </Message>
+
+    <section
+      v-if="validation"
+      aria-label="Validation"
+      data-testid="editor-validation"
+    >
+      <Message
+        :severity="validation.valid ? 'success' : 'error'"
+        role="status"
+        data-testid="editor-verdict"
+      >
+        {{
+          validation.valid
+            ? `Valid with this draft (${count(validation.warnings, 'warning')} in the catalog).`
+            : `${count(validation.errors, 'error')} with this draft.`
+        }}
+      </Message>
+      <ul
+        v-if="byField['']?.length"
+        class="mt-2 list-disc ps-5 text-xs"
+        data-testid="diagnostics-other"
+      >
+        <li v-for="(d, i) in byField['']" :key="i">{{ diagText(d) }}</li>
+      </ul>
+      <details v-if="elsewhere.length" class="mt-2 text-xs">
+        <summary>{{ count(elsewhere.length, 'error') }} in other files</summary>
+        <ul class="list-disc ps-5">
+          <li v-for="(d, i) in elsewhere" :key="i">
+            {{ d.file }}: {{ diagText(d) }}
+          </li>
+        </ul>
+      </details>
+      <p
+        v-if="validation.valid && !shownPipelines.length"
+        class="mt-2 text-xs text-ccf-600 dark:text-ccf-400"
+        data-testid="editor-no-pipeline"
+      >
+        No RuleSet's pipeline has this {{ kind }}: a RuleSet must select it (a
+        Rule by its pack label or by name).
+      </p>
+      <div v-for="p in shownPipelines" :key="p.ruleSet" class="mt-4">
+        <PipelineView :pipeline="p" />
+      </div>
+    </section>
+  </div>
+</template>

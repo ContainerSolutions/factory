@@ -4,3 +4,5 @@ src/mocks/operations.gen.ts
 package-lock.json
 playwright-report/
 test-results/
+# Byte-for-byte copies of catalog files: the editor spec checks a form edit leaves them as written.
+src/components/catalog/testdata/
