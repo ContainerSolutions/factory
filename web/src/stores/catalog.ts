@@ -73,6 +73,9 @@ export const useCatalogStore = defineStore('catalog', () => {
   const fileErrors = ref<Record<string, string>>({});
   /** Bumped when the file contents are dropped (a load): a file fetched before is stale. */
   const filesVersion = ref(0);
+  /** The catalog language (`GET /catalog/reference`), loaded once on demand. */
+  const reference = ref<Schemas['CatalogReference'] | null>(null);
+  const referenceError = ref<string | null>(null);
   /** Each RuleSet as a pipeline (`GET /catalog/pipelines`). */
   const pipelines = ref<Schemas['CatalogPipeline'][]>([]);
   const pipelinesError = ref<string | null>(null);
@@ -211,6 +214,20 @@ export const useCatalogStore = defineStore('catalog', () => {
     }
   }
 
+  /** Loads the reference unless it is loaded: it depends on the dispatcher's version only. */
+  async function loadReference(): Promise<void> {
+    if (reference.value) return;
+    try {
+      const { data, error, response } = await api.GET('/catalog/reference');
+      if (data) {
+        reference.value = data;
+        referenceError.value = null;
+      } else referenceError.value = describeProblem(error, response);
+    } catch (e) {
+      referenceError.value = message(e);
+    }
+  }
+
   /** The catalog file an object is written in (`getCatalog`'s refs), if the summary names it. */
   function fileOf(kind: Kind, name: string): string | undefined {
     return summary.value?.objects.find(
@@ -332,6 +349,9 @@ export const useCatalogStore = defineStore('catalog', () => {
     filesVersion,
     pipelines,
     pipelinesError,
+    reference,
+    referenceError,
+    loadReference,
     namesOf,
     fileOf,
     load,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import type { Schemas } from '@/api/client';
 import { useCatalogStore } from '@/stores/catalog';
 import Button from '@/volt/Button.vue';
@@ -8,6 +9,7 @@ import Message from '@/volt/Message.vue';
 import SecondaryButton from '@/volt/SecondaryButton.vue';
 import Select from '@/volt/Select.vue';
 import Textarea from '@/volt/Textarea.vue';
+import DiagnosticLine from './DiagnosticLine.vue';
 import PipelineView from './PipelineView.vue';
 import {
   diagnosticsByField,
@@ -21,6 +23,7 @@ import {
   type FormValues,
 } from './editor';
 import { pipelinesOf } from './pipeline';
+import { fieldKey, findField } from './reference';
 
 /**
  * Edits one catalog object's file: a form for the common fields next to the whole file's YAML.
@@ -57,6 +60,21 @@ const failure = ref<{
 const copied = ref('');
 
 const fields = computed(() => FIELDS[props.kind]);
+
+// "?" next to a field opens its entry of the catalog reference (GET /catalog/reference).
+const router = useRouter();
+onMounted(() => store.loadReference());
+const helpOpen = ref<Record<string, boolean>>({});
+function fieldRef(f: Field) {
+  return findField(store.reference, props.kind, f.path);
+}
+/** The Reference tab at a field's entry, in a new browser tab so the draft stays here. */
+function referenceHref(path: string): string {
+  return router.resolve({
+    path: '/catalog',
+    query: { tab: 'reference', ref: fieldKey(props.kind, path) },
+  }).href;
+}
 
 /** Reads the YAML back into the form (a text edit, or the file on open). */
 function readBack(): void {
@@ -160,10 +178,6 @@ async function copy(): Promise<void> {
 function count(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
 }
-
-function diagText(d: Schemas['CatalogDiagnostic']): string {
-  return `${d.code}${d.line ? ` (line ${d.line})` : ''}: ${d.message}`;
-}
 </script>
 
 <template>
@@ -189,15 +203,56 @@ function diagText(d: Schemas['CatalogDiagnostic']): string {
     <div class="grid gap-4 lg:grid-cols-2">
       <form class="flex flex-col gap-3" aria-label="Fields" @submit.prevent>
         <div v-for="f in fields" :key="f.key" class="flex flex-col gap-1">
-          <label
-            :for="`editor-${f.key}`"
-            class="text-xs font-medium text-ccf-600 dark:text-ccf-400"
-          >
-            {{ f.label }}
-            <span v-if="f.hint" class="font-normal text-ccf-500"
-              >— {{ f.hint }}</span
+          <!-- The ? sits next to the label, not inside it: a button in a label is invalid
+               and would join the input's accessible name. -->
+          <div class="flex items-center gap-1">
+            <label
+              :for="`editor-${f.key}`"
+              class="text-xs font-medium text-ccf-600 dark:text-ccf-400"
             >
-          </label>
+              {{ f.label }}
+              <span
+                v-if="f.hint"
+                class="font-normal text-ccf-600 dark:text-ccf-400"
+                >— {{ f.hint }}</span
+              >
+            </label>
+            <button
+              v-if="fieldRef(f)"
+              type="button"
+              class="rounded-full border border-ccf-300 px-1.5 text-[10px] leading-4 text-ccf-600 dark:border-ccf-600 dark:text-ccf-400"
+              :aria-label="`About ${f.label}`"
+              :aria-expanded="!!helpOpen[f.key]"
+              :aria-controls="`help-text-${f.key}`"
+              :data-testid="`help-${f.key}`"
+              @click="helpOpen[f.key] = !helpOpen[f.key]"
+            >
+              ?
+            </button>
+          </div>
+          <div
+            v-if="helpOpen[f.key] && fieldRef(f)"
+            :id="`help-text-${f.key}`"
+            class="rounded border border-ccf-200 p-2 text-xs dark:border-ccf-700"
+            :data-testid="`help-text-${f.key}`"
+          >
+            <code>{{ fieldRef(f)!.path }}</code>
+            <span class="ms-2 text-ccf-600 dark:text-ccf-400">
+              {{ fieldRef(f)!.type
+              }}{{ fieldRef(f)!.required ? ', required' : '' }}</span
+            >
+            <p>{{ fieldRef(f)!.description }}</p>
+            <p v-if="fieldRef(f)!.enum?.length">
+              One of: <code>{{ fieldRef(f)!.enum!.join(', ') }}</code>
+            </p>
+            <a
+              :href="referenceHref(fieldRef(f)!.path)"
+              target="_blank"
+              rel="noopener"
+              class="underline"
+              >In the reference</a
+            >
+          </div>
           <input
             v-if="f.type === 'bool'"
             :id="`editor-${f.key}`"
@@ -245,7 +300,9 @@ function diagText(d: Schemas['CatalogDiagnostic']): string {
             class="text-xs text-red-700 dark:text-red-300"
             :data-testid="`diagnostics-${f.key}`"
           >
-            <li v-for="(d, i) in byField[f.key]" :key="i">{{ diagText(d) }}</li>
+            <li v-for="(d, i) in byField[f.key]" :key="i">
+              <DiagnosticLine :diagnostic="d" />
+            </li>
           </ul>
         </div>
       </form>
@@ -343,13 +400,15 @@ function diagText(d: Schemas['CatalogDiagnostic']): string {
         class="mt-2 list-disc ps-5 text-xs"
         data-testid="diagnostics-other"
       >
-        <li v-for="(d, i) in byField['']" :key="i">{{ diagText(d) }}</li>
+        <li v-for="(d, i) in byField['']" :key="i">
+          <DiagnosticLine :diagnostic="d" />
+        </li>
       </ul>
       <details v-if="elsewhere.length" class="mt-2 text-xs">
         <summary>{{ count(elsewhere.length, 'error') }} in other files</summary>
         <ul class="list-disc ps-5">
           <li v-for="(d, i) in elsewhere" :key="i">
-            {{ d.file }}: {{ diagText(d) }}
+            <DiagnosticLine :diagnostic="d" with-file />
           </li>
         </ul>
       </details>
