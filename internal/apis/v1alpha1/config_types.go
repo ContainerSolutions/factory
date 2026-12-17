@@ -29,8 +29,11 @@ const FactoryProvider = "factory"
 // Provider says how to connect to one provider instance. It never holds secrets inline.
 type Provider struct {
 	TypeMeta
-	Metadata ObjectMeta   `json:"metadata"`
-	Spec     ProviderSpec `json:"spec"`
+	// Metadata gives the object its name (metadata.name), which references use, and its
+	// labels.
+	Metadata ObjectMeta `json:"metadata"`
+	// Spec is how the dispatcher connects to the provider, what it covers and whom it trusts.
+	Spec ProviderSpec `json:"spec"`
 }
 
 // GetName returns metadata.name.
@@ -38,19 +41,25 @@ func (p *Provider) GetName() string { return p.Metadata.Name }
 
 // ProviderSpec is the spec of a Provider.
 type ProviderSpec struct {
-	Type   ProviderType        `json:"type" jsonschema:"enum=github,enum=slack"`
+	// Type is the provider adapter: github or slack.
+	Type ProviderType `json:"type" jsonschema:"enum=github,enum=slack"`
+	// GitHub is the connection to GitHub or GitHub Enterprise, with type github.
 	GitHub *GitHubProviderSpec `json:"github,omitzero"`
-	Slack  *SlackProviderSpec  `json:"slack,omitzero"`
+	// Slack is the connection to a Slack workspace, with type slack (not supported yet).
+	Slack *SlackProviderSpec `json:"slack,omitzero"`
 	// Scope is the outer bound of what the factory sees; RuleSets can only narrow it.
 	Scope *ProviderScope `json:"scope,omitzero"`
 	// Trust resolves actor.tier; the first matching rule wins.
-	Trust  []TrustRule   `json:"trust,omitzero"`
+	Trust []TrustRule `json:"trust,omitzero"`
+	// Resync sets how often the provider's objects are observed again.
 	Resync *ResyncPolicy `json:"resync,omitzero"`
 }
 
 // GitHubProviderSpec is the connection to a GitHub (or GHE) instance.
 type GitHubProviderSpec struct {
-	APIURL  string  `json:"apiURL,omitzero"`
+	// APIURL is the GitHub API's base URL; empty is api.github.com (set it for GHE).
+	APIURL string `json:"apiURL,omitzero"`
+	// Webhook is where GitHub's webhook arrives, and the secret that signs it.
 	Webhook Webhook `json:"webhook"`
 	// Identities are the GitHub Apps this provider can act as, by role (author, reviewer).
 	Identities map[string]AppIdentity `json:"identities"`
@@ -58,40 +67,56 @@ type GitHubProviderSpec struct {
 
 // Webhook is where the provider's webhook is mounted, and the secret that signs it.
 type Webhook struct {
-	Path      string    `json:"path"`
+	// Path is where the dispatcher mounts the provider's webhook, e.g. /hooks/github-public.
+	Path string `json:"path"`
+	// SecretRef names the secret that signs the webhook's deliveries, held outside the
+	// catalog.
 	SecretRef SecretRef `json:"secretRef"`
 }
 
 // AppIdentity is a GitHub App.
 type AppIdentity struct {
-	AppID         int64     `json:"appID"`
+	// AppID is the GitHub App's numeric ID.
+	AppID int64 `json:"appID"`
+	// PrivateKeyRef names the secret holding the App's private key, outside the catalog.
 	PrivateKeyRef SecretRef `json:"privateKeyRef"`
 }
 
 // SlackProviderSpec is the connection to a Slack workspace (future).
 type SlackProviderSpec struct {
-	Mode        string     `json:"mode,omitzero"`
+	// Mode is how the dispatcher connects to Slack (future).
+	Mode string `json:"mode,omitzero"`
+	// AppTokenRef names the secret holding the Slack app-level token.
 	AppTokenRef *SecretRef `json:"appTokenRef,omitzero"`
+	// BotTokenRef names the secret holding the Slack bot token.
 	BotTokenRef *SecretRef `json:"botTokenRef,omitzero"`
 }
 
 // ProviderScope bounds what a provider instance covers.
 type ProviderScope struct {
-	Orgs     []string `json:"orgs,omitzero"`
+	// Orgs are the GitHub orgs the provider covers.
+	Orgs []string `json:"orgs,omitzero"`
+	// Channels are the Slack channels the provider covers.
 	Channels []string `json:"channels,omitzero"`
 }
 
 // TrustRule maps actors to a trust tier. The matchers are ANDed; a rule with none matches anyone.
 type TrustRule struct {
-	Tier              string   `json:"tier"`
-	Group             string   `json:"group,omitzero"`
+	// Tier is the actor.tier this rule resolves to, e.g. maintainer, contributor or anyone.
+	Tier string `json:"tier"`
+	// Group matches the members of this Group.
+	Group string `json:"group,omitzero"`
+	// AuthorAssociation matches GitHub's author association, e.g. CONTRIBUTOR or COLLABORATOR.
 	AuthorAssociation []string `json:"authorAssociation,omitzero"`
-	Bots              []string `json:"bots,omitzero"`
-	WorkspaceMember   bool     `json:"workspaceMember,omitzero"`
+	// Bots matches these bot logins, e.g. dependabot[bot].
+	Bots []string `json:"bots,omitzero"`
+	// WorkspaceMember matches members of the Slack workspace.
+	WorkspaceMember bool `json:"workspaceMember,omitzero"`
 }
 
 // ResyncPolicy says how often the provider's objects are re-observed.
 type ResyncPolicy struct {
+	// Every is the interval between two observations, e.g. 10m.
 	Every Duration `json:"every"`
 }
 
@@ -100,8 +125,11 @@ type ResyncPolicy struct {
 // Group is a named set of people, resolved per provider.
 type Group struct {
 	TypeMeta
+	// Metadata gives the object its name (metadata.name), which references use, and its
+	// labels.
 	Metadata ObjectMeta `json:"metadata"`
-	Spec     GroupSpec  `json:"spec"`
+	// Spec lists where the group's members come from.
+	Spec GroupSpec `json:"spec"`
 }
 
 // GetName returns metadata.name.
@@ -119,17 +147,25 @@ func (g *Group) Validate() error {
 
 // GroupSpec is the spec of a Group.
 type GroupSpec struct {
+	// Members are where the group's members come from: each entry is one source on one
+	// provider.
 	Members []GroupSource `json:"members"`
-	Cache   *GroupCache   `json:"cache,omitzero"`
+	// Cache sets how long resolved members are kept.
+	Cache *GroupCache `json:"cache,omitzero"`
 }
 
 // GroupSource is one source of members on one provider. Set exactly one of the sources.
 type GroupSource struct {
-	Provider  string   `json:"provider"`
-	Team      string   `json:"team,omitzero" jsonschema:"minLength=1"`
-	OrgRole   *OrgRole `json:"orgRole,omitzero"`
-	Users     []string `json:"users,omitzero"`
-	UserGroup string   `json:"userGroup,omitzero" jsonschema:"minLength=1"`
+	// Provider is the Provider the members are resolved on.
+	Provider string `json:"provider"`
+	// Team is a GitHub team, org/team-slug.
+	Team string `json:"team,omitzero" jsonschema:"minLength=1"`
+	// OrgRole takes an org's members with a role, e.g. its admins.
+	OrgRole *OrgRole `json:"orgRole,omitzero"`
+	// Users are logins, listed by hand.
+	Users []string `json:"users,omitzero"`
+	// UserGroup is a Slack user group.
+	UserGroup string `json:"userGroup,omitzero" jsonschema:"minLength=1"`
 }
 
 // groupSources are the member names of GroupSource that are sources, in order.
@@ -146,12 +182,15 @@ func (GroupSource) JSONSchemaExtend(s *jsonschema.Schema) { s.OneOf = requiredOn
 
 // OrgRole selects the members of an org with a role, e.g. the admins.
 type OrgRole struct {
-	Org  string `json:"org"`
+	// Org is the GitHub org.
+	Org string `json:"org"`
+	// Role is the org role whose members are taken, e.g. admin.
 	Role string `json:"role"`
 }
 
 // GroupCache says how long resolved members are cached.
 type GroupCache struct {
+	// TTL is how long resolved members are kept, e.g. 10m.
 	TTL Duration `json:"ttl"`
 }
 
@@ -160,8 +199,11 @@ type GroupCache struct {
 // Template is the text of notifications and approval prompts, one body per provider type.
 type Template struct {
 	TypeMeta
-	Metadata ObjectMeta   `json:"metadata"`
-	Spec     TemplateSpec `json:"spec"`
+	// Metadata gives the object its name (metadata.name), which references use, and its
+	// labels.
+	Metadata ObjectMeta `json:"metadata"`
+	// Spec is the message text, by provider type.
+	Spec TemplateSpec `json:"spec"`
 }
 
 // GetName returns metadata.name.
@@ -169,6 +211,7 @@ func (t *Template) GetName() string { return t.Metadata.Name }
 
 // TemplateSpec is the spec of a Template.
 type TemplateSpec struct {
+	// Bodies are the message text by provider type: github or slack.
 	Bodies map[ProviderType]TemplateBody `json:"bodies"`
 }
 
@@ -243,8 +286,11 @@ func (TemplateBody) JSONSchema() *jsonschema.Schema {
 // Rule is when and what. It has no scope: the RuleSets that select it decide where it applies.
 type Rule struct {
 	TypeMeta
+	// Metadata gives the object its name (metadata.name), which references use, and its
+	// labels.
 	Metadata ObjectMeta `json:"metadata"`
-	Spec     RuleSpec   `json:"spec"`
+	// Spec is when the rule fires (on, where) and what it does (actions).
+	Spec RuleSpec `json:"spec"`
 }
 
 // GetName returns metadata.name.
@@ -255,12 +301,13 @@ func (r *Rule) Validate() error { return r.Spec.validate("spec") }
 
 // RuleSpec is the spec of a Rule.
 type RuleSpec struct {
+	// RuleSet ties a standalone rule to one RuleSet, which then selects it; most rules leave it unset and are selected by label.
 	RuleSet string `json:"ruleSet,omitzero"`
 	// ProviderSelector names the provider types or families the rule is written for
 	// (validation only; RuleSets bind instances). Not needed for factory.*-only rules.
 	ProviderSelector *LabelSelector `json:"providerSelector,omitzero"`
-	// On are the event types the rule listens on. ["*"] (AnyEvent, alone) is every event type
-	// some other rule of the catalog listens on, minus Except: a gate such as closed-gate
+	// On are the event types the rule listens on. ["*"], alone, is every event type some
+	// other rule of the catalog listens on, minus except: a gate such as closed-gate
 	// covers new event types without a hand-kept list. A wildcard rule is a candidate only
 	// alongside a rule that names the event type, so it never makes an event worth
 	// evaluating on its own.
@@ -272,17 +319,22 @@ type RuleSpec struct {
 	Where string `json:"where,omitzero"`
 	// Vars are named CEL expressions over the same variables as where, usable as
 	// vars.<name> in where and in "=" action values. A var can't use another var.
-	Vars    map[string]string `json:"vars,omitzero"`
-	Params  map[string]any    `json:"params,omitzero"`
-	Actions []Action          `json:"actions"`
+	Vars map[string]string `json:"vars,omitzero"`
+	// Params are the rule's declared params and their defaults, used as {{ params.<name> }}; RuleSets override them.
+	Params map[string]any `json:"params,omitzero"`
+	// Actions are what the rule does when it matches, in order: each sets exactly one of
+	// dispatch, set, notify, cancel, link, effect, redispatch or requestApproval.
+	Actions []Action `json:"actions"`
 	// Phase places the rule in the evaluation order: gate, record, act, then notify. Each
-	// phase is a band of priorities (PhaseBand); without a priority, the rule gets the band's
-	// default.
+	// phase is a band of priorities (see factory catalog reference phases); without a
+	// priority, the rule gets the band's default.
 	Phase Phase `json:"phase,omitzero" jsonschema:"enum=gate,enum=record,enum=act,enum=notify"`
 	// Priority orders rules, highest first: with a phase, within the phase's band (0 is unset);
 	// without one, as it is.
-	Priority int       `json:"priority,omitzero"`
-	Final    bool      `json:"final,omitzero"`
+	Priority int `json:"priority,omitzero"`
+	// Final stops the evaluation when the rule matches: the rules after it don't run.
+	Final bool `json:"final,omitzero"`
+	// Debounce collapses a burst of matching events into one firing.
 	Debounce *Debounce `json:"debounce,omitzero"`
 	// Schedule is a cron expression, only with on: [factory.schedule.tick].
 	Schedule string `json:"schedule,omitzero"`
@@ -334,23 +386,31 @@ func (s *RuleSpec) validate(path string) error {
 
 // Debounce collapses bursts of events into one action.
 type Debounce struct {
+	// Window is how long a burst lasts, e.g. 5m.
 	Window Duration `json:"window"`
-	Key    string   `json:"key,omitzero"`
+	// Key is CEL giving what bursts are grouped by; default the work item.
+	Key string `json:"key,omitzero"`
 }
 
 // Action is a tagged union: exactly one member is set. String values starting with "=" are
 // CEL evaluated at runtime; "{{ params.x }}" is substituted at catalog load.
 type Action struct {
+	// Dispatch creates a task from a TaskSpec, waiting in a queue.
 	Dispatch *DispatchAction `json:"dispatch,omitzero"`
 	// Set updates work-item state keys; values are literals or "=CEL".
-	Set    map[string]any `json:"set,omitzero"`
-	Notify *NotifyAction  `json:"notify,omitzero"`
-	// RequestApproval creates an Approval (future, Q18): accepted by the schema, the engine
-	// returns Unsupported in the PoC.
+	Set map[string]any `json:"set,omitzero"`
+	// Notify sends a message from a Template; no LLM involved.
+	Notify *NotifyAction `json:"notify,omitzero"`
+	// RequestApproval asks a group to approve (not supported yet): the catalog accepts it,
+	// but the rule's evaluation reports it as unsupported and does nothing.
 	RequestApproval *ApprovalSpec `json:"requestApproval,omitzero"`
-	Cancel          *CancelAction `json:"cancel,omitzero"`
-	Link            *LinkAction   `json:"link,omitzero"`
-	Effect          *EffectAction `json:"effect,omitzero"`
+	// Cancel stops the work item's active tasks of one TaskSpec.
+	Cancel *CancelAction `json:"cancel,omitzero"`
+	// Link adds a provider object to the work item.
+	Link *LinkAction `json:"link,omitzero"`
+	// Effect makes a direct provider change without an LLM, e.g. { op: label.add, labels:
+	// [needs-human] }.
+	Effect *EffectAction `json:"effect,omitzero"`
 	// Redispatch compiles one of the work item's finished tasks again as a new Pending task,
 	// with optional guidance for the model (the redispatch command's path).
 	Redispatch *RedispatchAction `json:"redispatch,omitzero"`
@@ -436,28 +496,39 @@ func (Action) JSONSchemaExtend(s *jsonschema.Schema) {
 
 // DispatchAction creates a Task (Pending) in a queue.
 type DispatchAction struct {
+	// TaskSpec names the TaskSpec of the task to create.
 	TaskSpec string `json:"taskSpec"`
-	Queue    string `json:"queue"`
+	// Queue names the Queue the task waits in.
+	Queue string `json:"queue"`
 	// Inputs must match the TaskSpec's declared inputs.
-	Inputs   map[string]any          `json:"inputs,omitzero"`
-	Harness  *ExprOr[HarnessRequest] `json:"harness,omitzero"`
-	Requires *Requires               `json:"requires,omitzero"`
+	Inputs map[string]any `json:"inputs,omitzero"`
+	// Harness asks for a harness and config, inside the TaskSpec's constraints: an object or "=CEL".
+	Harness *ExprOr[HarnessRequest] `json:"harness,omitzero"`
+	// Requires lists agent labels the task needs.
+	Requires *Requires `json:"requires,omitzero"`
 	// Context lists what the agent is given, e.g. event.object.
 	Context []string `json:"context,omitzero"`
-	Target  *Target  `json:"target,omitzero"`
+	// Target is the repo or object to work on, when it isn't the event's object.
+	Target *Target `json:"target,omitzero"`
 }
 
 // NotifyAction sends a templated message through the providers; no LLM involved.
 type NotifyAction struct {
-	Template string        `json:"template"`
-	To       []Destination `json:"to"`
+	// Template names the Template of the message.
+	Template string `json:"template"`
+	// To are the recipients: each a group, a channel or the work item.
+	To []Destination `json:"to"`
 }
 
 // Destination is one recipient of a notification. Set one of group, channel or item.
 type Destination struct {
-	Group   string      `json:"group,omitzero" jsonschema:"minLength=1"`
-	Via     string      `json:"via,omitzero"`
-	As      string      `json:"as,omitzero" jsonschema:"enum=mention,enum=dm"`
+	// Group sends to the members of this Group.
+	Group string `json:"group,omitzero" jsonschema:"minLength=1"`
+	// Via names the Provider the message goes through, e.g. slack-ccf.
+	Via string `json:"via,omitzero"`
+	// As is how a Group is reached: a mention or a dm.
+	As string `json:"as,omitzero" jsonschema:"enum=mention,enum=dm"`
+	// Channel sends to a channel on a provider.
 	Channel *ChannelRef `json:"channel,omitzero"`
 	// Item comments on, or replies in, the work item's linked objects.
 	Item string `json:"item,omitzero" jsonschema:"enum=primary,enum=threads,enum=all"`
@@ -478,12 +549,15 @@ func (Destination) JSONSchemaExtend(s *jsonschema.Schema) {
 
 // ChannelRef is a channel on a provider.
 type ChannelRef struct {
+	// Provider names the Provider the channel is on.
 	Provider string `json:"provider"`
-	Name     string `json:"name"`
+	// Name is the channel, e.g. #ccf-docs.
+	Name string `json:"name"`
 }
 
 // CancelAction cancels the active tasks of a task spec for the work item.
 type CancelAction struct {
+	// TaskSpec names the TaskSpec whose active tasks are cancelled.
 	TaskSpec string `json:"taskSpec"`
 }
 
@@ -500,16 +574,18 @@ type RedispatchAction struct {
 	// "=item.state.escalatedTask".
 	Task string `json:"task" jsonschema:"minLength=1"`
 	// Guidance is optional direction for the model: "=CEL" giving a string, or a list of
-	// comments in event.comments' shape (DiscussionComment), which the dispatcher renders as
-	// the discussion; any other string is the text itself.
+	// comments shaped like event.comments (author, body, createdAt, url), which the
+	// dispatcher renders as the discussion; any other string is the text itself.
 	Guidance string `json:"guidance,omitzero"`
 }
 
 // EffectAction is a direct, no-LLM provider effect: the op, an optional target and the
-// op-specific fields written inline, e.g. { op: label.add, labels: [needs-human] }. Inline
-// fields keep the catalog readable (design/04-flows.md). The Effector HTTP request is
+// op-specific fields written inline, e.g. { op: label.add, labels: [needs-human] }.
+//
+// Inline fields keep the catalog readable (design/04-flows.md). The Effector HTTP request is
 // {op, target, args, idempotencyKey}; the dispatcher maps Args to args.
 type EffectAction struct {
+	// Op is the effect, e.g. label.add or comment.
 	Op EffectOp `json:"op"`
 	// Target is the object to act on: primary, a ref, or "=CEL".
 	Target string `json:"target,omitzero"`
@@ -619,8 +695,11 @@ func (EffectAction) JSONSchemaExtend(s *jsonschema.Schema) {
 // and overrides their params. Rules only fire through a RuleSet.
 type RuleSet struct {
 	TypeMeta
-	Metadata ObjectMeta  `json:"metadata"`
-	Spec     RuleSetSpec `json:"spec"`
+	// Metadata gives the object its name (metadata.name), which references use, and its
+	// labels.
+	Metadata ObjectMeta `json:"metadata"`
+	// Spec is where the RuleSet applies (providers, scope) and which rules it runs there.
+	Spec RuleSetSpec `json:"spec"`
 }
 
 // GetName returns metadata.name.
@@ -640,17 +719,20 @@ func (r *RuleSet) Validate() error {
 type RuleSetSpec struct {
 	// ProviderSelector binds provider instances.
 	ProviderSelector LabelSelector `json:"providerSelector"`
-	Scope            *Scope        `json:"scope,omitzero"`
-	Rules            RuleSelection `json:"rules"`
+	// Scope narrows the RuleSet to repos (globs) or channels.
+	Scope *Scope `json:"scope,omitzero"`
+	// Rules picks the rules the RuleSet runs: refs and selector, minus exclude.
+	Rules RuleSelection `json:"rules"`
 	// Overrides are per-rule params, by rule name.
 	Overrides map[string]map[string]any `json:"overrides,omitzero"`
 	// Defaults are params applied to every selected rule unless the rule overrides them.
 	Defaults map[string]any `json:"defaults,omitzero"`
-	Budget   *Budget        `json:"budget,omitzero"`
+	// Budget caps the spend of the tasks the RuleSet dispatches.
+	Budget *Budget `json:"budget,omitzero"`
 	// Order breaks ties between RuleSets: rules of equal priority are evaluated in the
 	// order of their RuleSets' order, lowest first, then by RuleSet name. Default 0.
 	Order int `json:"order,omitzero"`
-	// StateKeys, when declared, are the only keys `set` may write.
+	// StateKeys are the only keys `set` may write, when declared.
 	StateKeys []string `json:"stateKeys,omitzero"`
 	// StateValues are the values a state key may hold, by key: `set` literals and where
 	// comparisons (item.state.<key> == '<value>') must use one of them. A key without
@@ -661,37 +743,50 @@ type RuleSetSpec struct {
 	InlineRules []InlineRule `json:"inlineRules,omitzero"`
 }
 
-// InlineRule is a Rule without its TypeMeta, embedded in a RuleSet.
+// InlineRule is a Rule written inside a RuleSet, without apiVersion and kind.
 type InlineRule struct {
+	// Metadata names the inline rule (metadata.name) and labels it.
 	Metadata ObjectMeta `json:"metadata"`
-	Spec     RuleSpec   `json:"spec"`
+	// Spec is when the rule fires and what it does, as in a Rule.
+	Spec RuleSpec `json:"spec"`
 }
 
 // Scope narrows a RuleSet to repos (globs) or channels.
 type Scope struct {
-	Repos    []string `json:"repos,omitzero"`
-	Exclude  []string `json:"exclude,omitzero"`
+	// Repos are the repos the RuleSet covers, as owner/repo globs.
+	Repos []string `json:"repos,omitzero"`
+	// Exclude are repo globs taken out of repos.
+	Exclude []string `json:"exclude,omitzero"`
+	// Channels are the Slack channels the RuleSet covers.
 	Channels []string `json:"channels,omitzero"`
+	// Branches are branch globs the RuleSet covers; empty is every branch.
 	Branches []string `json:"branches,omitzero"`
 }
 
 // RuleSelection picks rules: refs ∪ selector, minus exclude.
 type RuleSelection struct {
-	Refs     []string       `json:"refs,omitzero"`
+	// Refs are rules selected by name.
+	Refs []string `json:"refs,omitzero"`
+	// Selector picks rules by label, e.g. { matchLabels: { pack: intake } }.
 	Selector *LabelSelector `json:"selector,omitzero"`
-	Exclude  []string       `json:"exclude,omitzero"`
+	// Exclude are rule names taken out of the selection.
+	Exclude []string `json:"exclude,omitzero"`
 }
 
 // Budget caps spend.
 type Budget struct {
+	// Daily is the limit per day; an unset limit is unlimited.
 	Daily *BudgetLimit `json:"daily,omitzero"`
 }
 
 // BudgetLimit is one budget window's limits; an unset limit is unlimited.
 type BudgetLimit struct {
-	Runs   int     `json:"runs,omitzero"`
-	Tokens int64   `json:"tokens,omitzero"`
-	USD    float64 `json:"usd,omitzero"`
+	// Runs caps the runs per window.
+	Runs int `json:"runs,omitzero"`
+	// Tokens caps the model tokens per window.
+	Tokens int64 `json:"tokens,omitzero"`
+	// USD caps the spend per window, in US dollars.
+	USD float64 `json:"usd,omitzero"`
 }
 
 // ---- TaskSpec ------------------------------------------------------------------------------
@@ -699,8 +794,12 @@ type BudgetLimit struct {
 // TaskSpec is what and how for one role, with no triggers or transitions.
 type TaskSpec struct {
 	TypeMeta
-	Metadata ObjectMeta   `json:"metadata"`
-	Spec     TaskSpecSpec `json:"spec"`
+	// Metadata gives the object its name (metadata.name), which references use, and its
+	// labels.
+	Metadata ObjectMeta `json:"metadata"`
+	// Spec is what a task of this kind runs: its inputs, prompt, harness, workspace and
+	// limits.
+	Spec TaskSpecSpec `json:"spec"`
 }
 
 // GetName returns metadata.name.
@@ -733,46 +832,67 @@ func (t *TaskSpec) Validate() error {
 
 // TaskSpecSpec is the spec of a TaskSpec. String fields that depend on inputs may be "=CEL".
 type TaskSpecSpec struct {
+	// Description says what the task does, for people reading the catalog.
 	Description string `json:"description,omitzero"`
 	// Inputs are the declared, typed inputs that dispatch.inputs must satisfy.
-	Inputs       map[string]InputSpec `json:"inputs,omitzero"`
-	Instructions *Instructions        `json:"instructions,omitzero"`
-	Skills       []SkillRef           `json:"skills,omitzero"`
+	Inputs map[string]InputSpec `json:"inputs,omitzero"`
+	// Instructions are the prompt template the harness is given.
+	Instructions *Instructions `json:"instructions,omitzero"`
+	// Skills pins skills from a skills repo for the task.
+	Skills []SkillRef `json:"skills,omitzero"`
 	// Requires lists agent labels needed; dispatch can add to it.
-	Requires    *Requires         `json:"requires,omitzero"`
-	Harness     *HarnessPolicy    `json:"harness,omitzero"`
-	Workspace   *Workspace        `json:"workspace,omitzero"`
-	Identity    string            `json:"identity,omitzero"`
+	Requires *Requires `json:"requires,omitzero"`
+	// Harness says which harnesses and models the task may use, and the default.
+	Harness *HarnessPolicy `json:"harness,omitzero"`
+	// Workspace is what the agent checks out and brings up.
+	Workspace *Workspace `json:"workspace,omitzero"`
+	// Identity is the factory identity the task acts as: author or reviewer.
+	Identity string `json:"identity,omitzero"`
+	// Permissions are the provider token's permissions, e.g. contents: write.
 	Permissions map[string]string `json:"permissions,omitzero"`
-	Effects     *EffectsPolicy    `json:"effects,omitzero"`
-	Limits      *Limits           `json:"limits,omitzero"`
-	Output      *OutputSpec       `json:"output,omitzero"`
+	// Effects lists what the task may do on the provider.
+	Effects *EffectsPolicy `json:"effects,omitzero"`
+	// Limits bound a run: turns, wall clock, cost, CPUs and memory.
+	Limits *Limits `json:"limits,omitzero"`
+	// Output is the result the task must return: its schema and outcomes.
+	Output *OutputSpec `json:"output,omitzero"`
 }
 
 // InputSpec declares one TaskSpec input.
 type InputSpec struct {
-	Type     string `json:"type,omitzero" jsonschema:"enum=string,enum=number,enum=integer,enum=boolean,enum=object,enum=array"`
-	Enum     []any  `json:"enum,omitzero"`
-	Default  any    `json:"default,omitzero"`
-	Required bool   `json:"required,omitzero"`
+	// Type is the input's JSON type.
+	Type string `json:"type,omitzero" jsonschema:"enum=string,enum=number,enum=integer,enum=boolean,enum=object,enum=array"`
+	// Enum are the values the input may take.
+	Enum []any `json:"enum,omitzero"`
+	// Default is the value an input that isn't given takes.
+	Default any `json:"default,omitzero"`
+	// Required inputs must be given by every dispatch.
+	Required bool `json:"required,omitzero"`
 }
 
 // Instructions is the prompt template.
 type Instructions struct {
+	// Template is the prompt template's path under prompts/, e.g. prompts/implement.md.tmpl.
 	Template string `json:"template"`
-	Headless *bool  `json:"headless,omitzero"`
+	// Headless runs the harness without interaction (the default).
+	Headless *bool `json:"headless,omitzero"`
 }
 
 // SkillRef pins skills from a skills repo. Commit is filled in on a Task.
 type SkillRef struct {
-	Source string   `json:"source"`
-	Ref    string   `json:"ref,omitzero"`
-	Commit string   `json:"commit,omitzero"`
-	Use    []string `json:"use,omitzero"`
+	// Source is the skills repository, a name or a URL.
+	Source string `json:"source"`
+	// Ref is the tag or branch of the skills repository.
+	Ref string `json:"ref,omitzero"`
+	// Commit is the commit Ref resolved to; the dispatcher fills it on a Task.
+	Commit string `json:"commit,omitzero"`
+	// Use are the skills the task loads; empty is all of them.
+	Use []string `json:"use,omitzero"`
 }
 
 // Requires lists the agent labels a task needs.
 type Requires struct {
+	// Labels are the agent labels the task needs, e.g. arch=arm64.
 	Labels []string `json:"labels,omitzero"`
 }
 
@@ -780,26 +900,34 @@ type Requires struct {
 type HarnessPolicy struct {
 	// Allowed are constraints: nothing outside them runs for this task spec.
 	Allowed []HarnessConstraint `json:"allowed,omitzero"`
-	Default *HarnessRequest     `json:"default,omitzero"`
+	// Default is the harness and config a task gets when its dispatch asks for none.
+	Default *HarnessRequest `json:"default,omitzero"`
 }
 
 // HarnessConstraint bounds what a harness may run. Strings are patterns.
 type HarnessConstraint struct {
-	Name            string       `json:"name"`
-	Models          StringOrList `json:"models,omitzero"`
+	// Name is the harness, e.g. codex or claude; a pattern.
+	Name string `json:"name"`
+	// Models are the model patterns allowed.
+	Models StringOrList `json:"models,omitzero"`
+	// ReasoningEffort are the efforts allowed.
 	ReasoningEffort StringOrList `json:"reasoningEffort,omitzero"`
 }
 
 // HarnessRequest asks for a harness and config. Strings are patterns; it must fall inside the
 // TaskSpec's constraints.
 type HarnessRequest struct {
-	Name   string         `json:"name"`
+	// Name is the harness asked for; a pattern.
+	Name string `json:"name"`
+	// Config asks for a model and effort.
 	Config *HarnessConfig `json:"config,omitzero"`
 }
 
 // HarnessConfig is a requested harness config.
 type HarnessConfig struct {
-	Model           StringOrList `json:"model,omitzero"`
+	// Model is the model asked for; a pattern or a list of them.
+	Model StringOrList `json:"model,omitzero"`
+	// ReasoningEffort is the effort asked for, from minimal, low, medium, high and max.
 	ReasoningEffort StringOrList `json:"reasoningEffort,omitzero"`
 	// Prefer orders candidate models when several match.
 	Prefer []string `json:"prefer,omitzero"`
@@ -808,13 +936,15 @@ type HarnessConfig struct {
 // Workspace says what the agent checks out.
 type Workspace struct {
 	// Repos are mounted repos; at most one is rw.
-	Repos    []RepoMount `json:"repos,omitzero"`
-	Checkout string      `json:"checkout,omitzero"`
+	Repos []RepoMount `json:"repos,omitzero"`
+	// Checkout is how the target repo is checked out when no repo is rw: read-only, or
+	// rebase-only (writable, for merges).
+	Checkout string `json:"checkout,omitzero"`
 	// PublicReads lets the agent clone public repos anonymously at runtime, and says the ro
 	// repos are public: they are cloned anonymously and get no read-only token.
 	PublicReads *bool `json:"publicReads,omitzero"`
-	// Environment is what the task's VM workspace brings up before the harness runs (P1 §4).
-	// The compiler copies it to the Task's spec.environment.
+	// Environment is what the task's VM workspace brings up before the harness runs, written
+	// here; environmentRef names a shared one instead.
 	Environment *EnvironmentSpec `json:"environment,omitzero"`
 	// EnvironmentRef names a catalog Environment to use as environment, which it excludes.
 	// The catalog loader resolves it, so the Task is the same as with the environment inline.
@@ -827,8 +957,11 @@ type Workspace struct {
 // workspace.environmentRef instead of each repeating it.
 type Environment struct {
 	TypeMeta
-	Metadata ObjectMeta      `json:"metadata"`
-	Spec     EnvironmentSpec `json:"spec"`
+	// Metadata gives the object its name (metadata.name), which references use, and its
+	// labels.
+	Metadata ObjectMeta `json:"metadata"`
+	// Spec is what a task's workspace brings up before the harness runs.
+	Spec EnvironmentSpec `json:"spec"`
 }
 
 // GetName returns metadata.name.
@@ -852,15 +985,18 @@ type EnvironmentSpec struct {
 	// Setup runs first (install tools the base image lacks); Up brings the environment up;
 	// Down runs best effort at the end. Each is a shell script for /bin/bash, at most 64 KiB.
 	Setup string `json:"setup,omitzero"`
-	Up    string `json:"up,omitzero"`
-	Down  string `json:"down,omitzero"`
-	// Ready is checked after Up; the run fails (environment failure) if it isn't ready in time.
+	// Up brings the environment up, after setup.
+	Up string `json:"up,omitzero"`
+	// Down runs best effort when the task ends.
+	Down string `json:"down,omitzero"`
+	// Ready is checked after up; the run fails (environment failure) if it isn't ready in time.
 	Ready *ReadyCheck `json:"ready,omitzero"`
 	// Exposes are exported to the harness's environment: FACTORY_* names to values, typically
 	// URLs inside the workspace (FACTORY_STACK_URL: http://localhost:8000). At most 20; no
-	// name the runtime sets (ReservedEnvNames, FACTORY_VERSION_*).
+	// name the runtime sets itself (FACTORY_API, FACTORY_HARNESS and the like,
+	// FACTORY_VERSION_*).
 	Exposes map[string]string `json:"exposes,omitzero"`
-	// Egress narrows the workspace's network (P1 §3); default is open through the gateway.
+	// Egress narrows the workspace's network; by default it is open through the gateway.
 	// Egress widens what a prompt-injected run could reach, so a catalog change to egress.allow
 	// (or a mode away from deny-by-default) needs two approvals (FACTORY-CAT-002).
 	Egress *EgressPolicy `json:"egress,omitzero"`
@@ -892,19 +1028,21 @@ type EgressPolicy struct {
 	// Allow are hostnames reachable under deny-by-default: each a lowercase hostname of at
 	// least two labels with an optional port and an optional single leading "*." label
 	// followed by at least two labels (*.example.com, not *.com); no scheme, path, userinfo,
-	// IP literal or localhost; at most 20 (ValidateHost). Only valid with deny-by-default.
+	// IP literal or localhost; at most 20. Only valid with deny-by-default.
 	Allow []string `json:"allow,omitzero"`
 }
 
 // RepoMount is one repo in the workspace.
 type RepoMount struct {
 	// Ref is owner/repo@ref, or "=CEL".
-	Ref  string `json:"ref"`
+	Ref string `json:"ref"`
+	// Mode is ro (read-only) or rw (the task's one writable repo).
 	Mode string `json:"mode,omitzero" jsonschema:"enum=ro,enum=rw"`
 }
 
 // EffectsPolicy is what a task may do.
 type EffectsPolicy struct {
+	// Allow are the effect ops the task may run.
 	Allow []EffectOp `json:"allow,omitzero"`
 	// Labels are globs every label an effect can write is checked against: label.add/remove,
 	// and the labels other ops carry (create-issue and pr.open labels, pr.merge's mergeLabel).
@@ -913,9 +1051,12 @@ type EffectsPolicy struct {
 
 // Limits bound a run.
 type Limits struct {
-	MaxTurns     int      `json:"maxTurns,omitzero"`
+	// MaxTurns caps the harness's turns.
+	MaxTurns int `json:"maxTurns,omitzero"`
+	// MaxWallClock caps the run's duration.
 	MaxWallClock Duration `json:"maxWallClock,omitzero"`
-	MaxCostUSD   float64  `json:"maxCostUSD,omitzero"`
+	// MaxCostUSD caps the run's cost, in US dollars.
+	MaxCostUSD float64 `json:"maxCostUSD,omitzero"`
 	// CPUs is the workspace VM's vCPUs for this task: at least 1, and hard-capped at the
 	// agent's workspace.size.cpus. A larger request gets workspace.size.cpus, and the run says
 	// so (a warning in the agent's log and a progress message with the requested and the
@@ -935,7 +1076,9 @@ type Limits struct {
 
 // OutputSpec is the expected Result: its spec-specific schema and outcomes.
 type OutputSpec struct {
-	Schema   string   `json:"schema,omitzero"`
+	// Schema is the result's JSON Schema, a path under schemas/.
+	Schema string `json:"schema,omitzero"`
+	// Outcomes are the values the result's outcome may take; rules read them as run.outcome.
 	Outcomes []string `json:"outcomes,omitzero"`
 }
 
@@ -944,8 +1087,12 @@ type OutputSpec struct {
 // Queue holds tasks until a pool's agents take them.
 type Queue struct {
 	TypeMeta
+	// Metadata gives the object its name (metadata.name), which references use, and its
+	// labels.
 	Metadata ObjectMeta `json:"metadata"`
-	Spec     QueueSpec  `json:"spec"`
+	// Spec is the pool the queue's tasks run on, and its concurrency, priority, budget and
+	// retries.
+	Spec QueueSpec `json:"spec"`
 }
 
 // GetName returns metadata.name.
@@ -953,11 +1100,16 @@ func (q *Queue) GetName() string { return q.Metadata.Name }
 
 // QueueSpec is the spec of a Queue.
 type QueueSpec struct {
-	Pool        string       `json:"pool"`
-	Concurrency int          `json:"concurrency,omitzero"`
-	Priority    int          `json:"priority,omitzero"`
-	Budget      *Budget      `json:"budget,omitzero"`
-	Retry       *RetryPolicy `json:"retry,omitzero"`
+	// Pool names the Pool whose agents take the queue's tasks.
+	Pool string `json:"pool"`
+	// Concurrency caps the queue's running tasks; 0 is unlimited.
+	Concurrency int `json:"concurrency,omitzero"`
+	// Priority orders queues of one pool, highest first.
+	Priority int `json:"priority,omitzero"`
+	// Budget caps the spend of the queue's tasks.
+	Budget *Budget `json:"budget,omitzero"`
+	// Retry says how often, and on what, a task is retried.
+	Retry *RetryPolicy `json:"retry,omitzero"`
 }
 
 // RetryReason is a failure that may be retried. Throttling never consumes an attempt.
@@ -971,8 +1123,10 @@ const (
 
 // RetryPolicy says how often, and on what, a task is retried.
 type RetryPolicy struct {
-	Max int           `json:"max"`
-	On  []RetryReason `json:"on,omitzero"`
+	// Max is how many times a task is retried.
+	Max int `json:"max"`
+	// On are the failures retried: agent-lost, infra-failure.
+	On []RetryReason `json:"on,omitzero"`
 }
 
 // PoolMode is how a pool gets agents.
@@ -987,8 +1141,11 @@ const (
 // Pool is who takes tasks out of queues and how capacity scales.
 type Pool struct {
 	TypeMeta
+	// Metadata gives the object its name (metadata.name), which references use, and its
+	// labels.
 	Metadata ObjectMeta `json:"metadata"`
-	Spec     PoolSpec   `json:"spec"`
+	// Spec is which agents may join the pool and, for an ephemeral pool, how it runs them.
+	Spec PoolSpec `json:"spec"`
 }
 
 // GetName returns metadata.name.
@@ -996,22 +1153,33 @@ func (p *Pool) GetName() string { return p.Metadata.Name }
 
 // PoolSpec is the spec of a Pool. Backend, Image, Scaling and LLMAuth are for ephemeral pools.
 type PoolSpec struct {
-	Mode      PoolMode          `json:"mode" jsonschema:"enum=registered,enum=ephemeral"`
-	Admission *Admission        `json:"admission,omitzero"`
-	Lease     *LeasePolicy      `json:"lease,omitzero"`
-	Require   *PoolRequirements `json:"require,omitzero"`
-	Fairness  string            `json:"fairness,omitzero"`
-	Backend   *PoolBackend      `json:"backend,omitzero"`
-	Image     string            `json:"image,omitzero"`
-	Scaling   *Scaling          `json:"scaling,omitzero"`
-	LLMAuth   *LLMAuth          `json:"llmAuth,omitzero"`
+	// Mode is registered (agents people lend) or ephemeral (agents a backend starts).
+	Mode PoolMode `json:"mode" jsonschema:"enum=registered,enum=ephemeral"`
+	// Admission is for a registered pool: who is expected to lend agents to it
+	// (informational).
+	Admission *Admission `json:"admission,omitzero"`
+	// Lease sets how long an agent holds a task and how many it holds at once.
+	Lease *LeasePolicy `json:"lease,omitzero"`
+	// Require is the minimum an agent must offer to join.
+	Require *PoolRequirements `json:"require,omitzero"`
+	// Fairness orders agents that can take a task: prefer-limited (default) or prefer-unlimited.
+	Fairness string `json:"fairness,omitzero"`
+	// Backend runs the agents of an ephemeral pool.
+	Backend *PoolBackend `json:"backend,omitzero"`
+	// Image is the ephemeral agents' container image.
+	Image string `json:"image,omitzero"`
+	// Scaling bounds an ephemeral pool's size.
+	Scaling *Scaling `json:"scaling,omitzero"`
+	// LLMAuth is the model credential an ephemeral pool's agents use.
+	LLMAuth *LLMAuth `json:"llmAuth,omitzero"`
 }
 
-// Admission marks a registered pool that takes enrollments (P1 §6): an admin mints them with
-// createEnrollment, naming each agent's owner. Since P1 phase 6 the dispatcher reads neither
-// field: TokenRef was the removed join token's secret, and Owners, shown in the UI, is
-// informational (who is expected to lend agents here).
+// Admission marks a registered pool that takes enrollments: an admin creates each one, naming
+// the agent's owner. The dispatcher reads neither field: tokenRef named the removed join
+// token's secret, and owners, shown in the UI, is informational (who is expected to lend
+// agents here).
 type Admission struct {
+	// TokenRef is no longer read: it named the removed join token's secret.
 	TokenRef SecretRef `json:"tokenRef"`
 	// Owners is the Group of the people expected to lend agents here (informational: the
 	// admin who mints an enrollment names its owner).
@@ -1020,9 +1188,12 @@ type Admission struct {
 
 // LeasePolicy sets lease timing.
 type LeasePolicy struct {
-	TTL              Duration `json:"ttl,omitzero"`
-	Heartbeat        Duration `json:"heartbeat,omitzero"`
-	MaxTasksPerAgent int      `json:"maxTasksPerAgent,omitzero"`
+	// TTL is how long an agent's lease on a task lasts without a heartbeat, e.g. 2m.
+	TTL Duration `json:"ttl,omitzero"`
+	// Heartbeat is how often the agent renews the lease, e.g. 30s.
+	Heartbeat Duration `json:"heartbeat,omitzero"`
+	// MaxTasksPerAgent caps the tasks one agent holds at once.
+	MaxTasksPerAgent int `json:"maxTasksPerAgent,omitzero"`
 }
 
 // PoolRequirements is the minimum an agent must offer to join.
@@ -1033,24 +1204,32 @@ type PoolRequirements struct {
 
 // PoolBackend runs ephemeral agents.
 type PoolBackend struct {
-	Type          string                `json:"type"`
+	// Type is the backend, e.g. github-actions.
+	Type string `json:"type"`
+	// GitHubActions runs agents as a GitHub Actions workflow.
 	GitHubActions *GitHubActionsBackend `json:"githubActions,omitzero"`
 }
 
 // GitHubActionsBackend runs agents as a workflow.
 type GitHubActionsBackend struct {
+	// ProviderRef names the Provider the workflow runs on.
 	ProviderRef string `json:"providerRef"`
-	Repo        string `json:"repo"`
-	Workflow    string `json:"workflow"`
+	// Repo is the owner/repo holding the workflow.
+	Repo string `json:"repo"`
+	// Workflow is the workflow file, e.g. agent.yml.
+	Workflow string `json:"workflow"`
 }
 
 // Scaling bounds an ephemeral pool's size.
 type Scaling struct {
+	// Min is the fewest agents kept running.
 	Min int `json:"min"`
+	// Max is the most agents running at once.
 	Max int `json:"max"`
 }
 
 // LLMAuth is the LLM credential ephemeral agents use.
 type LLMAuth struct {
+	// APIKeyRef names the secret holding the API key, outside the catalog.
 	APIKeyRef *SecretRef `json:"apiKeyRef,omitzero"`
 }

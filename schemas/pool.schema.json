@@ -5,10 +5,12 @@
     "Admission": {
       "properties": {
         "tokenRef": {
-          "$ref": "#/$defs/SecretRef"
+          "$ref": "#/$defs/SecretRef",
+          "description": "No longer read: it named the removed join token's secret."
         },
         "owners": {
-          "type": "string"
+          "type": "string",
+          "description": "The Group of the people expected to lend agents here (informational: the admin who mints an enrollment names its owner)."
         }
       },
       "additionalProperties": false,
@@ -16,22 +18,26 @@
       "required": [
         "tokenRef",
         "owners"
-      ]
+      ],
+      "description": "Marks a registered pool that takes enrollments: an admin creates each one, naming the agent's owner. The dispatcher reads neither field: tokenRef named the removed join token's secret, and owners, shown in the UI, is informational (who is expected to lend agents here)."
     },
     "Duration": {
       "type": "string",
-      "description": "A Go duration (\"90s\", \"15m\", \"1h30m\"), optionally prefixed by whole days (\"7d\", \"1d12h\")."
+      "description": "A duration such as \"90s\", \"15m\" or \"1h30m\", optionally with whole days in front (\"7d\", \"1d12h\")."
     },
     "GitHubActionsBackend": {
       "properties": {
         "providerRef": {
-          "type": "string"
+          "type": "string",
+          "description": "Names the Provider the workflow runs on."
         },
         "repo": {
-          "type": "string"
+          "type": "string",
+          "description": "The owner/repo holding the workflow."
         },
         "workflow": {
-          "type": "string"
+          "type": "string",
+          "description": "The workflow file, e.g. agent.yml."
         }
       },
       "additionalProperties": false,
@@ -40,71 +46,86 @@
         "providerRef",
         "repo",
         "workflow"
-      ]
+      ],
+      "description": "Runs agents as a workflow."
     },
     "LLMAuth": {
       "properties": {
         "apiKeyRef": {
-          "$ref": "#/$defs/SecretRef"
+          "$ref": "#/$defs/SecretRef",
+          "description": "Names the secret holding the API key, outside the catalog."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "The LLM credential ephemeral agents use."
     },
     "LeasePolicy": {
       "properties": {
         "ttl": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "How long an agent's lease on a task lasts without a heartbeat, e.g. 2m."
         },
         "heartbeat": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "How often the agent renews the lease, e.g. 30s."
         },
         "maxTasksPerAgent": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Caps the tasks one agent holds at once."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Sets lease timing."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
-          "type": "string"
+          "type": "string",
+          "description": "The store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "When a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "The metadata of every catalog object: its name and labels. (Tasks and events have their own.)"
     },
     "PoolBackend": {
       "properties": {
         "type": {
-          "type": "string"
+          "type": "string",
+          "description": "The backend, e.g. github-actions."
         },
         "githubActions": {
-          "$ref": "#/$defs/GitHubActionsBackend"
+          "$ref": "#/$defs/GitHubActionsBackend",
+          "description": "Runs agents as a GitHub Actions workflow."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "type"
-      ]
+      ],
+      "description": "Runs ephemeral agents."
     },
     "PoolRequirements": {
       "properties": {
@@ -112,11 +133,13 @@
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Harnesses: any of."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "The minimum an agent must offer to join."
     },
     "PoolSpec": {
       "properties": {
@@ -125,46 +148,58 @@
           "enum": [
             "registered",
             "ephemeral"
-          ]
+          ],
+          "description": "Registered (agents people lend) or ephemeral (agents a backend starts)."
         },
         "admission": {
-          "$ref": "#/$defs/Admission"
+          "$ref": "#/$defs/Admission",
+          "description": "For a registered pool: who is expected to lend agents to it (informational)."
         },
         "lease": {
-          "$ref": "#/$defs/LeasePolicy"
+          "$ref": "#/$defs/LeasePolicy",
+          "description": "Sets how long an agent holds a task and how many it holds at once."
         },
         "require": {
-          "$ref": "#/$defs/PoolRequirements"
+          "$ref": "#/$defs/PoolRequirements",
+          "description": "The minimum an agent must offer to join."
         },
         "fairness": {
-          "type": "string"
+          "type": "string",
+          "description": "Orders agents that can take a task: prefer-limited (default) or prefer-unlimited."
         },
         "backend": {
-          "$ref": "#/$defs/PoolBackend"
+          "$ref": "#/$defs/PoolBackend",
+          "description": "Runs the agents of an ephemeral pool."
         },
         "image": {
-          "type": "string"
+          "type": "string",
+          "description": "The ephemeral agents' container image."
         },
         "scaling": {
-          "$ref": "#/$defs/Scaling"
+          "$ref": "#/$defs/Scaling",
+          "description": "Bounds an ephemeral pool's size."
         },
         "llmAuth": {
-          "$ref": "#/$defs/LLMAuth"
+          "$ref": "#/$defs/LLMAuth",
+          "description": "The model credential an ephemeral pool's agents use."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "mode"
-      ]
+      ],
+      "description": "The spec of a Pool. Backend, Image, Scaling and LLMAuth are for ephemeral pools."
     },
     "Scaling": {
       "properties": {
         "min": {
-          "type": "integer"
+          "type": "integer",
+          "description": "The fewest agents kept running."
         },
         "max": {
-          "type": "integer"
+          "type": "integer",
+          "description": "The most agents running at once."
         }
       },
       "additionalProperties": false,
@@ -172,15 +207,18 @@
       "required": [
         "min",
         "max"
-      ]
+      ],
+      "description": "Bounds an ephemeral pool's size."
     },
     "SecretRef": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "The secret's name in the dispatcher's secret store."
         },
         "key": {
-          "type": "string"
+          "type": "string",
+          "description": "The entry within the secret."
         }
       },
       "additionalProperties": false,
@@ -188,23 +226,28 @@
       "required": [
         "name",
         "key"
-      ]
+      ],
+      "description": "Points at a secret held outside the catalog. Secrets are never inline."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
-      "const": "factory.ccf.dev/v1alpha1"
+      "const": "factory.ccf.dev/v1alpha1",
+      "description": "factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
-      "const": "Pool"
+      "const": "Pool",
+      "description": "The object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
-      "$ref": "#/$defs/ObjectMeta"
+      "$ref": "#/$defs/ObjectMeta",
+      "description": "Gives the object its name (metadata.name), which references use, and its labels."
     },
     "spec": {
-      "$ref": "#/$defs/PoolSpec"
+      "$ref": "#/$defs/PoolSpec",
+      "description": "Which agents may join the pool and, for an ephemeral pool, how it runs them."
     }
   },
   "additionalProperties": false,
@@ -214,5 +257,6 @@
     "metadata",
     "spec"
   ],
-  "title": "Pool"
+  "title": "Pool",
+  "description": "Who takes tasks out of queues and how capacity scales."
 }

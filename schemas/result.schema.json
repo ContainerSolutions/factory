@@ -18,11 +18,12 @@
       "type": "object",
       "required": [
         "kind"
-      ]
+      ],
+      "description": "Something the run produced."
     },
     "Duration": {
       "type": "string",
-      "description": "A Go duration (\"90s\", \"15m\", \"1h30m\"), optionally prefixed by whole days (\"7d\", \"1d12h\")."
+      "description": "A duration such as \"90s\", \"15m\" or \"1h30m\", optionally with whole days in front (\"7d\", \"1d12h\")."
     },
     "EffectiveConfig": {
       "properties": {
@@ -37,7 +38,8 @@
       "type": "object",
       "required": [
         "model"
-      ]
+      ],
+      "description": "The exact config the harness ran with."
     },
     "PlanUsage": {
       "properties": {
@@ -62,7 +64,8 @@
         "first",
         "last",
         "resetsAt"
-      ]
+      ],
+      "description": "One window's utilisation (0–1) at the run's first and last readings."
     },
     "PlanWindow": {
       "type": "string",
@@ -80,7 +83,8 @@
           "type": "string"
         },
         "auth": {
-          "type": "string"
+          "type": "string",
+          "description": "Subscription, apiKey, accessToken, cloud or selfHosted."
         },
         "effectiveConfig": {
           "$ref": "#/$defs/EffectiveConfig"
@@ -92,7 +96,8 @@
           "items": {
             "$ref": "#/$defs/PlanUsage"
           },
-          "type": "array"
+          "type": "array",
+          "description": "The plan's utilisation the harness reported during the run, per window, when it reports one: the dispatcher sums last − first of seven_day into the agent's weekly plan share."
         }
       },
       "additionalProperties": false,
@@ -101,7 +106,8 @@
         "name",
         "effectiveConfig",
         "usage"
-      ]
+      ],
+      "description": "The harness that ran, its effective config and usage."
     },
     "Suggestion": {
       "properties": {
@@ -120,7 +126,8 @@
       "type": "object",
       "required": [
         "taskSpec"
-      ]
+      ],
+      "description": "A follow-up the agent proposes; rules decide."
     },
     "Usage": {
       "properties": {
@@ -156,7 +163,8 @@
         "inputTokens",
         "outputTokens",
         "costUSD"
-      ]
+      ],
+      "description": "What a run consumed. CostUSD is null unless the run is billed by an API key (subscription and selfHosted runs carry none). EstimatedCostUSD is what a subscription run would have cost, when the harness reports it; omitted otherwise."
     }
   },
   "properties": {
@@ -197,7 +205,8 @@
     "question": {
       "oneOf": [
         {
-          "type": "string"
+          "type": "string",
+          "description": "Set when Status is needs_input; null otherwise."
         },
         {
           "type": "null"
@@ -219,5 +228,6 @@
     "status",
     "question"
   ],
-  "title": "Result"
+  "title": "Result",
+  "description": "What an agent reports when a run completes. Spec-specific fields go under Data and are validated by the TaskSpec's output schema."
 }

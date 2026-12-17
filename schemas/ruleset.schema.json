@@ -5,58 +5,73 @@
     "Action": {
       "properties": {
         "dispatch": {
-          "$ref": "#/$defs/DispatchAction"
+          "$ref": "#/$defs/DispatchAction",
+          "description": "Creates a task from a TaskSpec, waiting in a queue."
         },
         "set": {
           "additionalProperties": true,
-          "type": "object"
+          "type": "object",
+          "description": "Updates work-item state keys; values are literals or \"=CEL\"."
         },
         "notify": {
-          "$ref": "#/$defs/NotifyAction"
+          "$ref": "#/$defs/NotifyAction",
+          "description": "Sends a message from a Template; no LLM involved."
         },
         "requestApproval": {
-          "$ref": "#/$defs/ApprovalSpec"
+          "$ref": "#/$defs/ApprovalSpec",
+          "description": "Asks a group to approve (not supported yet): the catalog accepts it, but the rule's evaluation reports it as unsupported and does nothing."
         },
         "cancel": {
-          "$ref": "#/$defs/CancelAction"
+          "$ref": "#/$defs/CancelAction",
+          "description": "Stops the work item's active tasks of one TaskSpec."
         },
         "link": {
-          "$ref": "#/$defs/LinkAction"
+          "$ref": "#/$defs/LinkAction",
+          "description": "Adds a provider object to the work item."
         },
         "effect": {
-          "$ref": "#/$defs/EffectAction"
+          "$ref": "#/$defs/EffectAction",
+          "description": "Makes a direct provider change without an LLM, e.g. { op: label.add, labels: [needs-human] }."
         },
         "redispatch": {
-          "$ref": "#/$defs/RedispatchAction"
+          "$ref": "#/$defs/RedispatchAction",
+          "description": "Compiles one of the work item's finished tasks again as a new Pending task, with optional guidance for the model (the redispatch command's path)."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "maxProperties": 1,
-      "minProperties": 1
+      "minProperties": 1,
+      "description": "A tagged union: exactly one member is set. String values starting with \"=\" are CEL evaluated at runtime; \"{{ params.x }}\" is substituted at catalog load."
     },
     "ApprovalSpec": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "What rules test: approval.name == 'implement'."
         },
         "approvers": {
-          "type": "string"
+          "type": "string",
+          "description": "A Group."
         },
         "quorum": {
-          "type": "integer"
+          "type": "integer",
+          "description": "How many approvers must approve; default 1."
         },
         "via": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Where it's presented and answers are accepted."
         },
         "template": {
-          "type": "string"
+          "type": "string",
+          "description": "Names the Template of the approval prompt."
         },
         "expires": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "How long the approval stays open, e.g. 24h."
         }
       },
       "additionalProperties": false,
@@ -64,51 +79,62 @@
       "required": [
         "name",
         "approvers"
-      ]
+      ],
+      "description": "What is asked, of whom. It is also the payload of the requestApproval action."
     },
     "Budget": {
       "properties": {
         "daily": {
-          "$ref": "#/$defs/BudgetLimit"
+          "$ref": "#/$defs/BudgetLimit",
+          "description": "The limit per day; an unset limit is unlimited."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Caps spend."
     },
     "BudgetLimit": {
       "properties": {
         "runs": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Caps the runs per window."
         },
         "tokens": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Caps the model tokens per window."
         },
         "usd": {
-          "type": "number"
+          "type": "number",
+          "description": "Caps the spend per window, in US dollars."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "One budget window's limits; an unset limit is unlimited."
     },
     "CancelAction": {
       "properties": {
         "taskSpec": {
-          "type": "string"
+          "type": "string",
+          "description": "Names the TaskSpec whose active tasks are cancelled."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "taskSpec"
-      ]
+      ],
+      "description": "Cancels the active tasks of a task spec for the work item."
     },
     "ChannelRef": {
       "properties": {
         "provider": {
-          "type": "string"
+          "type": "string",
+          "description": "Names the Provider the channel is on."
         },
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "The channel, e.g. #ccf-docs."
         }
       },
       "additionalProperties": false,
@@ -116,22 +142,26 @@
       "required": [
         "provider",
         "name"
-      ]
+      ],
+      "description": "A channel on a provider."
     },
     "Debounce": {
       "properties": {
         "window": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "How long a burst lasts, e.g. 5m."
         },
         "key": {
-          "type": "string"
+          "type": "string",
+          "description": "CEL giving what bursts are grouped by; default the work item."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "window"
-      ]
+      ],
+      "description": "Collapses bursts of events into one action."
     },
     "Destination": {
       "oneOf": [
@@ -154,20 +184,24 @@
       "properties": {
         "group": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Sends to the members of this Group."
         },
         "via": {
-          "type": "string"
+          "type": "string",
+          "description": "Names the Provider the message goes through, e.g. slack-ccf."
         },
         "as": {
           "type": "string",
           "enum": [
             "mention",
             "dm"
-          ]
+          ],
+          "description": "How a Group is reached: a mention or a dm."
         },
         "channel": {
-          "$ref": "#/$defs/ChannelRef"
+          "$ref": "#/$defs/ChannelRef",
+          "description": "Sends to a channel on a provider."
         },
         "item": {
           "type": "string",
@@ -175,38 +209,47 @@
             "primary",
             "threads",
             "all"
-          ]
+          ],
+          "description": "Comments on, or replies in, the work item's linked objects."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "One recipient of a notification. Set one of group, channel or item."
     },
     "DispatchAction": {
       "properties": {
         "taskSpec": {
-          "type": "string"
+          "type": "string",
+          "description": "Names the TaskSpec of the task to create."
         },
         "queue": {
-          "type": "string"
+          "type": "string",
+          "description": "Names the Queue the task waits in."
         },
         "inputs": {
           "additionalProperties": true,
-          "type": "object"
+          "type": "object",
+          "description": "Must match the TaskSpec's declared inputs."
         },
         "harness": {
-          "$ref": "#/$defs/ExprOrHarnessRequest"
+          "$ref": "#/$defs/ExprOrHarnessRequest",
+          "description": "Asks for a harness and config, inside the TaskSpec's constraints: an object or \"=CEL\"."
         },
         "requires": {
-          "$ref": "#/$defs/Requires"
+          "$ref": "#/$defs/Requires",
+          "description": "Lists agent labels the task needs."
         },
         "context": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Lists what the agent is given, e.g. event.object."
         },
         "target": {
-          "$ref": "#/$defs/Target"
+          "$ref": "#/$defs/Target",
+          "description": "The repo or object to work on, when it isn't the event's object."
         }
       },
       "additionalProperties": false,
@@ -214,11 +257,12 @@
       "required": [
         "taskSpec",
         "queue"
-      ]
+      ],
+      "description": "Creates a Task (Pending) in a queue."
     },
     "Duration": {
       "type": "string",
-      "description": "A Go duration (\"90s\", \"15m\", \"1h30m\"), optionally prefixed by whole days (\"7d\", \"1d12h\")."
+      "description": "A duration such as \"90s\", \"15m\" or \"1h30m\", optionally with whole days in front (\"7d\", \"1d12h\")."
     },
     "EffectAction": {
       "not": {
@@ -228,10 +272,12 @@
       },
       "properties": {
         "op": {
-          "$ref": "#/$defs/EffectOp"
+          "$ref": "#/$defs/EffectOp",
+          "description": "The effect, e.g. label.add or comment."
         },
         "target": {
-          "type": "string"
+          "type": "string",
+          "description": "The object to act on: primary, a ref, or \"=CEL\"."
         }
       },
       "additionalProperties": true,
@@ -315,7 +361,8 @@
         {
           "properties": {
             "name": {
-              "type": "string"
+              "type": "string",
+              "description": "The harness asked for; a pattern."
             },
             "config": {
               "properties": {
@@ -330,7 +377,8 @@
                       },
                       "type": "array"
                     }
-                  ]
+                  ],
+                  "description": "The model asked for; a pattern or a list of them."
                 },
                 "reasoningEffort": {
                   "oneOf": [
@@ -343,34 +391,40 @@
                       },
                       "type": "array"
                     }
-                  ]
+                  ],
+                  "description": "The effort asked for, from minimal, low, medium, high and max."
                 },
                 "prefer": {
                   "items": {
                     "type": "string"
                   },
-                  "type": "array"
+                  "type": "array",
+                  "description": "Orders candidate models when several match."
                 }
               },
               "additionalProperties": false,
-              "type": "object"
+              "type": "object",
+              "description": "Asks for a model and effort."
             }
           },
           "additionalProperties": false,
           "type": "object",
           "required": [
             "name"
-          ]
+          ],
+          "description": "Asks for a harness and config. Strings are patterns; it must fall inside the TaskSpec's constraints."
         }
       ]
     },
     "InlineRule": {
       "properties": {
         "metadata": {
-          "$ref": "#/$defs/ObjectMeta"
+          "$ref": "#/$defs/ObjectMeta",
+          "description": "Names the inline rule (metadata.name) and labels it."
         },
         "spec": {
-          "$ref": "#/$defs/RuleSpec"
+          "$ref": "#/$defs/RuleSpec",
+          "description": "When the rule fires and what it does, as in a Rule."
         }
       },
       "additionalProperties": false,
@@ -378,7 +432,8 @@
       "required": [
         "metadata",
         "spec"
-      ]
+      ],
+      "description": "A Rule written inside a RuleSet, without apiVersion and kind."
     },
     "LabelSelector": {
       "properties": {
@@ -386,22 +441,26 @@
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Labels an object must have, all of them."
         },
         "matchExpressions": {
           "items": {
             "$ref": "#/$defs/LabelSelectorRequirement"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Label conditions an object must meet, all of them."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Selects objects by their labels, as in Kubernetes."
     },
     "LabelSelectorRequirement": {
       "properties": {
         "key": {
-          "type": "string"
+          "type": "string",
+          "description": "The label."
         },
         "operator": {
           "type": "string",
@@ -410,13 +469,15 @@
             "NotIn",
             "Exists",
             "DoesNotExist"
-          ]
+          ],
+          "description": "In, NotIn, Exists or DoesNotExist."
         },
         "values": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "The label's values, for In and NotIn."
         }
       },
       "additionalProperties": false,
@@ -424,30 +485,35 @@
       "required": [
         "key",
         "operator"
-      ]
+      ],
+      "description": "One matchExpressions entry."
     },
     "LinkAction": {
       "properties": {
         "from": {
-          "type": "string"
+          "type": "string",
+          "description": "CEL giving the object ref."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "from"
-      ]
+      ],
+      "description": "Adds a provider object to the work item."
     },
     "NotifyAction": {
       "properties": {
         "template": {
-          "type": "string"
+          "type": "string",
+          "description": "Names the Template of the message."
         },
         "to": {
           "items": {
             "$ref": "#/$defs/Destination"
           },
-          "type": "array"
+          "type": "array",
+          "description": "The recipients: each a group, a channel or the work item."
         }
       },
       "additionalProperties": false,
@@ -455,48 +521,57 @@
       "required": [
         "template",
         "to"
-      ]
+      ],
+      "description": "Sends a templated message through the providers; no LLM involved."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
-          "type": "string"
+          "type": "string",
+          "description": "The store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "When a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "The metadata of every catalog object: its name and labels. (Tasks and events have their own.)"
     },
     "RedispatchAction": {
       "properties": {
         "task": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "The id of the task to redispatch: a literal id or \"=CEL\" giving one, e.g. \"=item.state.escalatedTask\"."
         },
         "guidance": {
-          "type": "string"
+          "type": "string",
+          "description": "Optional direction for the model: \"=CEL\" giving a string, or a list of comments shaped like event.comments (author, body, createdAt, url), which the dispatcher renders as the discussion; any other string is the text itself."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "task"
-      ]
+      ],
+      "description": "Redispatches one of the rule's work item's tasks, as the redispatch command does, with optional guidance."
     },
     "Requires": {
       "properties": {
@@ -504,11 +579,13 @@
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "The agent labels the task needs, e.g. arch=arm64."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Lists the agent labels a task needs."
     },
     "RuleSelection": {
       "properties": {
@@ -516,54 +593,66 @@
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Rules selected by name."
         },
         "selector": {
-          "$ref": "#/$defs/LabelSelector"
+          "$ref": "#/$defs/LabelSelector",
+          "description": "Picks rules by label, e.g. { matchLabels: { pack: intake } }."
         },
         "exclude": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Rule names taken out of the selection."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Picks rules: refs ∪ selector, minus exclude."
     },
     "RuleSetSpec": {
       "properties": {
         "providerSelector": {
-          "$ref": "#/$defs/LabelSelector"
+          "$ref": "#/$defs/LabelSelector",
+          "description": "Binds provider instances."
         },
         "scope": {
-          "$ref": "#/$defs/Scope"
+          "$ref": "#/$defs/Scope",
+          "description": "Narrows the RuleSet to repos (globs) or channels."
         },
         "rules": {
-          "$ref": "#/$defs/RuleSelection"
+          "$ref": "#/$defs/RuleSelection",
+          "description": "Picks the rules the RuleSet runs: refs and selector, minus exclude."
         },
         "overrides": {
           "additionalProperties": {
             "additionalProperties": true,
             "type": "object"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Per-rule params, by rule name."
         },
         "defaults": {
           "additionalProperties": true,
-          "type": "object"
+          "type": "object",
+          "description": "Params applied to every selected rule unless the rule overrides them."
         },
         "budget": {
-          "$ref": "#/$defs/Budget"
+          "$ref": "#/$defs/Budget",
+          "description": "Caps the spend of the tasks the RuleSet dispatches."
         },
         "order": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Breaks ties between RuleSets: rules of equal priority are evaluated in the order of their RuleSets' order, lowest first, then by RuleSet name. Default 0."
         },
         "stateKeys": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "The only keys `set` may write, when declared."
         },
         "stateValues": {
           "additionalProperties": {
@@ -572,13 +661,15 @@
             },
             "type": "array"
           },
-          "type": "object"
+          "type": "object",
+          "description": "The values a state key may hold, by key: `set` literals and where comparisons (item.state.\u003ckey\u003e == '\u003cvalue\u003e') must use one of them. A key without declared values is unconstrained. With stateKeys declared, every key here is one of them."
         },
         "inlineRules": {
           "items": {
             "$ref": "#/$defs/InlineRule"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Rules defined in the RuleSet itself, selected implicitly."
         }
       },
       "additionalProperties": false,
@@ -586,15 +677,18 @@
       "required": [
         "providerSelector",
         "rules"
-      ]
+      ],
+      "description": "The spec of a RuleSet."
     },
     "RuleSpec": {
       "properties": {
         "ruleSet": {
-          "type": "string"
+          "type": "string",
+          "description": "Ties a standalone rule to one RuleSet, which then selects it; most rules leave it unset and are selected by label."
         },
         "providerSelector": {
-          "$ref": "#/$defs/LabelSelector"
+          "$ref": "#/$defs/LabelSelector",
+          "description": "Names the provider types or families the rule is written for (validation only; RuleSets bind instances). Not needed for factory.*-only rules."
         },
         "on": {
           "items": {
@@ -609,32 +703,38 @@
               }
             ]
           },
-          "type": "array"
+          "type": "array",
+          "description": "The event types the rule listens on. [\"*\"], alone, is every event type some other rule of the catalog listens on, minus except: a gate such as closed-gate covers new event types without a hand-kept list. A wildcard rule is a candidate only alongside a rule that names the event type, so it never makes an event worth evaluating on its own."
         },
         "except": {
           "items": {
             "$ref": "#/$defs/EventType"
           },
-          "type": "array"
+          "type": "array",
+          "description": "The event types a wildcard rule (on: [\"*\"]) does not listen on; only with on: [\"*\"]."
         },
         "where": {
-          "type": "string"
+          "type": "string",
+          "description": "CEL over event, actor, item, run, approval, provider, params, now."
         },
         "vars": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Named CEL expressions over the same variables as where, usable as vars.\u003cname\u003e in where and in \"=\" action values. A var can't use another var."
         },
         "params": {
           "additionalProperties": true,
-          "type": "object"
+          "type": "object",
+          "description": "The rule's declared params and their defaults, used as {{ params.\u003cname\u003e }}; RuleSets override them."
         },
         "actions": {
           "items": {
             "$ref": "#/$defs/Action"
           },
-          "type": "array"
+          "type": "array",
+          "description": "What the rule does when it matches, in order: each sets exactly one of dispatch, set, notify, cancel, link, effect, redispatch or requestApproval."
         },
         "phase": {
           "type": "string",
@@ -643,19 +743,24 @@
             "record",
             "act",
             "notify"
-          ]
+          ],
+          "description": "Places the rule in the evaluation order: gate, record, act, then notify. Each phase is a band of priorities (see factory catalog reference phases); without a priority, the rule gets the band's default."
         },
         "priority": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Orders rules, highest first: with a phase, within the phase's band (0 is unset); without one, as it is."
         },
         "final": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Stops the evaluation when the rule matches: the rules after it don't run."
         },
         "debounce": {
-          "$ref": "#/$defs/Debounce"
+          "$ref": "#/$defs/Debounce",
+          "description": "Collapses a burst of matching events into one firing."
         },
         "schedule": {
-          "type": "string"
+          "type": "string",
+          "description": "A cron expression, only with on: [factory.schedule.tick]."
         }
       },
       "additionalProperties": false,
@@ -663,7 +768,8 @@
       "required": [
         "on",
         "actions"
-      ]
+      ],
+      "description": "The spec of a Rule."
     },
     "Scope": {
       "properties": {
@@ -671,60 +777,73 @@
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "The repos the RuleSet covers, as owner/repo globs."
         },
         "exclude": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Repo globs taken out of repos."
         },
         "channels": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "The Slack channels the RuleSet covers."
         },
         "branches": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Branch globs the RuleSet covers; empty is every branch."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Narrows a RuleSet to repos (globs) or channels."
     },
     "Target": {
       "properties": {
         "provider": {
-          "type": "string"
+          "type": "string",
+          "description": "Names the Provider the task acts on; default the event's."
         },
         "repo": {
-          "type": "string"
+          "type": "string",
+          "description": "The owner/repo the task acts on; default the event's."
         },
         "ref": {
-          "type": "string"
+          "type": "string",
+          "description": "The git ref the task starts from."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Says which repo or object the work happens on, when it isn't the event's object."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
-      "const": "factory.ccf.dev/v1alpha1"
+      "const": "factory.ccf.dev/v1alpha1",
+      "description": "factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
-      "const": "RuleSet"
+      "const": "RuleSet",
+      "description": "The object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
-      "$ref": "#/$defs/ObjectMeta"
+      "$ref": "#/$defs/ObjectMeta",
+      "description": "Gives the object its name (metadata.name), which references use, and its labels."
     },
     "spec": {
-      "$ref": "#/$defs/RuleSetSpec"
+      "$ref": "#/$defs/RuleSetSpec",
+      "description": "Where the RuleSet applies (providers, scope) and which rules it runs there."
     }
   },
   "additionalProperties": false,
@@ -734,5 +853,6 @@
     "metadata",
     "spec"
   ],
-  "title": "RuleSet"
+  "title": "RuleSet",
+  "description": "Where rules apply: it binds provider instances, sets the scope, selects rules and overrides their params. Rules only fire through a RuleSet."
 }

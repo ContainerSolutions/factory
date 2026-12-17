@@ -4,19 +4,21 @@
   "$defs": {
     "Duration": {
       "type": "string",
-      "description": "A Go duration (\"90s\", \"15m\", \"1h30m\"), optionally prefixed by whole days (\"7d\", \"1d12h\")."
+      "description": "A duration such as \"90s\", \"15m\" or \"1h30m\", optionally with whole days in front (\"7d\", \"1d12h\")."
     },
     "GroupCache": {
       "properties": {
         "ttl": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "How long resolved members are kept, e.g. 10m."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "ttl"
-      ]
+      ],
+      "description": "Says how long resolved members are cached."
     },
     "GroupSource": {
       "oneOf": [
@@ -43,31 +45,37 @@
       ],
       "properties": {
         "provider": {
-          "type": "string"
+          "type": "string",
+          "description": "The Provider the members are resolved on."
         },
         "team": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "A GitHub team, org/team-slug."
         },
         "orgRole": {
-          "$ref": "#/$defs/OrgRole"
+          "$ref": "#/$defs/OrgRole",
+          "description": "Takes an org's members with a role, e.g. its admins."
         },
         "users": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Logins, listed by hand."
         },
         "userGroup": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "A Slack user group."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "provider"
-      ]
+      ],
+      "description": "One source of members on one provider. Set exactly one of the sources."
     },
     "GroupSpec": {
       "properties": {
@@ -75,50 +83,60 @@
           "items": {
             "$ref": "#/$defs/GroupSource"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Where the group's members come from: each entry is one source on one provider."
         },
         "cache": {
-          "$ref": "#/$defs/GroupCache"
+          "$ref": "#/$defs/GroupCache",
+          "description": "Sets how long resolved members are kept."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "members"
-      ]
+      ],
+      "description": "The spec of a Group."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
-          "type": "string"
+          "type": "string",
+          "description": "The store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "When a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "The metadata of every catalog object: its name and labels. (Tasks and events have their own.)"
     },
     "OrgRole": {
       "properties": {
         "org": {
-          "type": "string"
+          "type": "string",
+          "description": "The GitHub org."
         },
         "role": {
-          "type": "string"
+          "type": "string",
+          "description": "The org role whose members are taken, e.g. admin."
         }
       },
       "additionalProperties": false,
@@ -126,23 +144,28 @@
       "required": [
         "org",
         "role"
-      ]
+      ],
+      "description": "Selects the members of an org with a role, e.g. the admins."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
-      "const": "factory.ccf.dev/v1alpha1"
+      "const": "factory.ccf.dev/v1alpha1",
+      "description": "factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
-      "const": "Group"
+      "const": "Group",
+      "description": "The object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
-      "$ref": "#/$defs/ObjectMeta"
+      "$ref": "#/$defs/ObjectMeta",
+      "description": "Gives the object its name (metadata.name), which references use, and its labels."
     },
     "spec": {
-      "$ref": "#/$defs/GroupSpec"
+      "$ref": "#/$defs/GroupSpec",
+      "description": "Lists where the group's members come from."
     }
   },
   "additionalProperties": false,
@@ -152,5 +175,6 @@
     "metadata",
     "spec"
   ],
-  "title": "Group"
+  "title": "Group",
+  "description": "A named set of people, resolved per provider."
 }

@@ -165,12 +165,12 @@ openapi-components: ## Write the v1alpha1 components into api/openapi.yaml (betw
 	go run ./api/componentsgen -spec api/openapi.yaml
 
 .PHONY: schemas
-schemas: ## Generate schemas/*.schema.json from internal/apis/v1alpha1 (once the types exist)
-	@if [ -d internal/apis/v1alpha1 ]; then go run ./internal/apis/v1alpha1/schemagen -out schemas; fi
+schemas: ## Generate schemas/*.schema.json from internal/apis/v1alpha1, its doc comments the descriptions (docgen first)
+	@if [ -d internal/apis/v1alpha1 ]; then go run ./internal/apis/v1alpha1/docgen && go run ./internal/apis/v1alpha1/schemagen -out schemas; fi
 
 .PHONY: check-generated
 check-generated: generate ## Fail if generated files are stale
-	@out=$$(git status --porcelain -- schemas api/openapi.yaml internal/apiserver/gen internal/apiclient); \
+	@out=$$(git status --porcelain -- schemas internal/apis/v1alpha1/docs_generated.go api/openapi.yaml internal/apiserver/gen internal/apiclient); \
 	if [ -n "$$out" ]; then echo "$$out"; echo "generated files are stale or uncommitted: run make generate and commit"; exit 1; fi
 
 .PHONY: openapi-lint

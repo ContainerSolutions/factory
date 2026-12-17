@@ -5,109 +5,133 @@
     "Budget": {
       "properties": {
         "daily": {
-          "$ref": "#/$defs/BudgetLimit"
+          "$ref": "#/$defs/BudgetLimit",
+          "description": "The limit per day; an unset limit is unlimited."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "Caps spend."
     },
     "BudgetLimit": {
       "properties": {
         "runs": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Caps the runs per window."
         },
         "tokens": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Caps the model tokens per window."
         },
         "usd": {
-          "type": "number"
+          "type": "number",
+          "description": "Caps the spend per window, in US dollars."
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "One budget window's limits; an unset limit is unlimited."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
-          "type": "string"
+          "type": "string",
+          "description": "Unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
-          "type": "object"
+          "type": "object",
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
-          "type": "string"
+          "type": "string",
+          "description": "The store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
-          "format": "date-time"
+          "format": "date-time",
+          "description": "When a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "name"
-      ]
+      ],
+      "description": "The metadata of every catalog object: its name and labels. (Tasks and events have their own.)"
     },
     "QueueSpec": {
       "properties": {
         "pool": {
-          "type": "string"
+          "type": "string",
+          "description": "Names the Pool whose agents take the queue's tasks."
         },
         "concurrency": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Caps the queue's running tasks; 0 is unlimited."
         },
         "priority": {
-          "type": "integer"
+          "type": "integer",
+          "description": "Orders queues of one pool, highest first."
         },
         "budget": {
-          "$ref": "#/$defs/Budget"
+          "$ref": "#/$defs/Budget",
+          "description": "Caps the spend of the queue's tasks."
         },
         "retry": {
-          "$ref": "#/$defs/RetryPolicy"
+          "$ref": "#/$defs/RetryPolicy",
+          "description": "Says how often, and on what, a task is retried."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "pool"
-      ]
+      ],
+      "description": "The spec of a Queue."
     },
     "RetryPolicy": {
       "properties": {
         "max": {
-          "type": "integer"
+          "type": "integer",
+          "description": "How many times a task is retried."
         },
         "on": {
           "items": {
             "type": "string"
           },
-          "type": "array"
+          "type": "array",
+          "description": "The failures retried: agent-lost, infra-failure."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "required": [
         "max"
-      ]
+      ],
+      "description": "Says how often, and on what, a task is retried."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
-      "const": "factory.ccf.dev/v1alpha1"
+      "const": "factory.ccf.dev/v1alpha1",
+      "description": "factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
-      "const": "Queue"
+      "const": "Queue",
+      "description": "The object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
-      "$ref": "#/$defs/ObjectMeta"
+      "$ref": "#/$defs/ObjectMeta",
+      "description": "Gives the object its name (metadata.name), which references use, and its labels."
     },
     "spec": {
-      "$ref": "#/$defs/QueueSpec"
+      "$ref": "#/$defs/QueueSpec",
+      "description": "The pool the queue's tasks run on, and its concurrency, priority, budget and retries."
     }
   },
   "additionalProperties": false,
@@ -117,5 +141,6 @@
     "metadata",
     "spec"
   ],
-  "title": "Queue"
+  "title": "Queue",
+  "description": "Holds tasks until a pool's agents take them."
 }
