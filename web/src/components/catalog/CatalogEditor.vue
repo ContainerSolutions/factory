@@ -11,6 +11,7 @@ import Select from '@/volt/Select.vue';
 import Textarea from '@/volt/Textarea.vue';
 import DiagnosticLine from './DiagnosticLine.vue';
 import PipelineView from './PipelineView.vue';
+import TryDraft from './TryDraft.vue';
 import {
   diagnosticsByField,
   FIELDS,
@@ -424,5 +425,10 @@ function count(n: number, noun: string): string {
         <PipelineView :pipeline="p" />
       </div>
     </section>
+
+    <TryDraft
+      class="border-t border-ccf-200 pt-4 dark:border-ccf-800"
+      :draft="{ path, yaml: text }"
+    />
   </div>
 </template>

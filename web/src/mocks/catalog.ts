@@ -557,6 +557,44 @@ const exampleEvaluation = examples.get(
 ) as Schemas['Evaluation'];
 
 /**
+ * The example evaluation as the drafts would change it, roughly: a drafted Rule whose where
+ * differs from the fixture's no longer matches (its decisions go), and one whose first dispatch
+ * names another TaskSpec dispatches that one. Enough for "Try it" to show a difference.
+ */
+function withDrafts(
+  evaluation: Schemas['Evaluation'],
+  drafts: Schemas['CatalogDraft'][],
+): Schemas['Evaluation'] {
+  let out = structuredClone(evaluation);
+  for (const d of drafts) {
+    for (const doc of parseAllDocuments(d.yaml)) {
+      const draft = doc.toJS() as Rule | null;
+      const fixture = rules.find(
+        (r) => r.metadata.name === draft?.metadata?.name,
+      );
+      if (draft?.kind !== 'Rule' || !fixture) continue;
+      const name = fixture.metadata.name;
+      if ((draft.spec?.where ?? '') !== (fixture.spec.where ?? '')) {
+        out = {
+          ...out,
+          matches: out.matches.map((m) =>
+            m.rule === name ? { ...m, result: 'not-matched' } : m,
+          ),
+          decisions: out.decisions.filter((x) => x.rule !== name),
+        };
+        continue;
+      }
+      const spec = draft.spec?.actions?.find((a) => a.dispatch)?.dispatch
+        ?.taskSpec;
+      for (const x of out.decisions)
+        if (x.rule === name && x.action.type === 'dispatch' && spec)
+          (x.action as Record<string, unknown>).taskSpec = spec;
+    }
+  }
+  return out;
+}
+
+/**
  * `GET /catalog`, `GET /providers`, `GET /catalog/{kind}/{name}` and the catalog files over the
  * fixtures above (404 for an unknown object or file, 400 for a path outside prompts/ and
  * schemas/), and `POST /catalog/dry-run` answering the example Evaluation for the
@@ -587,7 +625,11 @@ export const catalogHandlers: HttpHandler[] = [
     } else {
       delete evaluation.workItem;
     }
-    return HttpResponse.json<Schemas['Evaluation']>(evaluation);
+    const drafts = (body as { drafts?: Schemas['CatalogDraft'][] } | null)
+      ?.drafts;
+    return HttpResponse.json<Schemas['Evaluation']>(
+      drafts?.length ? withDrafts(evaluation, drafts) : evaluation,
+    );
   }),
   http.get(`${API_BASE}/catalog/files`, () =>
     HttpResponse.json<Schemas['CatalogFileList']>({
