@@ -1,0 +1,3 @@
+lisa-design:
+- maxConcurrent lives on HarnessQuota (agent-owned, per harness), not on the pool or lending: it is a per-harness cap inside the agent-wide lending.maxConcurrent / lease.maxTasksPerAgent.
+- Counted states are Leased, Running, Cancelling (the scheduler's `active`); 0 / unset is no cap.
