@@ -142,7 +142,7 @@ async function validate(): Promise<void> {
 async function copy(): Promise<void> {
   try {
     await navigator.clipboard.writeText(text.value);
-    copied.value = `Copied. Paste it into ${path.value} under the catalog directory of its repository, then commit it with a rules test fixture and the regenerated PIPELINES.md (make catalog).`;
+    copied.value = `Copied. Paste it into ${path.value} under the catalog directory of its repository, then commit it with a rules test fixture.`;
   } catch {
     copied.value = "Couldn't copy: select the YAML and copy it yourself.";
   }

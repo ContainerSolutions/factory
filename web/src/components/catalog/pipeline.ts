@@ -12,6 +12,8 @@ export interface PlacedNode {
   label: string;
   /** A final rule (a gate stops every rule after it). */
   final: boolean;
+  /** Another RuleSet's rule, applied to this pipeline's work items: that RuleSet. */
+  from?: string;
   layer: number;
   x: number;
   y: number;
@@ -32,6 +34,8 @@ export interface PlacedEdge {
   back: boolean;
   /** How the label sits on (labelX, labelY): SVG text-anchor. */
   anchor: 'start' | 'middle' | 'end';
+  /** It leads to or from another RuleSet's rule (drawn grey). */
+  applied: boolean;
 }
 
 export interface Layout {
@@ -71,13 +75,20 @@ export function edgeLabel(e: Edge): string {
  */
 export function layout(p: Pipeline): Layout {
   const nodes = new Map<string, PlacedNode>();
-  const add = (id: string, kind: NodeKind, label: string, final = false) => {
+  const add = (
+    id: string,
+    kind: NodeKind,
+    label: string,
+    final = false,
+    from?: string,
+  ) => {
     if (!nodes.has(id))
       nodes.set(id, {
         id,
         kind,
         label,
         final,
+        from,
         layer: -1,
         x: 0,
         y: 0,
@@ -87,7 +98,8 @@ export function layout(p: Pipeline): Layout {
   };
   for (const e of p.events)
     add(`event:${e}`, 'event', e === '*' ? 'any event' : e);
-  for (const r of p.rules) add(`rule:${r.name}`, 'rule', r.name, r.final);
+  for (const r of p.rules)
+    add(`rule:${r.name}`, 'rule', r.name, r.final, r.from);
   for (const t of p.taskSpecs) add(`taskspec:${t.name}`, 'taskspec', t.name);
   for (const e of p.edges) {
     for (const id of [e.from, e.to]) {
@@ -176,6 +188,7 @@ export function layout(p: Pipeline): Layout {
       kind: e.kind,
       label: edgeLabel(e),
       back,
+      applied: !!(a.from || b.from),
     };
     if (b.layer > a.layer) {
       const x1 = a.x + a.w;
