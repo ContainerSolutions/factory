@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -91,5 +92,16 @@ func TestRulesFixture(t *testing.T) {
 		if code, _, errOut := run(tc.args...); code != tc.code || !strings.Contains(errOut, tc.stderr) {
 			t.Errorf("%v: exit %d: %s", tc.args, code, errOut)
 		}
+	}
+	// The rules test step fails (the catalog doesn't load): the case and the directories made
+	// for it are removed, so a rerun isn't refused.
+	if err := os.WriteFile(filepath.Join(cat, "rules", "broken.yaml"), []byte("kind: Rule\nmetadata: { name: [\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := run("--event", "gh-119/0", "--name", "new/deep/case"); code == 0 || !strings.Contains(errOut, "removed ") {
+		t.Errorf("a failing rules test: exit %d: %s", code, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(cat, "testdata", "new")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("testdata/new is left behind: %v", err)
 	}
 }
