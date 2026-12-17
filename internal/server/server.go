@@ -24,6 +24,7 @@ import (
 	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
 	"github.com/ContainerSolutions/factory/internal/apiserver/gen"
 	"github.com/ContainerSolutions/factory/internal/auth"
+	"github.com/ContainerSolutions/factory/internal/catalog"
 	"github.com/ContainerSolutions/factory/internal/clock"
 	"github.com/ContainerSolutions/factory/internal/controllers"
 	"github.com/ContainerSolutions/factory/internal/provider"
@@ -63,9 +64,10 @@ type Scheduler interface {
 }
 
 // Evaluator is the dry-run: the rule controller's evaluation of an event, with nothing applied
-// (*controllers.RuleController).
+// (*controllers.RuleController), against cat (drafts overlaid on the loaded catalog) or, nil,
+// the loaded catalog.
 type Evaluator interface {
-	DryRun(ctx context.Context, ev v1alpha1.Event, workItem string) (rules.Evaluation, error)
+	DryRun(ctx context.Context, ev v1alpha1.Event, workItem string, cat *catalog.Catalog) (rules.Evaluation, error)
 }
 
 // Replayer replays a stored event through the rules (*controllers.RuleController).

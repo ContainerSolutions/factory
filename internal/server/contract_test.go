@@ -478,14 +478,14 @@ func TestContract(t *testing.T) {
 	}) {
 		t.Errorf("dry run decisions %s", dr.Body)
 	}
-	// a dry run with drafts: a stub until CAT-B-4, so it's a 501 problem.
+	// a dry run with drafts that leave the catalog with errors: a 400 naming them.
 	dd, err := e.c.DryRunCatalogWithResponse(ctx, apiclient.DryRunRequest{Event: dryEvent, Drafts: []apiclient.CatalogDraft{
 		{Path: "rules/x.yaml", Yaml: "kind: Rule\n"},
 	}}, session(gus))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantProblem(t, "dryRunCatalog drafts", dd.HTTPResponse, dd.Body, http.StatusNotImplemented, CodeNotImplemented)
+	wantProblem(t, "dryRunCatalog drafts", dd.HTTPResponse, dd.Body, http.StatusBadRequest, CodeInvalid)
 	// the catalog reference: every kind, phase, CEL function and code, for a reader.
 	cr, err := e.c.GetCatalogReferenceWithResponse(ctx, session(gus))
 	if err != nil {
