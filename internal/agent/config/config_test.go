@@ -79,12 +79,12 @@ func TestHarnessOrderAndQuota(t *testing.T) {
 		})
 	}
 	y := strings.Replace(validYAML, "    default: claude-sonnet-5-5\n",
-		"    default: claude-sonnet-5-5\n    quota: {maxRunsPerDay: 10, maxTokensPerDay: 10000000, maxUSDPerDay: 10, maxWeeklyPlanShare: 0.1}\n", 1)
+		"    default: claude-sonnet-5-5\n    quota: {maxRunsPerDay: 10, maxTokensPerDay: 10000000, maxUSDPerDay: 10, maxWeeklyPlanShare: 0.1, maxConcurrent: 2}\n", 1)
 	c, err := Parse([]byte(y), opts())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q := c.Harnesses[HarnessClaudeCode].Quota; q == nil || q.MaxRunsPerDay != 10 || q.MaxTokensPerDay != 10_000_000 || q.MaxUSDPerDay != 10 || q.MaxWeeklyPlanShare != 0.1 {
+	if q := c.Harnesses[HarnessClaudeCode].Quota; q == nil || q.MaxRunsPerDay != 10 || q.MaxTokensPerDay != 10_000_000 || q.MaxUSDPerDay != 10 || q.MaxWeeklyPlanShare != 0.1 || q.MaxConcurrent != 2 {
 		t.Errorf("claude-code quota = %+v", q)
 	}
 }
@@ -204,6 +204,7 @@ func TestParseInvalid(t *testing.T) {
 		{"harness order: not configured", validYAML + "harnessOrder: [opencode, codex]\n", []string{`harnessOrder[0]: "opencode" is not a configured harness`}},
 		{"harness order: twice", validYAML + "harnessOrder: [codex, claude-code, codex]\n", []string{`harnessOrder[2]: "codex" is not a configured harness, or is listed twice`}},
 		{"quota: negative", base("    default: gpt-5-codex\n", "    default: gpt-5-codex\n    quota: {maxRunsPerDay: -1}\n"), []string{"harnesses.codex.quota: a cap must not be negative"}},
+		{"quota: negative maxConcurrent", base("    default: gpt-5-codex\n", "    default: gpt-5-codex\n    quota: {maxConcurrent: -1}\n"), []string{"harnesses.codex.quota: a cap must not be negative"}},
 		{"quota: share over 1", base("    default: claude-sonnet-5-5", "    default: claude-sonnet-5-5\n    quota: {maxWeeklyPlanShare: 10}"), []string{"harnesses.claude-code.quota.maxWeeklyPlanShare: 10 is a share of the week"}},
 		{"an endpoint on codex", base("    default: gpt-5-codex\n", "    default: gpt-5-codex\n    endpoint: {url: http://s.example:8000}\n"), []string{"harnesses.codex.endpoint: only opencode"}},
 		{"an endpoint ending in /v1", oc("url: http://spark.example.ts.net:8000/v1/"), []string{"harnesses.opencode.endpoint.url: drop the /v1"}},

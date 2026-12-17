@@ -52,6 +52,7 @@ harnesses:
     #   maxTokensPerDay: 10000000
     #   maxUSDPerDay: 10              # costUSD, or a subscription run's estimated cost
     #   maxWeeklyPlanShare: 0.10      # the factory's share of the plan's 7-day window
+    #   maxConcurrent: 1              # its tasks at once on this agent; unnamed tasks take the next harness
   # Optional: a model you serve (vLLM on a DGX Spark, README §The DGX Spark), offered once
   # `factory-agent login opencode` stored its API key. Drop the block on a host without one.
   opencode:

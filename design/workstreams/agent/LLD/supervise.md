@@ -83,7 +83,7 @@ harnesses:
     models: [claude-sonnet-5-5, claude-opus-5-5]
     efforts: [low, medium, high, max]
     default: claude-sonnet-5-5
-    # quota: { maxRunsPerDay: 10, maxTokensPerDay: 10000000, maxUSDPerDay: 10, maxWeeklyPlanShare: 0.10 }
+    # quota: { maxRunsPerDay: 10, maxTokensPerDay: 10000000, maxUSDPerDay: 10, maxWeeklyPlanShare: 0.10, maxConcurrent: 1 }
 # harnessOrder: [codex, claude-code]          # the offer order; harnesses not listed follow by name
 lending:
   unlimited: true                            # or: queues, ruleSets, harnesses, maxConcurrent, maxRunsPerDay, maxTokensPerDay, hours

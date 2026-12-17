@@ -113,8 +113,8 @@ type Harness struct {
 	// Endpoint is the model server opencode runs against: required for opencode, refused on
 	// the other harnesses.
 	Endpoint *Endpoint `json:"endpoint,omitzero"`
-	// Quota caps the factory's use of this harness (UTC days); the dispatcher skips the
-	// harness once a cap is reached.
+	// Quota caps the factory's use of this harness (UTC days, and maxConcurrent tasks at
+	// once); the dispatcher skips the harness once a cap is reached.
 	Quota *v1alpha1.HarnessQuota `json:"quota,omitzero"`
 }
 
@@ -554,7 +554,7 @@ func (h Harness) validate(name string) []string {
 	}
 	if q := h.Quota; q != nil {
 		switch {
-		case q.MaxRunsPerDay < 0 || q.MaxTokensPerDay < 0 || q.MaxUSDPerDay < 0 || q.MaxWeeklyPlanShare < 0:
+		case q.MaxRunsPerDay < 0 || q.MaxTokensPerDay < 0 || q.MaxUSDPerDay < 0 || q.MaxWeeklyPlanShare < 0 || q.MaxConcurrent < 0:
 			add("quota: a cap must not be negative")
 		case q.MaxWeeklyPlanShare > 1:
 			add("quota.maxWeeklyPlanShare: %v is a share of the week, at most 1", q.MaxWeeklyPlanShare)
