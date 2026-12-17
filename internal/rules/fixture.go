@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"sort"
 
 	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
@@ -19,7 +20,8 @@ import (
 //	event.json     a normalised v1alpha1.Event
 //	workitem.json  the WorkItemView before
 //	rails.json     optional: the tripped rails (FakeRails); without it every action is allowed
-//	expected.json  the golden evaluation (Golden), written by `factory rules test --update`
+//	expected.json  the golden evaluation (Golden), written by `factory rules test --update`:
+//	               compact (GoldenEvaluation.Compact) unless --full
 //	rendered/      the golden prompts and Template bodies its decisions render, written by
 //	               `factory rules test --update` (not read here)
 const (
@@ -136,7 +138,9 @@ func (f Fixture) Evaluate(ctx context.Context, c *catalog.Catalog) (Evaluation, 
 }
 
 // GoldenEvaluation is an Evaluation as expected.json holds it: the where inputs are
-// redacted to their keys, so a golden pins which values a rule read but not the values.
+// redacted to their keys, so a golden pins which values a rule read but not the values. Its
+// compact form (Compact) leaves out the candidates that didn't match; the full form (Full)
+// lists every candidate of every RuleSet.
 type GoldenEvaluation struct {
 	Event      string           `json:"event"`
 	WorkItem   string           `json:"workItem"`
@@ -177,7 +181,38 @@ func ToGolden(ev Evaluation) GoldenEvaluation {
 	return g
 }
 
-// Golden is the content of expected.json for ev: ToGolden, indented, with a final newline.
+// Compact is g without its not-matched candidates: the rules that fired, errored or were
+// suppressed, every decision and the state after. Comparing two compact goldens loses no
+// signal: a rule that starts matching is an added candidate, one that stops is a removed one,
+// and a changed decision is a changed decision.
+func (g GoldenEvaluation) Compact() GoldenEvaluation {
+	ms := make([]GoldenMatch, 0, len(g.Matches))
+	for _, m := range g.Matches {
+		if m.Result != NotMatched {
+			ms = append(ms, m)
+		}
+	}
+	g.Matches = ms
+	return g
+}
+
+// Full reports whether g lists not-matched candidates: a full trace (`rules test --full`, or
+// an expected.json written before the compact form). A golden in which every candidate
+// matched is the same in both forms.
+func (g GoldenEvaluation) Full() bool {
+	return slices.ContainsFunc(g.Matches, func(m GoldenMatch) bool { return m.Result == NotMatched })
+}
+
+// Form is g in the full form, or compact.
+func (g GoldenEvaluation) Form(full bool) GoldenEvaluation {
+	if full {
+		return g
+	}
+	return g.Compact()
+}
+
+// Golden is the content of expected.json for ev in the full form: ToGolden, indented, with a
+// final newline.
 func Golden(ev Evaluation) ([]byte, error) {
 	return ToGolden(ev).Marshal()
 }

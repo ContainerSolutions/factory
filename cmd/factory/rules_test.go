@@ -154,7 +154,7 @@ func TestRulesTestBaseCatalog(t *testing.T) {
 }
 
 // TestRulesTestUpdate: --update rewrites the goldens that differ or are missing, and a
-// second run passes with the same files.
+// second run passes with the same files. The engine's cases are full traces (--full).
 func TestRulesTestUpdate(t *testing.T) {
 	cases := copyCases(t)
 	missing := filepath.Join(cases, "train-mock", "expected.json")
@@ -184,7 +184,7 @@ func TestRulesTestUpdate(t *testing.T) {
 		t.Fatalf("before --update: exit %d\n%s", code, out)
 	}
 
-	code, out, errOut := runFactory(t, "rules", "test", "--catalog", pocDir, "--fixtures", cases, "--update")
+	code, out, errOut := runFactory(t, "rules", "test", "--catalog", pocDir, "--fixtures", cases, "--update", "--full")
 	if code != 0 || !strings.Contains(out, "updated train-mock: created expected.json") || !strings.Contains(out, "updated out-of-scope") ||
 		!strings.Contains(errOut, ": 30 cases, 2 goldens updated") {
 		t.Fatalf("--update: exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
@@ -207,8 +207,44 @@ func TestRulesTestUpdate(t *testing.T) {
 		t.Errorf("after --update: exit %d\n%s", code, out)
 	}
 	// Nothing to update: nothing written.
-	if code, out, errOut := runFactory(t, "rules", "test", "--catalog", pocDir, "--fixtures", cases, "--update"); code != 0 || out != "" || !strings.Contains(errOut, "30 ok") {
+	if code, out, errOut := runFactory(t, "rules", "test", "--catalog", pocDir, "--fixtures", cases, "--update", "--full"); code != 0 || out != "" || !strings.Contains(errOut, "30 ok") {
 		t.Errorf("second --update: exit %d\n%s%s", code, out, errOut)
+	}
+}
+
+// TestRulesTestCompact: --update writes the compact form (no not-matched candidate), full
+// goldens still compare in full, and a compact golden still catches a rule that stops matching.
+func TestRulesTestCompact(t *testing.T) {
+	cases := copyCases(t)
+	code, out, errOut := runFactory(t, "rules", "test", "--catalog", pocDir, "--fixtures", cases, "--update")
+	if code != 0 || !strings.Contains(out, "updated review-human-prs-draft: rewrites expected.json in the compact form") {
+		t.Fatalf("--update: exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+	}
+	b, err := os.ReadFile(filepath.Join(cases, "review-human-prs-draft", "expected.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), `"not-matched"`) {
+		t.Errorf("compact golden lists not-matched candidates:\n%s", b)
+	}
+	if code, out, _ := runFactory(t, "rules", "test", "--catalog", pocDir, "--fixtures", cases); code != 0 || out != "" {
+		t.Errorf("compact goldens: exit %d\n%s", code, out)
+	}
+	// With drafts reviewed and without the versioning check, review-human-prs newly matches the
+	// draft case (an added candidate) and its decisions change; a not-matched rule whose where
+	// reads other values, and still doesn't match, is not in a compact golden.
+	_, out, _ = runFactory(t, "rules", "test", "--catalog", changedPoC(t), "--fixtures", cases)
+	for _, want := range []string{
+		"FAIL review-human-prs-draft: decisions differ from expected.json (- expected, + now)\n  + rule poc-docs-human-review/review-human-prs: matched\n",
+		"  + decision poc-docs-human-review/review-human-prs: dispatch docs-review → poc [allowed]\n",
+		"  ~ decision poc-docs-human-review/review-human-prs: dispatch docs-review → poc\n      dispatch.inputs.checks: [\"style\",\"versioning\",\"build\"] -> [\"style\",\"build\"]\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("compact goldens: no %q in\n%s", want, out)
+		}
+	}
+	if code, _, errOut := runFactory(t, "rules", "test", "--catalog", pocDir, "--fixtures", cases, "--full"); code != 2 || !strings.Contains(errOut, "--full needs --update") {
+		t.Errorf("--full alone: exit %d: %s", code, errOut)
 	}
 }
 
