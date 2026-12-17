@@ -47,9 +47,11 @@ export const CLOSED_VALUE = 'closed';
 
 /**
  * A terminal result. `merged`: the merge outcome; `published`: announce-release-docs
- * (`release`); `approved`: the docs-review outcome; `no-docs-change`: the release-docs outcome
- * for a release that needs no docs; `triaged`, `duplicate`, `not-actionable`: the triage outcomes;
- * `closed`: the primary issue or PR was closed (`lifecycle`, see CLOSED_VALUE).
+ * (`release`); `approved`: the docs-review and review outcome; `no-docs-change`: the release-docs
+ * outcome for a release that needs no docs; `triaged`, `duplicate`, `not-actionable`: the triage
+ * outcomes; `closed`: the primary issue or PR was closed (`lifecycle`, see CLOSED_VALUE).
+ * On a work item with a plan, `approved` and `merged` are one sub-issue PR's, not the plan's: they
+ * count only once the plan's last PR merged (see planOpen).
  */
 export const DONE_VALUES: readonly string[] = [
   CLOSED_VALUE,
@@ -101,11 +103,42 @@ export function stateOf(item: WorkItem): Record<string, unknown> {
 }
 
 /**
+ * Whether the work item has a plan whose last PR hasn't merged. The issue-impl pack's plan keys:
+ * `stackTotal` (the plan's size; a work item without it has no plan), `stackNext` (the index of
+ * the current sub-issue), `stackPR` (its PR, `owner/repo#N`) and `stackMerged` (the last
+ * `stackPR` that merged). Each sub-issue PR is reviewed, approved and merged on its own, so the
+ * plan is open until `stackMerged` is `stackPR` on the last sub-issue.
+ *
+ * When the second-to-last PR merges, build-next-issue moves `stackNext` to the last sub-issue but
+ * `stackPR` still names the merged PR until review-impl-pr records the last sub-issue's PR when it
+ * opens: the keys then look like a finished plan. Every PR the factory opens is linked to the work
+ * item, so a plan of more than one sub-issue is finished only once it has `stackTotal` linked PRs.
+ */
+export function planOpen(item: WorkItem): boolean {
+  const { stackTotal, stackNext, stackPR, stackMerged } = stateOf(item);
+  if (stackTotal === undefined) return false;
+  if (
+    typeof stackTotal !== 'number' ||
+    typeof stackNext !== 'number' ||
+    typeof stackPR !== 'string'
+  )
+    return true;
+  if (stackNext + 1 < stackTotal || stackMerged !== stackPR) return true;
+  const prs = new Set(
+    (item.spec?.links ?? [])
+      .filter((l) => l.kind === 'pr' && !l.primary)
+      .map((l) => `${l.provider}/${l.ref}`),
+  );
+  return stackTotal > 1 && prs.size < stackTotal;
+}
+
+/**
  * The lane a work item belongs in: done when an admin closed it (`status.closed`) or for a closed
  * value, whatever else is set (a closed item
  * has no more work, so stale needs-human, running or open values and pending approvals don't
  * count); needs-human for any needs-human value or a pending approval; running for any running
- * value; done for at least one done value and no needs-human, running or open value; waiting
+ * value; done for at least one done value and no needs-human, running or open value, unless its
+ * plan is open (see planOpen: a sub-issue PR's approval or merge doesn't finish the plan); waiting
  * otherwise. Values in no vocabulary don't count.
  */
 export function laneOf(item: WorkItem): LaneId {
@@ -120,7 +153,7 @@ export function laneOf(item: WorkItem): LaneId {
   );
   if (pending || any(NEEDS_HUMAN_VALUES)) return 'needs-human';
   if (any(RUNNING_VALUES)) return 'running';
-  if (any(DONE_VALUES) && !any(OPEN_VALUES)) return 'done';
+  if (any(DONE_VALUES) && !any(OPEN_VALUES) && !planOpen(item)) return 'done';
   return 'waiting';
 }
 
