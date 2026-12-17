@@ -26,13 +26,14 @@ import (
 func catalogCommand() command {
 	return command{
 		name:    "catalog",
-		summary: "describe a catalog's pipelines (catalog describe)",
+		summary: "describe a catalog's pipelines (catalog describe), or the catalog language (catalog reference)",
 		run:     runCatalog,
 	}
 }
 
 func catalogUsage(w io.Writer) {
 	fmt.Fprintln(w, "usage: factory catalog describe [--catalog catalog] [--format markdown|json] [--out FILE]")
+	fmt.Fprintln(w, "       factory catalog reference [kind|phases|cel|codes|CATnnn] [-o text|json]")
 }
 
 func runCatalog(_ context.Context, args []string, stdout, stderr io.Writer) int {
@@ -43,6 +44,8 @@ func runCatalog(_ context.Context, args []string, stdout, stderr io.Writer) int 
 	switch args[0] {
 	case "describe":
 		return runCatalogDescribe(args[1:], stdout, stderr)
+	case "reference":
+		return runCatalogReference(args[1:], stdout, stderr)
 	case "help", "-h", "-help", "--help":
 		catalogUsage(stdout)
 		return exitValid
