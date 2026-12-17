@@ -436,6 +436,42 @@ func TestRailsBudgetAndStopLabel(t *testing.T) {
 	}
 }
 
+// A configured RunCap, not DefaultRunCap, is the cap: with 3, the item's 4th dispatch is
+// suppressed by the run-cap rail.
+func TestConfiguredRunCap(t *testing.T) {
+	e := newEnv(t)
+	e.runCap = 3
+	e.start()
+	wi, plan := e.startPlan() // the item's 1st task
+	// Two earlier tasks of the item, finished (so the active-run rail stays out of it).
+	for _, id := range []string{"tsk_earlier-1", "tsk_earlier-2"} {
+		if err := e.st.Create(e.ctx, &v1alpha1.Task{
+			TypeMeta: v1alpha1.TypeMeta{Kind: v1alpha1.KindTask},
+			Metadata: v1alpha1.TaskMeta{ID: id, WorkItem: wi.Metadata.Name},
+			Spec:     v1alpha1.TaskRunSpec{TaskSpec: v1alpha1.TaskSpecRef{Name: "earlier"}, Queue: plan.Spec.Queue},
+			Status:   &v1alpha1.TaskStatus{Phase: v1alpha1.TaskSucceeded},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.completePlan(plan.Metadata.ID) // build-stack-start dispatches implement: the 4th
+	if n := len(e.tasksOf(wi.Metadata.Name, "implement")); n != 0 {
+		t.Errorf("implement tasks = %d, want 0 (over the cap)", n)
+	}
+	var capped []v1alpha1.RailVerdict
+	for _, d := range e.getWorkItem(wi.Metadata.Name).Status.Decisions {
+		for _, r := range d.Rails {
+			if r.Rail == rules.RailRunCap {
+				capped = append(capped, r)
+			}
+		}
+	}
+	want := v1alpha1.RailVerdict{Rail: rules.RailRunCap, Verdict: rules.VerdictSuppressed, Reason: "the work item has 3 tasks (cap 3)"}
+	if len(capped) != 1 || capped[0] != want {
+		t.Errorf("run-cap verdicts = %+v, want [%+v]", capped, want)
+	}
+}
+
 func lastFired(wi *v1alpha1.WorkItem) *v1alpha1.Decision {
 	for i := len(wi.Status.Decisions) - 1; i >= 0; i-- {
 		if wi.Status.Decisions[i].Fired {

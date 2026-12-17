@@ -229,7 +229,7 @@ func runServe(ctx context.Context, cfg serveConfig, d serveDeps, log *slog.Logge
 		"addr", cfg.Addr, "opsAddr", cfg.OpsAddr, "publicURL", cfg.PublicURL,
 		"catalog", source.String(), "privateCatalog", cfg.CatalogAppID != 0, "retention", cfg.Retention.String(),
 		"stateDir", cfg.StateDir, "stateURL", stateURLScheme(cfg.StateURL), "stateMemory", cfg.StateMemory,
-		"devFakeProviders", cfg.DevFakeProviders)
+		"devFakeProviders", cfg.DevFakeProviders, "runCap", cfg.RunCap)
 
 	// The store, first: it is closed last, once everything that writes to it has stopped
 	// (shutdown closes it within the shutdown timeout; this covers a failed start).
@@ -333,7 +333,7 @@ func runServe(ctx context.Context, cfg serveConfig, d serveDeps, log *slog.Logge
 		skills = gs
 	}
 	rule, err := controllers.NewRuleController(st, cs, pc, controllers.RuleOptions{
-		Clock: clk, Logger: log, Cache: cache, Skills: skills, UIBaseURL: cfg.PublicURL,
+		Clock: clk, Logger: log, Cache: cache, Skills: skills, UIBaseURL: cfg.PublicURL, RunCap: cfg.RunCap,
 	})
 	if err != nil {
 		return err

@@ -117,7 +117,7 @@ Where the sketch above left room, the engine does this:
 | Rail | Verdict when tripped |
 |---|---|
 | kill switch (global / provider / queue / item `factory:stop`) | `Suppressed{kill-switch}` |
-| per-item run cap (default 20) | `Suppressed{run-cap}` |
+| per-item run cap (default 20; `factory serve --run-cap` / `FACTORY_RUN_CAP` sets it) | `Suppressed{run-cap}` |
 | single active run per (item, TaskSpec) unless `dispatch.allowConcurrent` | `Suppressed{active-run}` |
 | budget exceeded (queue/ruleset/global) | `Deferred{budget}` (task created as Pending with reason) |
 

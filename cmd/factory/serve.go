@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,6 +33,8 @@ const (
 	// verifying sessions and OAuth states.
 	envSessionKeyPrevious = "FACTORY_SESSION_KEY_PREVIOUS"
 	envCLIToken           = "FACTORY_CLI_TOKEN"
+	// envRunCap is the per-work-item task cap (not a secret), same as --run-cap.
+	envRunCap = "FACTORY_RUN_CAP"
 	// envSecretPrefix starts the variable of a catalog secretRef: FACTORY_SECRET_<NAME>_<KEY>.
 	envSecretPrefix = "FACTORY_SECRET_"
 )
@@ -73,6 +76,10 @@ type serveConfig struct {
 
 	Retention       time.Duration
 	ShutdownTimeout time.Duration
+
+	// RunCap is the most tasks a work item may ever have: a dispatch past it is suppressed
+	// (the run-cap rail). --run-cap, else FACTORY_RUN_CAP, else controllers.DefaultRunCap.
+	RunCap int
 
 	// The store: one of StateDir (the file store, one dispatcher), StateURL (the object store,
 	// shared by every dispatcher on it: gs://, s3:// or file://) and StateMemory (in memory,
@@ -119,6 +126,16 @@ var errHelp = errors.New("help")
 // config, warnings to log, and an error naming every invalid setting (never a secret's value).
 func parseServeConfig(args []string, getenv func(string) string, stderr io.Writer) (serveConfig, []string, error) {
 	var cfg serveConfig
+	// FACTORY_RUN_CAP is the --run-cap default; an invalid value is reported below, never
+	// replaced by DefaultRunCap.
+	runCapEnv := getenv(envRunCap)
+	runCapDefault, runCapEnvOK := controllers.DefaultRunCap, true
+	if runCapEnv != "" {
+		n, err := strconv.Atoi(runCapEnv)
+		if runCapEnvOK = err == nil && n > 0; runCapEnvOK {
+			runCapDefault = n
+		}
+	}
 	fl := flag.NewFlagSet("factory serve", flag.ContinueOnError)
 	fl.SetOutput(stderr)
 	fl.StringVar(&cfg.Addr, "addr", defaultAddr, "public listener: the UI, /api/v1 and /hooks (what the tunnel forwards to)")
@@ -134,6 +151,7 @@ func parseServeConfig(args []string, getenv func(string) string, stderr io.Write
 	fl.DurationVar(&cfg.CatalogTimeout, "catalog-timeout", defaultCatalogTimeout, "how long startup waits for the first valid catalog")
 	fl.DurationVar(&cfg.Retention, "retention", defaultRetention, "how long runs, events, effects and finished tasks (and closed work items) are kept")
 	fl.DurationVar(&cfg.ShutdownTimeout, "shutdown-timeout", defaultShutdownTimeout, "how long shutdown waits for in-flight requests")
+	fl.IntVar(&cfg.RunCap, "run-cap", runCapDefault, "the most tasks a work item may ever have; a dispatch past it is suppressed (env "+envRunCap+")")
 	fl.StringVar(&cfg.StateDir, "state-dir", "", "keep the dispatcher's state in this directory (0700, created if missing), so it survives restarts; one dispatcher only")
 	fl.StringVar(&cfg.StateURL, "state-url", "", "keep the dispatcher's state in object storage, shared by every dispatcher on it: gs://bucket/prefix, s3://bucket/prefix or file:///dir (never logged)")
 	fl.BoolVar(&cfg.StateMemory, "state-memory", false, "keep the state in memory: every work item starts fresh on a restart, with no state and no run counters (tests and quick local runs)")
@@ -250,6 +268,14 @@ func parseServeConfig(args []string, getenv func(string) string, stderr io.Write
 	}
 	if set["state-sync-interval"] && cfg.StateURL == "" {
 		warnings = append(warnings, "--state-sync-interval applies to --state-url only; ignored")
+	}
+
+	// Run cap.
+	if !runCapEnvOK {
+		bad("%s must be a positive integer, not %q", envRunCap, runCapEnv)
+	}
+	if set["run-cap"] && cfg.RunCap <= 0 {
+		bad("--run-cap must be positive, not %d", cfg.RunCap)
 	}
 
 	if strings.TrimSpace(cfg.DeployEnvironment) == "" {
@@ -388,6 +414,7 @@ func serveUsage(w io.Writer, fl *flag.FlagSet) {
                      [--addr :8800] [--ops-addr 127.0.0.1:9090] [--public-url URL]
                      [--catalog-app-id N --catalog-app-key-ref NAME/KEY]
                      [--retention 2160h] [--state-dir DIR | --state-url URL | --state-memory]
+                     [--run-cap 20]
                      [--deploy-environment github-pages]
                      [--log-level info] [--log-format json|text] [--dev-fake-providers]
 
@@ -414,6 +441,7 @@ environment (secrets come from the environment only and are never logged):
   `+envSessionKeyPrevious+`   the key before a rotation, still accepted (optional)
   `+envCLIToken+`   CLI admin token, for factory dispatch (at least 32 characters)
   `+envPublicURL+`   public base URL (not a secret), same as --public-url
+  `+envRunCap+`   the per-work-item task cap (not a secret), same as --run-cap
   `+envSecretPrefix+`<NAME>_<KEY>   a catalog secretRef {name, key}, upper-cased with
       every other character as '_' (e.g. FACTORY_SECRET_LOCAL_POOL_JOIN_TOKEN)
 

@@ -225,7 +225,7 @@ The rule controller checks these before every action, and the scheduler checks t
 |---|---|
 | Kill switches | Global, per Provider, per Queue, and per work item (`factory:stop` label or command). Matching actions are recorded as *suppressed*. |
 | Budget ceilings | Global daily, plus per Queue / RuleSet. Over budget, a task stays `Pending` with the reason `budget`, and a notification goes out. It's never dropped silently. |
-| Per-item run cap | A hard maximum of runs per work item (default 20), which no rule can override. It catches rule loops. |
+| Per-item run cap | A hard maximum of runs per work item (default 20, set with `factory serve --run-cap`), which no rule can override. It catches rule loops. |
 | Single active run | At most one active task per (work item, task spec), unless the rule opts out explicitly. |
 | Dedupe | Per (event id, rule). Replays don't re-dispatch. |
 | Echo marking | Events caused by the factory's own effects carry `actor.isFactory`, so rules can tell them apart. The engine doesn't drop them, because some rules want them (e.g. review the PR the factory just opened). |

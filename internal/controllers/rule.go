@@ -37,7 +37,8 @@ type RuleOptions struct {
 	KillSwitches KillSwitches
 	// Skills resolves TaskSpec skill refs. Default KeepSkills.
 	Skills SkillResolver
-	// RunCap is the per-item task cap. Default DefaultRunCap.
+	// RunCap is the per-item task cap, over every task the item ever had. Zero or less:
+	// DefaultRunCap.
 	RunCap int
 	// LockTTL is the work item lock's lease. Default DefaultLockTTL.
 	LockTTL time.Duration

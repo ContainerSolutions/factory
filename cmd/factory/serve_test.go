@@ -22,6 +22,7 @@ import (
 	"github.com/ContainerSolutions/factory/internal/apiclient"
 	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
 	"github.com/ContainerSolutions/factory/internal/catalog"
+	"github.com/ContainerSolutions/factory/internal/controllers"
 	"github.com/ContainerSolutions/factory/internal/provider"
 	"github.com/ContainerSolutions/factory/internal/provider/fake"
 	"github.com/ContainerSolutions/factory/internal/server"
@@ -327,6 +328,9 @@ func TestServeEndToEnd(t *testing.T) {
 			t.Errorf("a secret is in the logs: %q", secret)
 		}
 	}
+	if !strings.Contains(s.logs.String(), `"runCap":20`) {
+		t.Error("the startup log doesn't carry the effective run cap")
+	}
 }
 
 // The ops routes are only on the ops listener; the public listener has the API and the UI.
@@ -497,6 +501,7 @@ func TestParseServeConfig(t *testing.T) {
 		}
 		return m
 	}
+	withEnv := func(k, v string) map[string]string { m := testEnv(); m[k] = v; return m }
 	const testRepo = "https://github.com/example/catalog"
 	tests := []struct {
 		name string
@@ -627,6 +632,34 @@ func TestParseServeConfig(t *testing.T) {
 		}},
 		{name: "state dir is a file", args: []string{"--state-dir", file}, bare: true, env: testEnv(), wantErr: []string{"--state-dir", "is not a directory"}},
 		{name: "empty deploy environment", args: []string{"--deploy-environment", " "}, env: testEnv(), wantErr: []string{"--deploy-environment must not be empty"}},
+		{name: "run cap default", env: testEnv(), check: func(t *testing.T, c serveConfig, _ []string) {
+			if c.RunCap != controllers.DefaultRunCap {
+				t.Errorf("run cap %d, want %d", c.RunCap, controllers.DefaultRunCap)
+			}
+		}},
+		{name: "run cap flag", args: []string{"--run-cap", "40"}, env: testEnv(), check: func(t *testing.T, c serveConfig, _ []string) {
+			if c.RunCap != 40 {
+				t.Errorf("run cap %d, want 40", c.RunCap)
+			}
+		}},
+		{name: "run cap from env", env: withEnv(envRunCap, "35"), check: func(t *testing.T, c serveConfig, _ []string) {
+			if c.RunCap != 35 {
+				t.Errorf("run cap %d, want 35", c.RunCap)
+			}
+		}},
+		{name: "run cap flag over env", args: []string{"--run-cap", "40"}, env: withEnv(envRunCap, "35"), check: func(t *testing.T, c serveConfig, _ []string) {
+			if c.RunCap != 40 {
+				t.Errorf("run cap %d, want 40", c.RunCap)
+			}
+		}},
+		{name: "zero run cap", args: []string{"--run-cap", "0"}, env: testEnv(), wantErr: []string{"--run-cap must be positive, not 0"}},
+		{name: "negative run cap", args: []string{"--run-cap", "-1"}, env: testEnv(), wantErr: []string{"--run-cap must be positive, not -1"}},
+		{name: "non-integer run cap", args: []string{"--run-cap", "many"}, env: testEnv(), wantErr: []string{`invalid value "many" for flag -run-cap`}},
+		{name: "zero run cap env", env: withEnv(envRunCap, "0"), wantErr: []string{envRunCap + ` must be a positive integer, not "0"`}},
+		{name: "negative run cap env", env: withEnv(envRunCap, "-5"), wantErr: []string{envRunCap + ` must be a positive integer, not "-5"`}},
+		{name: "non-integer run cap env", env: withEnv(envRunCap, "lots"), wantErr: []string{envRunCap + ` must be a positive integer, not "lots"`}},
+		{name: "non-integer run cap env under the flag", args: []string{"--run-cap", "40"}, env: withEnv(envRunCap, "lots"),
+			wantErr: []string{envRunCap + ` must be a positive integer, not "lots"`}},
 		{name: "catalog app", args: catalogApp(), env: withKey(), check: func(t *testing.T, c serveConfig, _ []string) {
 			if c.CatalogAppID != 7 || c.CatalogAppKeyRef != catalogKeyRef || c.CatalogAppKey != testCatalogPEM {
 				t.Errorf("catalog app %d %q, key read: %v", c.CatalogAppID, c.CatalogAppKeyRef, c.CatalogAppKey == testCatalogPEM)
