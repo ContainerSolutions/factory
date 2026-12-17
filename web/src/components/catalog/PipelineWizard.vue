@@ -13,17 +13,21 @@ import PipelineView from './PipelineView.vue';
 import { findField } from './reference';
 import { actionSummary } from './tryit';
 import {
+  addRepos,
   baseRuleSets,
   starterFixture,
+  uncoveredBases,
   wizardFiles,
+  type WizardFile,
   type WizardInput,
 } from './wizard';
 
 /**
  * A new pipeline in four steps: where (provider, repos), the shared rules (the base RuleSets
  * that already apply, the packs it selects, its order), its first rule (an act rule that
- * dispatches a TaskSpec, picked or new), and a review: every file it needs, validated
- * together, the pipeline drawn, and a starter fixture. It writes nothing: copy each file to
+ * dispatches a TaskSpec, picked or new), and a review: every file it needs (the base
+ * RuleSet's, when its scope must name the repos), validated together, the pipeline drawn, and
+ * a starter fixture. It writes nothing: copy each file to
  * its path in the catalog's repository.
  */
 const store = useCatalogStore();
@@ -63,6 +67,30 @@ const allPacks = computed(
 const bases = computed(() =>
   baseRuleSets(store.ruleSets, store.pipelines, repoList.value),
 );
+// No base covers the repos: offer to add them to the first base's scope, as one more file.
+const uncovered = computed(() =>
+  bases.value.length
+    ? undefined
+    : uncoveredBases(store.ruleSets, store.pipelines, repoList.value)[0],
+);
+const extendBase = ref(true);
+const baseEdit = ref<WizardFile | undefined>();
+const baseEditError = ref('');
+
+/** The base's file with the repos added (addRepos), read from the catalog. */
+async function loadBaseEdit(): Promise<void> {
+  baseEdit.value = undefined;
+  baseEditError.value = '';
+  const b = uncovered.value;
+  if (!b || !extendBase.value) return;
+  const path = store.fileOf('RuleSet', b.name);
+  if (path) await store.loadFile(path);
+  const text = path ? store.fileContents[path]?.content : undefined;
+  const yaml = text ? addRepos(text, b.name, b.missing) : null;
+  if (path && yaml) baseEdit.value = { path, yaml };
+  else
+    baseEditError.value = `Couldn't add the repos to ${b.name}'s file: add them to its spec.scope.repos yourself.`;
+}
 const events = computed(
   () => findField(store.reference, 'Rule', ['spec', 'on'])?.enum ?? [],
 );
@@ -100,6 +128,7 @@ const input = computed<WizardInput>(() => {
             environmentRef: environmentRef.value,
           }
         : undefined,
+    baseEdit: baseEdit.value,
   };
 });
 
@@ -134,7 +163,10 @@ const copied = ref('');
 
 async function next(): Promise<void> {
   step.value++;
-  if (step.value === 3) await validate();
+  if (step.value === 3) {
+    await loadBaseEdit();
+    await validate();
+  }
 }
 
 async function validate(): Promise<void> {
@@ -169,6 +201,11 @@ async function copy(what: string, text: string): Promise<void> {
   }
 }
 const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
+/** Updates the new case's golden only: --fixtures is its directory. */
+const fixtureCommand = computed(
+  () =>
+    `factory rules test --catalog catalog --fixtures catalog/${fixture.value.dir} --update`,
+);
 </script>
 
 <template>
@@ -221,10 +258,29 @@ const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
       aria-label="Shared rules"
     >
       <div data-testid="wizard-bases">
-        <p v-if="!bases.length" class="text-ccf-600 dark:text-ccf-400">
-          No RuleSet with a gate covers these repos: the new pipeline needs one
-          (CAT1201), in its own rules or a base RuleSet's scope.
-        </p>
+        <template v-if="!bases.length">
+          <p class="text-ccf-600 dark:text-ccf-400">
+            No RuleSet with a gate covers these repos: the new pipeline needs
+            one (CAT1201), in its own rules or a base RuleSet's scope.
+          </p>
+          <label
+            v-if="uncovered"
+            class="mt-1 flex items-center gap-2"
+            data-testid="wizard-extend"
+          >
+            <input
+              v-model="extendBase"
+              type="checkbox"
+              data-testid="wizard-extend-base"
+            />
+            <span
+              >Add <code>{{ uncovered.missing.join(', ') }}</code> to
+              <code>{{ uncovered.name }}</code
+              >'s scope, so its shared rules apply here too: its file is one
+              more to copy.</span
+            >
+          </label>
+        </template>
         <p v-for="b in bases" :key="b.name">
           <code>{{ b.name }}</code> (order {{ b.order }}) already applies here
           and brings <code>{{ b.rules.join(', ') }}</code
@@ -369,6 +425,13 @@ const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
         >Couldn't check the files: {{ failure }}</Message
       >
       <Message
+        v-if="baseEditError"
+        severity="warn"
+        role="status"
+        data-testid="wizard-extend-error"
+        >{{ baseEditError }}</Message
+      >
+      <Message
         v-if="validation"
         :severity="validation.valid ? 'success' : 'error'"
         role="status"
@@ -415,11 +478,22 @@ const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
         </h3>
         <p class="text-xs text-ccf-600 dark:text-ccf-400">
           Copy both files into the catalog's <code>{{ fixture.dir }}</code
-          >, then
-          <code>factory rules test --catalog catalog --update</code> writes its
-          <code>expected.json</code>: these decisions, from a dry run with the
-          files.
+          >. This writes that case's <code>expected.json</code>, and only that
+          one, from these decisions (a dry run with the files):
         </p>
+        <div class="flex flex-wrap items-center gap-2">
+          <code
+            class="rounded bg-ccf-100 px-2 py-1 text-xs dark:bg-ccf-800"
+            data-testid="wizard-fixture-command"
+            >{{ fixtureCommand }}</code
+          >
+          <SecondaryButton
+            size="small"
+            label="Copy"
+            data-testid="wizard-fixture-copy"
+            @click="copy('the command', fixtureCommand)"
+          />
+        </div>
         <ul
           v-if="decisions"
           class="list-disc ps-5 text-xs"

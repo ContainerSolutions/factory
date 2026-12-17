@@ -65,10 +65,15 @@ describe('PipelineWizard', () => {
       .get('[data-testid="wizard-repos"]')
       .setValue('compliance-framework/plugin-x');
     await next(w);
-    // The base RuleSet that already covers the repo, and what it brings.
-    expect(w.get('[data-testid="wizard-bases"]').text()).toBe(
-      'ccf-base (order -10) already applies here and brings closed-gate.',
+    // No base covers the repo yet: the wizard offers to add it to ccf-base's scope.
+    expect(w.get('[data-testid="wizard-bases"]').text()).toContain('CAT1201');
+    expect(w.get('[data-testid="wizard-extend"]').text()).toBe(
+      "Add compliance-framework/plugin-x to ccf-base's scope, so its shared rules apply here too: its file is one more to copy.",
     );
+    expect(
+      (w.get('[data-testid="wizard-extend-base"]').element as HTMLInputElement)
+        .checked,
+    ).toBe(true);
     await w.get('[data-testid="wizard-pack-intake"]').setValue(true);
     await next(w);
     await w.get('[data-testid="wizard-ruleset"]').setValue('plugin-x');
@@ -79,13 +84,24 @@ describe('PipelineWizard', () => {
     await pick(w, 'wizard-basedon', 'implement');
     await pick(w, 'wizard-environment', 'local-dev');
     await next(w);
+    // Review reads ccf-base's file first, then validates, then tries the fixture.
+    await vi.waitFor(() =>
+      expect(w.find('[data-testid="wizard-decisions"]').exists()).toBe(true),
+    );
 
     expect(validated).toHaveLength(1);
     expect(validated[0]!.map((d) => d.path)).toEqual([
       'rulesets/plugin-x.yaml',
       'rules/plugin-x/triage-plugin-issues.yaml',
       'taskspecs/triage-plugin.yaml',
+      'rulesets/ccf-base.yaml',
     ]);
+    // ccf-base's file as served, with the repo appended to its scope.
+    const base = validated[0]![3]!.yaml;
+    expect(base).toMatch(
+      /- compliance-framework\/factory\n {6}- compliance-framework\/plugin-x\n/,
+    );
+    expect(base).toMatch(/^# RuleSet ccf-base: why it exists goes here\./);
     expect(w.get('[data-testid="wizard-verdict"]').text()).toBe(
       'The files validate together with the catalog.',
     );
@@ -95,13 +111,18 @@ describe('PipelineWizard', () => {
       'rulesets/plugin-x.yaml',
       'rules/plugin-x/triage-plugin-issues.yaml',
       'taskspecs/triage-plugin.yaml',
+      'rulesets/ccf-base.yaml',
     ]);
     expect(w.find('[data-testid="pipeline"]').exists()).toBe(true);
     // The starter fixture's event, tried with the drafts.
     expect(tried[0]!.event.type).toBe('issue.opened');
     expect(tried[0]!.drafts).toEqual(validated[0]);
     expect(w.get('[data-testid="wizard-decisions"]').text()).toContain(
-      'plugin-x/triage-plugin-issues: dispatch triage-plugin → default (Allowed)',
+      'plugin-x/triage-plugin-issues: dispatch triage-plugin in default (Allowed)',
+    );
+    // The fixture's command updates the new case's golden only.
+    expect(w.get('[data-testid="wizard-fixture-command"]').text()).toBe(
+      'factory rules test --catalog catalog --fixtures catalog/testdata/plugin-x-triage-plugin-issues --update',
     );
     const write = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText: write } });
@@ -109,6 +130,11 @@ describe('PipelineWizard', () => {
     await flushPromises();
     expect(write).toHaveBeenCalledWith(validated[0]![0]!.yaml);
     expect(w.text()).toContain('Copied rulesets/plugin-x.yaml.');
+    await w.get('[data-testid="wizard-fixture-copy"]').trigger('click');
+    await flushPromises();
+    expect(write).toHaveBeenLastCalledWith(
+      'factory rules test --catalog catalog --fixtures catalog/testdata/plugin-x-triage-plugin-issues --update',
+    );
   });
 
   it('shows the diagnostics when the files do not validate', async () => {
@@ -133,9 +159,15 @@ describe('PipelineWizard', () => {
     );
     const w = await mountWizard();
     await pick(w, 'wizard-provider', 'github-public');
-    await w.get('[data-testid="wizard-repos"]').setValue('other/repo');
+    await w
+      .get('[data-testid="wizard-repos"]')
+      .setValue('compliance-framework/docs');
     await next(w);
-    expect(w.get('[data-testid="wizard-bases"]').text()).toContain('CAT1201');
+    // A repo the base already covers: what it brings, and no scope edit.
+    expect(w.get('[data-testid="wizard-bases"]').text()).toBe(
+      'ccf-base (order -10) already applies here and brings closed-gate.',
+    );
+    expect(w.find('[data-testid="wizard-extend"]').exists()).toBe(false);
     await next(w);
     await w.get('[data-testid="wizard-ruleset"]').setValue('x');
     await w.get('[data-testid="wizard-rule"]').setValue('y');
