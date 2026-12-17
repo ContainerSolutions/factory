@@ -11,6 +11,7 @@ import Select from '@/volt/Select.vue';
 import Textarea from '@/volt/Textarea.vue';
 import DiagnosticLine from './DiagnosticLine.vue';
 import PipelineView from './PipelineView.vue';
+import RuleHelpers from './RuleHelpers.vue';
 import TryDraft from './TryDraft.vue';
 import {
   diagnosticsByField,
@@ -24,6 +25,13 @@ import {
   type FormValues,
 } from './editor';
 import { pipelinesOf } from './pipeline';
+import {
+  andWhere,
+  appendAction,
+  stateOf,
+  unknownRefs,
+  type Names,
+} from './pickers';
 import { fieldKey, findField } from './reference';
 
 /**
@@ -112,6 +120,42 @@ watch(
       );
   },
 );
+
+// The pickers: the loaded catalog's names for each field that names another object, and the
+// event types (the reference's spec.on values, * included).
+const names = computed<Names>(() => ({
+  TaskSpec: store.namesOf('TaskSpec'),
+  Queue: store.namesOf('Queue'),
+  Template: store.namesOf('Template'),
+  Group: store.namesOf('Group'),
+  Provider: store.namesOf('Provider'),
+  Environment: store.namesOf('Environment'),
+  RuleSet: store.namesOf('RuleSet'),
+  Rule: store.namesOf('Rule'),
+  event: findField(store.reference, 'Rule', ['spec', 'on'])?.enum ?? [],
+}));
+/** References the catalog doesn't hold, by field: validate's diagnostics, before Validate. */
+const unknown = computed(() =>
+  store.summary ? unknownRefs(props.kind, form.value, names.value) : {},
+);
+const state = computed(() =>
+  stateOf(store.ruleSets, store.pipelines, String(form.value.name ?? '')),
+);
+
+/** Adds a picked name to a list field. */
+function addToList(f: Field, v: unknown): void {
+  if (typeof v !== 'string' || !v) return;
+  const cur = String(form.value[f.key] ?? '').trim();
+  setField(f, cur ? `${cur}, ${v}` : v);
+}
+function addAction(action: Record<string, unknown>): void {
+  const f = fields.value.find((x) => x.key === 'actions')!;
+  setField(f, appendAction(String(form.value.actions ?? ''), action));
+}
+function addWhere(clause: string): void {
+  const f = fields.value.find((x) => x.key === 'where')!;
+  setField(f, andWhere(String(form.value.where ?? ''), clause));
+}
 
 /** A choice field's options, none first (it deletes the field). */
 function choices(f: Field): { label: string; value: string }[] {
@@ -287,6 +331,17 @@ function count(n: number, noun: string): string {
             :data-testid="`field-${f.key}`"
             @change="setField(f, ($event.target as HTMLTextAreaElement).value)"
           />
+          <Select
+            v-else-if="f.pick && f.type === 'text'"
+            :input-id="`editor-${f.key}`"
+            :model-value="String(form[f.key] ?? '')"
+            :options="names[f.pick]"
+            editable
+            class="min-w-64 self-start font-mono text-xs"
+            :disabled="!!yamlError"
+            :data-testid="`field-${f.key}`"
+            @update:model-value="setField(f, String($event ?? ''))"
+          />
           <InputText
             v-else
             :id="`editor-${f.key}`"
@@ -296,6 +351,27 @@ function count(n: number, noun: string): string {
             :data-testid="`field-${f.key}`"
             @change="setField(f, ($event.target as HTMLInputElement).value)"
           />
+          <Select
+            v-if="f.pick && f.type === 'list'"
+            :model-value="null"
+            :options="names[f.pick]"
+            filter
+            :placeholder="`Add ${f.pick === 'event' ? 'an event type' : `a ${f.pick}`}…`"
+            :aria-label="`Add to ${f.label}`"
+            class="min-w-48 self-start text-xs"
+            :disabled="!!yamlError"
+            :data-testid="`pick-${f.key}`"
+            @update:model-value="addToList(f, $event)"
+          />
+          <ul
+            v-if="!validation && unknown[f.key]?.length"
+            class="text-xs text-red-700 dark:text-red-300"
+            :data-testid="`unknown-${f.key}`"
+          >
+            <li v-for="(d, i) in unknown[f.key]" :key="i">
+              <DiagnosticLine :diagnostic="d" />
+            </li>
+          </ul>
           <ul
             v-if="byField[f.key]?.length"
             class="text-xs text-red-700 dark:text-red-300"
@@ -306,6 +382,14 @@ function count(n: number, noun: string): string {
             </li>
           </ul>
         </div>
+        <RuleHelpers
+          v-if="kind === 'Rule'"
+          :names="names"
+          :state="state"
+          :disabled="!!yamlError"
+          @action="addAction"
+          @where="addWhere"
+        />
       </form>
 
       <label class="flex flex-col gap-1">

@@ -51,6 +51,7 @@ describe('the editor model', () => {
     expect(form(RULE)).toEqual({
       name: 'fix-stack-review',
       pack: 'docs-epic',
+      ruleSet: '',
       on: 'factory.run.completed',
       except: '',
       where: "run.spec == 'docs-review' && run.outcome == 'changes-requested'",

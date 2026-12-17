@@ -11,6 +11,7 @@ import {
   type Pair,
 } from 'yaml';
 import type { Schemas } from '@/api/client';
+import type { PickKind } from './pickers';
 
 /**
  * The catalog editor's model: a whole catalog file as text, and a form over the common fields of
@@ -42,6 +43,8 @@ export interface Field {
   hint?: string;
   /** A choice field's values. */
   options?: string[];
+  /** What a field that names other objects names: it gets a picker (free text stays allowed). */
+  pick?: PickKind;
 }
 
 const name: Field = {
@@ -63,11 +66,20 @@ export const FIELDS: Record<EditKind, Field[]> = {
       hint: 'RuleSets select rules by this label',
     },
     {
+      key: 'ruleSet',
+      label: 'RuleSet',
+      path: ['spec', 'ruleSet'],
+      type: 'text',
+      hint: 'only to tie the rule to one RuleSet',
+      pick: 'RuleSet',
+    },
+    {
       key: 'on',
       label: 'On',
       path: ['spec', 'on'],
       type: 'list',
       hint: 'event types, comma-separated; * is every event',
+      pick: 'event',
     },
     {
       key: 'except',
@@ -75,6 +87,7 @@ export const FIELDS: Record<EditKind, Field[]> = {
       path: ['spec', 'except'],
       type: 'list',
       hint: 'only with on: *',
+      pick: 'event',
     },
     {
       key: 'where',
@@ -130,6 +143,13 @@ export const FIELDS: Record<EditKind, Field[]> = {
       type: 'list',
     },
     {
+      key: 'refs',
+      label: 'Rules by name',
+      path: ['spec', 'rules', 'refs'],
+      type: 'list',
+      pick: 'Rule',
+    },
+    {
       key: 'selector',
       label: 'Rule selector',
       path: ['spec', 'rules', 'selector'],
@@ -140,6 +160,7 @@ export const FIELDS: Record<EditKind, Field[]> = {
       label: 'Excluded rules',
       path: ['spec', 'rules', 'exclude'],
       type: 'list',
+      pick: 'Rule',
     },
     {
       key: 'defaults',
@@ -183,6 +204,14 @@ export const FIELDS: Record<EditKind, Field[]> = {
       label: 'Harness',
       path: ['spec', 'harness'],
       type: 'yaml',
+    },
+    {
+      key: 'environmentRef',
+      label: 'Environment',
+      path: ['spec', 'workspace', 'environmentRef'],
+      type: 'text',
+      hint: 'a shared Environment, instead of workspace.environment',
+      pick: 'Environment',
     },
     { key: 'limits', label: 'Limits', path: ['spec', 'limits'], type: 'yaml' },
     {
