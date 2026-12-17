@@ -8,7 +8,7 @@ const before = examples.get('dryRunCatalog') as Schemas['Evaluation'];
 describe('tryit', () => {
   it('writes an action in one line', () => {
     expect(actionSummary(before.decisions[0]!.action)).toBe(
-      'dispatch triage → triage',
+      'dispatch triage in triage',
     );
     expect(actionSummary(before.decisions[1]!.action)).toBe(
       'set triage="running"',
@@ -41,8 +41,8 @@ describe('tryit', () => {
       {
         kind: 'changed',
         what: 'docs/triage-outside-issues',
-        before: 'dispatch triage → triage (Allowed)',
-        after: 'dispatch implement → triage (Allowed)',
+        before: 'dispatch triage in triage (Allowed)',
+        after: 'dispatch implement in triage (Allowed)',
       },
       {
         kind: 'removed',
@@ -52,7 +52,7 @@ describe('tryit', () => {
       {
         kind: 'added',
         what: 'docs/announce',
-        after: 'dispatch triage → triage (Suppressed)',
+        after: 'dispatch triage in triage (Suppressed)',
       },
       {
         kind: 'removed',
@@ -68,5 +68,18 @@ describe('tryit', () => {
       },
     ]);
     expect(changedIndexes(before, after)).toEqual([0, 1]);
+  });
+
+  it('says when a draft only reorders the rules', () => {
+    const after = structuredClone(before);
+    after.matches.reverse();
+    const [change] = decisionDiff(before, after);
+    expect(change).toEqual({
+      kind: 'reordered',
+      what: 'candidate rules',
+      before: before.matches.map((m) => `${m.ruleSet}/${m.rule}`).join(', '),
+      after: after.matches.map((m) => `${m.ruleSet}/${m.rule}`).join(', '),
+    });
+    expect(decisionDiff(before, after)).toHaveLength(1);
   });
 });

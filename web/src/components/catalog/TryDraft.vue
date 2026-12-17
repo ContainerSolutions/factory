@@ -11,6 +11,7 @@ import { parseEvent } from './catalog';
 import {
   changedIndexes,
   decisionDiff,
+  FIXTURES_BASE,
   FIXTURES_COMMAND,
   type Change,
 } from './tryit';
@@ -90,6 +91,7 @@ const tone: Record<string, string> = {
   added: 'text-green-800 dark:text-green-300',
   removed: 'text-red-800 dark:text-red-300',
   changed: 'text-amber-800 dark:text-amber-300',
+  reordered: 'text-amber-800 dark:text-amber-300',
 };
 </script>
 
@@ -167,7 +169,9 @@ const tone: Record<string, string> = {
       <span
         >In a clone of the catalog with this draft pasted in, replay every case
         under <code>testdata/</code> with and without it; it lists the cases
-        whose decisions change:</span
+        whose decisions change. <code>../main/catalog</code> is a checkout of
+        main next to yours: <code>{{ FIXTURES_BASE }}</code
+        >.</span
       >
       <div class="flex flex-wrap items-center gap-2">
         <code

@@ -3,6 +3,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import { http, HttpResponse } from 'msw';
 import type { Schemas } from '@/api/client';
 import { mountWithApp } from '@/__tests__/mount';
+import { examples } from '@/mocks/examples';
 import { server } from '@/mocks/node';
 import { workItemDetails } from '@/mocks/workitems';
 import TryDraft from './TryDraft.vue';
@@ -57,7 +58,7 @@ describe('TryDraft', () => {
     expect(
       w.findAll('[data-testid="try-changes"] li').map((l) => l.text()),
     ).toEqual([
-      'removed docs/triage-outside-issues: dispatch triage → triage (Allowed)',
+      'removed docs/triage-outside-issues: dispatch triage in triage (Allowed)',
       'removed docs/triage-outside-issues: set triage="running" (Allowed)',
     ]);
     const [loaded, drafted] = w.findAll('[data-testid="evaluation"]');
@@ -79,7 +80,7 @@ describe('TryDraft', () => {
     });
     await tryEvent(w);
     expect(w.get('[data-testid="try-changes"]').text()).toContain(
-      'dispatch triage → triage (Allowed) → dispatch implement → triage (Allowed)',
+      'docs/triage-outside-issues: dispatch triage in triage (Allowed) → dispatch implement in triage (Allowed)',
     );
     const [loaded, drafted] = w.findAll('[data-testid="evaluation"]');
     for (const e of [loaded!, drafted!])
@@ -148,5 +149,29 @@ describe('TryDraft', () => {
       'factory rules test --catalog catalog --base-catalog ../main/catalog',
     );
     expect(w.get('[data-testid="try-fixtures"]').text()).toContain('Copied.');
+    // What ../main/catalog is, and how to make it.
+    expect(w.get('[data-testid="try-fixtures"]').text()).toContain(
+      'is a checkout of main next to yours: git worktree add ../main main',
+    );
+  });
+
+  it('says a draft that only moves a rule reorders, not that it changes nothing', async () => {
+    server.use(
+      http.post('/api/v1/catalog/dry-run', async ({ request }) => {
+        const body = (await request.clone().json()) as Schemas['DryRunRequest'];
+        if (!body.drafts) return undefined;
+        const e = structuredClone(
+          examples.get('dryRunCatalog') as Schemas['Evaluation'],
+        );
+        e.matches.reverse();
+        return HttpResponse.json(e);
+      }),
+    );
+    const w = await mountTry();
+    await tryEvent(w);
+    expect(w.find('[data-testid="try-same"]').exists()).toBe(false);
+    expect(w.get('[data-testid="try-changes"]').text()).toBe(
+      'reordered candidate rules: docs/triage-outside-issues, docs/triage-maintainer-issues → docs/triage-maintainer-issues, docs/triage-outside-issues',
+    );
   });
 });

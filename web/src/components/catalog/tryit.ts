@@ -11,19 +11,19 @@ type Evaluation = Schemas['Evaluation'];
 type Decision = Schemas['EvaluationDecision'];
 
 export interface Change {
-  kind: 'added' | 'removed' | 'changed';
-  /** `ruleSet/rule`, or `state.<key>`. */
+  kind: 'added' | 'removed' | 'changed' | 'reordered';
+  /** `ruleSet/rule`, `state.<key>`, or what is reordered. */
   what: string;
   before?: string;
   after?: string;
 }
 
-/** An action in one line: `dispatch implement → poc`, `set plan="planning"`, `effect label.add`. */
+/** An action in one line: `dispatch implement in poc`, `set plan="planning"`, `effect label.add`. */
 export function actionSummary(a: Schemas['ActionIntent']): string {
   const { type, ...rest } = a as Record<string, unknown> & { type: string };
   switch (type) {
     case 'dispatch':
-      return `dispatch ${String(rest.taskSpec)} → ${String(rest.queue)}`;
+      return `dispatch ${String(rest.taskSpec)} in ${String(rest.queue)}`;
     case 'set':
       return `set ${String(rest.key)}=${JSON.stringify(rest.value)}`;
     default:
@@ -51,6 +51,35 @@ function keyed(e: Evaluation): Map<string, Decision> {
 }
 
 const rule = (key: string) => key.replace(/#\d+$/, '');
+
+/**
+ * How the rules that run in both are ordered differently: the decisions' rules, else the
+ * candidate rules', each in evaluation order. A draft that only moves a rule (its priority
+ * or phase) changes no decision but reorders them.
+ */
+function reorder(before: Evaluation, after: Evaluation): Change | undefined {
+  const pairs: [string, string[], string[]][] = [
+    ['decisions', rulesOf(before.decisions), rulesOf(after.decisions)],
+    ['candidate rules', rulesOf(before.matches), rulesOf(after.matches)],
+  ];
+  for (const [what, x, y] of pairs) {
+    const a = x.filter((r) => y.includes(r));
+    const b = y.filter((r) => x.includes(r));
+    if (a.join() !== b.join())
+      return {
+        kind: 'reordered',
+        what,
+        before: a.join(', '),
+        after: b.join(', '),
+      };
+  }
+  return undefined;
+}
+
+/** The rules, each once, in the order they first appear. */
+const rulesOf = (ds: { ruleSet: string; rule: string }[]) => [
+  ...new Set(ds.map((d) => `${d.ruleSet}/${d.rule}`)),
+];
 
 /** What changes from the loaded catalog's evaluation to the draft's. */
 export function decisionDiff(before: Evaluation, after: Evaluation): Change[] {
@@ -86,6 +115,8 @@ export function decisionDiff(before: Evaluation, after: Evaluation): Change[] {
       after: y,
     });
   }
+  const r = reorder(before, after);
+  if (r) out.push(r);
   return out;
 }
 
@@ -109,6 +140,12 @@ export function changedIndexes(
   });
 }
 
-/** The offline command that replays the catalog's fixtures with a change. */
+/**
+ * The offline command that replays the catalog's fixtures with a change; ../main/catalog is a
+ * checkout of main next to the clone (FIXTURES_BASE).
+ */
 export const FIXTURES_COMMAND =
   'factory rules test --catalog catalog --base-catalog ../main/catalog';
+
+/** How to get the base the command compares with. */
+export const FIXTURES_BASE = 'git worktree add ../main main';
