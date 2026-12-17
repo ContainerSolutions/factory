@@ -23,6 +23,7 @@ Agent .spec.capabilities.harnesses[].models list
 Agent .spec.capabilities.harnesses[].models[] string
 Agent .spec.capabilities.harnesses[].name string
 Agent .spec.capabilities.harnesses[].quota object
+Agent .spec.capabilities.harnesses[].quota.maxConcurrent int
 Agent .spec.capabilities.harnesses[].quota.maxRunsPerDay int
 Agent .spec.capabilities.harnesses[].quota.maxTokensPerDay int64
 Agent .spec.capabilities.harnesses[].quota.maxUSDPerDay float64

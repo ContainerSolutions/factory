@@ -3796,6 +3796,11 @@ components:
         maxWeeklyPlanShare:
           description: MaxWeeklyPlanShare is the factory's share (0–1) of the plan's seven-day window.
           type: number
+        maxConcurrent:
+          description: |-
+            MaxConcurrent caps the tasks of this harness leased, running or cancelling on this
+            agent at once. 0 is no cap.
+          type: integer
       additionalProperties: false
     HarnessRequest:
       x-go-type: v1alpha1.HarnessRequest
