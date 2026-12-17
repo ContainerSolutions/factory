@@ -120,7 +120,7 @@ func TestPipelinesRoundTrip(t *testing.T) {
 				Type: "dispatch", Summary: "dispatch work", TaskSpec: "work", Queue: "q", Inputs: map[string]any{"in": "x"},
 				Set: map[string]any{"s": "y"}, Template: "t", Op: "comment",
 			}},
-			Caps: []catalog.LoopCap{{TaskSpec: "work", Max: 3}},
+			Caps: []catalog.LoopCap{{TaskSpec: "work", Max: 3}}, From: "base",
 		}},
 		TaskSpecs: []catalog.PipelineTaskSpec{{Name: "work", File: "taskspecs/work.yaml", Outcomes: []string{"done"}}},
 		Edges:     []catalog.PipelineEdge{{From: "taskspec:work", To: "rule:r", Kind: catalog.EdgeOutcome, Outcomes: []string{"done"}, Label: "done"}},

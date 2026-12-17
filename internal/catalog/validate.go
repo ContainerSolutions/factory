@@ -110,6 +110,7 @@ func (l *loader) validate() *Catalog {
 	v.checkStateValues()      // phase 10, stateValues
 	v.checkWorkspace()        // phase 11
 	v.checkOverlap()          // phase 12
+	v.checkGateScope()        // phase 12, the gate's scope
 	return v.assemble()
 }
 

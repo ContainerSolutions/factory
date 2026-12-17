@@ -271,6 +271,21 @@ func TestPhases(t *testing.T) {
 
 		// Phase 12.
 		{"overlap", CodeOverlap, map[string]string{"rulesets/rs2.yaml": strings.Replace(base["rulesets/rs.yaml"], "name: rs }", "name: rs2 }", 1)}},
+		{"ungated", CodeUngated, map[string]string{
+			"rules/gate.yaml": `kind: Rule
+metadata: { name: gate, labels: { pack: p } }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  on: ["*"]
+  priority: 1000
+  final: true
+  where: "has(item.state.work)"
+  actions: []
+`,
+			"rules/work.yaml":    strings.Replace(base["rules/work.yaml"], "pack: p", "pack: w", 1),
+			"rulesets/base.yaml": strings.NewReplacer("name: rs }", "name: base }", `["org/*"]`, `["org/a"]`).Replace(base["rulesets/rs.yaml"]),
+			"rulesets/rs.yaml":   strings.Replace(base["rulesets/rs.yaml"], "pack: p", "pack: w", 1),
+		}},
 	}
 	seen := map[string]bool{}
 	for _, tt := range tests {
@@ -314,7 +329,7 @@ var allCodes = []string{
 	CodeUnknownOp, CodeEffectAction, CodeReviewOp, CodeGitOp, CodeUnsupportedOp,
 	CodeStateKey, CodeStateRead,
 	CodeWorkspaceRW, CodeWorkspaceExpr,
-	CodeOverlap,
+	CodeOverlap, CodeUngated,
 }
 
 func TestStrictTurnsWarningsIntoErrors(t *testing.T) {
