@@ -262,6 +262,10 @@ func TestPhases(t *testing.T) {
 			"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started] }\n",
 			"rules/run.yaml":   runRule(`run.spec == 'work'`) + "    - set: { work: =run.outcome }\n",
 		}},
+		{"state-value-ternary", CodeStateValue, map[string]string{
+			"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started, cancelled] }\n",
+			"rules/run.yaml":   runRule(`run.spec == 'work'`) + "    - set: { work: \"=run.outcome == 'cancelled' ? 'cancelled' : (has(run.result) ? 'failed' : run.outcome)\" }\n",
+		}},
 		{"state-values-key", CodeStateValuesKey, map[string]string{"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started], other: [a] }\n"}},
 		{"state-read", CodeStateRead, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"!has(item.state.work) && !has(item.state.other)"`, 1)}},
 
