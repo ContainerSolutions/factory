@@ -1,0 +1,182 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, type VueWrapper } from '@vue/test-utils';
+import { http, HttpResponse } from 'msw';
+import { mountWithApp } from '@/__tests__/mount';
+import { server } from '@/mocks/node';
+import CatalogEditor from './CatalogEditor.vue';
+
+const RULE = `# Fixes a stack's review.
+kind: Rule
+metadata: { name: fix-stack-review, labels: { pack: docs-epic } }
+spec:
+  on: [factory.run.completed]
+  where: "run.outcome == 'changes-requested'"
+  actions:
+    - dispatch: { taskSpec: implement, queue: poc }
+`;
+
+let mounted: VueWrapper | undefined;
+
+async function mountEditor(props: Record<string, unknown> = {}) {
+  const { wrapper } = await mountWithApp(CatalogEditor, {
+    props: {
+      kind: 'Rule',
+      name: 'fix-stack-review',
+      path: 'rules/docs-epic/fix-stack-review.yaml',
+      source: RULE,
+      ...props,
+    },
+    attachTo: document.body,
+  });
+  mounted = wrapper;
+  return wrapper;
+}
+
+const yaml = (w: VueWrapper) =>
+  (w.get('[data-testid="editor-yaml"]').element as HTMLTextAreaElement).value;
+const field = (w: VueWrapper, key: string) =>
+  w.get(`[data-testid="field-${key}"]`).element as HTMLInputElement;
+
+afterEach(() => {
+  mounted?.unmount();
+  mounted = undefined;
+  vi.restoreAllMocks();
+});
+
+describe('CatalogEditor', () => {
+  it('fills the form from the file, and a form edit rewrites only that line', async () => {
+    const w = await mountEditor();
+    expect(w.get('[data-testid="editor-path"]').text()).toBe(
+      'rules/docs-epic/fix-stack-review.yaml',
+    );
+    expect(field(w, 'name').value).toBe('fix-stack-review');
+    expect(field(w, 'pack').value).toBe('docs-epic');
+    expect(field(w, 'on').value).toBe('factory.run.completed');
+    await w
+      .get('[data-testid="field-on"]')
+      .setValue('factory.run.completed, pr.updated');
+    await w.get('[data-testid="field-on"]').trigger('change');
+    expect(yaml(w)).toBe(
+      RULE.replace(
+        'on: [factory.run.completed]',
+        'on: [factory.run.completed, pr.updated]',
+      ),
+    );
+    await w.get('[data-testid="field-final"]').setValue(true);
+    expect(yaml(w)).toContain('  final: true\n');
+  });
+
+  it('reads a YAML edit back into the form, and pauses the form while the YAML is broken', async () => {
+    const w = await mountEditor();
+    await w
+      .get('[data-testid="editor-yaml"]')
+      .setValue(RULE.replace('docs-epic', 'merge'));
+    expect(field(w, 'pack').value).toBe('merge');
+    await w.get('[data-testid="editor-yaml"]').setValue('kind: [');
+    expect(w.get('[data-testid="editor-yaml-error"]').text()).toContain(
+      'the form is paused',
+    );
+    expect(field(w, 'pack').disabled).toBe(true);
+  });
+
+  it('says a bad form value without touching the YAML', async () => {
+    const w = await mountEditor();
+    await w.get('[data-testid="field-params"]').setValue('a: [');
+    await w.get('[data-testid="field-params"]').trigger('change');
+    expect(w.get('[data-testid="editor-form-error"]').text()).toMatch(
+      /^Params:/,
+    );
+    expect(yaml(w)).toBe(RULE);
+  });
+
+  it('validates the draft: diagnostics on their field, else the pipeline it lands in', async () => {
+    const w = await mountEditor();
+    await w
+      .get('[data-testid="field-actions"]')
+      .setValue('- dispatch: { taskSpec: implemnt }');
+    await w.get('[data-testid="field-actions"]').trigger('change');
+    await w.get('[data-testid="editor-validate"]').trigger('click');
+    await flushPromises();
+    expect(w.get('[data-testid="editor-verdict"]').text()).toBe(
+      '1 error with this draft.',
+    );
+    expect(w.get('[data-testid="diagnostics-actions"]').text()).toBe(
+      'CAT200: spec.actions[0].dispatch.taskSpec: TaskSpec "implemnt" does not exist',
+    );
+    await w
+      .get('[data-testid="field-actions"]')
+      .setValue('- dispatch: { taskSpec: implement }');
+    await w.get('[data-testid="field-actions"]').trigger('change');
+    await w.get('[data-testid="editor-validate"]').trigger('click');
+    await flushPromises();
+    expect(w.get('[data-testid="editor-verdict"]').text()).toMatch(
+      /^Valid with this draft/,
+    );
+    expect(w.find('[data-testid="diagnostics-actions"]').exists()).toBe(false);
+    expect(w.get('[data-testid="pipeline"] h3').text()).toBe('poc-docs-epic');
+  });
+
+  it("shows the server's refusal", async () => {
+    server.use(
+      http.post('/api/v1/catalog/validate', () =>
+        HttpResponse.json(
+          {
+            type: 'about:blank',
+            title: 'Bad Request',
+            status: 400,
+            code: 'invalid',
+            detail: 'not a YAML file of catalog objects',
+            errors: [
+              { field: 'documents[0].path', message: 'not a YAML file' },
+            ],
+          },
+          {
+            status: 400,
+            headers: { 'Content-Type': 'application/problem+json' },
+          },
+        ),
+      ),
+    );
+    const w = await mountEditor();
+    await w.get('[data-testid="editor-validate"]').trigger('click');
+    await flushPromises();
+    const err = w.get('[data-testid="editor-validate-error"]').text();
+    expect(err).toContain("Couldn't validate");
+    expect(err).toContain('documents[0].path: not a YAML file');
+  });
+
+  it('copies the whole file and says where to paste it', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const w = await mountEditor();
+    await w.get('[data-testid="editor-copy"]').trigger('click');
+    await flushPromises();
+    expect(writeText).toHaveBeenCalledWith(RULE);
+    expect(w.get('[data-testid="editor-copied"]').text()).toContain(
+      'Paste it into rules/docs-epic/fix-stack-review.yaml',
+    );
+  });
+
+  it("names a new rule's file after its pack and name until the path is edited", async () => {
+    const w = await mountEditor({
+      name: undefined,
+      isNew: true,
+      path: 'rules/docs-epic/new-rule.yaml',
+      source: RULE.replace('fix-stack-review', 'new-rule'),
+    });
+    const path = () =>
+      (w.get('[data-testid="editor-path"]').element as HTMLInputElement).value;
+    await w.get('[data-testid="field-name"]').setValue('merge-it');
+    await w.get('[data-testid="field-name"]').trigger('change');
+    expect(path()).toBe('rules/docs-epic/merge-it.yaml');
+    await w
+      .get('[data-testid="editor-path"]')
+      .setValue('rules/shared/merge-it.yaml');
+    await w.get('[data-testid="field-pack"]').setValue('merge');
+    await w.get('[data-testid="field-pack"]').trigger('change');
+    expect(path()).toBe('rules/shared/merge-it.yaml');
+  });
+});

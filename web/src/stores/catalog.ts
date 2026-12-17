@@ -41,6 +41,10 @@ async function eachLimit<T>(
   );
 }
 
+export type ValidateOutcome =
+  | { ok: true; validation: Schemas['CatalogValidation'] }
+  | { ok: false; message: string; fields: Schemas['FieldError'][] };
+
 export type DryRunOutcome =
   | { ok: true; evaluation: Schemas['Evaluation'] }
   | { ok: false; message: string; fields: Schemas['FieldError'][] };
@@ -68,6 +72,9 @@ export const useCatalogStore = defineStore('catalog', () => {
   const fileErrors = ref<Record<string, string>>({});
   /** Bumped when the file contents are dropped (a load): a file fetched before is stale. */
   const filesVersion = ref(0);
+  /** Each RuleSet as a pipeline (`GET /catalog/pipelines`). */
+  const pipelines = ref<Schemas['CatalogPipeline'][]>([]);
+  const pipelinesError = ref<string | null>(null);
 
   function of<K extends DetailKind>(kind: K) {
     return computed(() => {
@@ -190,11 +197,58 @@ export const useCatalogStore = defineStore('catalog', () => {
     }
   }
 
-  /** Loads the summary, its objects, the providers and the file list. A quiet load keeps "Loading…" off. */
+  async function loadPipelines(): Promise<void> {
+    try {
+      const { data, error, response } = await api.GET('/catalog/pipelines');
+      if (data) {
+        pipelines.value = data.items;
+        pipelinesError.value = null;
+      } else pipelinesError.value = describeProblem(error, response);
+    } catch (e) {
+      pipelinesError.value = message(e);
+    }
+  }
+
+  /** The catalog file an object is written in (`getCatalog`'s refs), if the summary names it. */
+  function fileOf(kind: Kind, name: string): string | undefined {
+    return summary.value?.objects.find(
+      (o) => o.kind === kind && o.name === name,
+    )?.file;
+  }
+
+  /**
+   * Validates draft files against the loaded catalog (`POST /catalog/validate`): the
+   * diagnostics, and the pipelines of the catalog with the drafts. Nothing is stored.
+   */
+  async function validateDrafts(
+    documents: Schemas['CatalogDraft'][],
+  ): Promise<ValidateOutcome> {
+    try {
+      const { data, error, response } = await api.POST('/catalog/validate', {
+        body: { documents },
+      });
+      if (data) return { ok: true, validation: data };
+      const problem = (error ?? {}) as Partial<Schemas['Problem']>;
+      return {
+        ok: false,
+        message: describeProblem(error, response),
+        fields: Array.isArray(problem.errors) ? problem.errors : [],
+      };
+    } catch (e) {
+      return { ok: false, message: message(e), fields: [] };
+    }
+  }
+
+  /** Loads the summary, its objects, the providers, the pipelines and the file list. A quiet load keeps "Loading…" off. */
   async function load({ quiet = false }: { quiet?: boolean } = {}) {
     if (!quiet) loading.value = true;
     try {
-      await Promise.all([loadSummary(), loadProviders(), loadFiles()]);
+      await Promise.all([
+        loadSummary(),
+        loadProviders(),
+        loadFiles(),
+        loadPipelines(),
+      ]);
     } finally {
       if (!quiet) loading.value = false;
     }
@@ -273,9 +327,13 @@ export const useCatalogStore = defineStore('catalog', () => {
     fileContents,
     fileErrors,
     filesVersion,
+    pipelines,
+    pipelinesError,
     namesOf,
+    fileOf,
     load,
     loadFile,
+    validateDrafts,
     dryRun,
     recentWorkItems,
     recordedEvents,

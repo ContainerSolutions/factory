@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import { http, HttpResponse } from 'msw';
 import { confirmDialog, recordCommands } from '@/__tests__/commands';
@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 describe('CatalogView', () => {
-  it('shows the commit, a tab per kind with its count, the TaskSpecs and the dry run', async () => {
+  it('shows the commit, the pipelines tab first, a tab per kind with its count, the TaskSpecs and the dry run', async () => {
     const wrapper = await mountCatalog();
     expect(wrapper.get('h1').text()).toBe('Catalog');
     expect(wrapper.get('[data-testid="catalog-sha"]').text()).toBe(
@@ -56,6 +56,7 @@ describe('CatalogView', () => {
     );
     const tabs = wrapper.findAll('[role="tab"]');
     expect(tabs.map((t) => t.text())).toEqual([
+      'Pipelines1',
       'Task Specs3',
       'Prompts2',
       'Rules5',
@@ -67,6 +68,14 @@ describe('CatalogView', () => {
       'Result Schemas2',
     ]);
     expect(tabs[0]!.attributes('aria-selected')).toBe('true');
+    expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe(
+      'catalog-tab-pipelines',
+    );
+    expect(listed(wrapper)).toEqual(['*poc-docs-epic']);
+    expect(wrapper.get('[data-testid="pipeline"] h3').text()).toBe(
+      'poc-docs-epic',
+    );
+    await openTab(wrapper, 'Task Specs');
     expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe(
       'catalog-tab-taskspecs',
     );
@@ -172,8 +181,58 @@ describe('CatalogView', () => {
     );
   });
 
+  it('opens a rule picked in a pipeline on the Rules tab', async () => {
+    const wrapper = await mountCatalog();
+    await wrapper.get('[data-node="rule:fix-stack-review"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.router.currentRoute.value.query).toEqual({
+      tab: 'rules',
+      item: 'fix-stack-review',
+    });
+  });
+
+  it('edits the picked object in its file, and starts a new rule in its pack', async () => {
+    const wrapper = await mountCatalog(
+      reader,
+      '/catalog?tab=rules&item=merge-approved',
+    );
+    await wrapper.get('[data-testid="edit-object"]').trigger('click');
+    await flushPromises();
+    // The file comes through MSW (and a digest), which outlasts one flush.
+    await vi.waitUntil(() =>
+      document.querySelector('[data-testid="catalog-editor"]'),
+    );
+    expect(
+      document.querySelector('[data-testid="editor-path"]')!.textContent,
+    ).toBe('rules/merge/merge-approved.yaml');
+    const yaml = () =>
+      (
+        document.querySelector(
+          '[data-testid="editor-yaml"]',
+        ) as HTMLTextAreaElement
+      ).value;
+    expect(yaml()).toMatch(/^# Rule merge-approved: why/);
+    expect(yaml()).toContain('mergeMethod: squash');
+    (document.querySelector('[role="dialog"] button') as HTMLElement).click();
+    await flushPromises();
+
+    await wrapper.get('[data-testid="new-rule"]').trigger('click');
+    await flushPromises();
+    expect(
+      (
+        document.querySelector(
+          '[data-testid="editor-path"]',
+        ) as HTMLInputElement
+      ).value,
+    ).toBe('rules/merge/new-rule.yaml');
+    expect(yaml()).toContain('labels: { pack: merge }');
+  });
+
   it("opens a TaskSpec's prompt from its card, highlighted", async () => {
-    const wrapper = await mountCatalog(maintainer, '/catalog?item=triage');
+    const wrapper = await mountCatalog(
+      maintainer,
+      '/catalog?tab=taskspecs&item=triage',
+    );
     const triage = wrapper.get('[data-testid="taskspec"]');
     expect(triage.get('h3').text()).toBe('triage');
     await triage.get('[data-testid="taskspec-prompt"] a').trigger('click');

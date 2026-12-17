@@ -1,0 +1,175 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import StatusPill from '@/components/shared/StatusPill.vue';
+import PipelineGraph from './PipelineGraph.vue';
+import {
+  edgeLabel,
+  parseNode,
+  readText,
+  writeText,
+  type Pipeline,
+} from './pipeline';
+
+/**
+ * One RuleSet as a pipeline: its flow (event → rule → TaskSpec → outcome → rule), its rules in
+ * evaluation order and its state machine, as `factory catalog describe` writes them to
+ * catalog/PIPELINES.md. Picking a rule (in the drawing or the table) emits `rule`.
+ */
+const props = defineProps<{ pipeline: Pipeline }>();
+const emit = defineEmits<{ rule: [name: string] }>();
+
+const headingId = computed(() => `pipeline-${props.pipeline.ruleSet}`);
+
+function on(r: Pipeline['rules'][number]): string {
+  if (!r.on.includes('*')) return r.on.join(', ');
+  return r.except?.length
+    ? `every event except ${r.except.join(', ')}`
+    : 'every event';
+}
+
+/** The flow as sentences, for reading without the drawing. */
+const flow = computed(() =>
+  props.pipeline.edges.map((e) => {
+    const [, from] = parseNode(e.from);
+    const [, to] = parseNode(e.to);
+    const label = edgeLabel(e);
+    switch (e.kind) {
+      case 'dispatch':
+        return `${from} dispatches ${to}`;
+      case 'outcome':
+        return `${from} ending ${label} → ${to}`;
+      default:
+        return `${from === '*' ? 'any event' : from}${label ? ` (${label})` : ''} → ${to}`;
+    }
+  }),
+);
+</script>
+
+<template>
+  <section :aria-labelledby="headingId" data-testid="pipeline">
+    <div class="mb-2 flex flex-wrap items-baseline gap-2">
+      <h3 :id="headingId" class="font-mono font-semibold">
+        {{ pipeline.ruleSet }}
+      </h3>
+      <span v-if="pipeline.file" class="font-mono text-xs text-ccf-500">{{
+        pipeline.file
+      }}</span>
+    </div>
+    <p class="mb-2 text-xs text-ccf-600 dark:text-ccf-400">
+      Events (pills) start rules; a rule dispatches a TaskSpec (double box); the
+      TaskSpec's outcome, on the arrow, starts the next rule. Final rules are
+      amber; dashed amber arrows loop back. Edges come from reading each rule's
+      <code>where</code>: one it can't narrow says <em>any run</em> or
+      <em>any outcome</em>.
+    </p>
+    <PipelineGraph :pipeline="pipeline" @select="emit('rule', $event)" />
+    <details class="mt-2 text-xs">
+      <summary class="cursor-pointer text-ccf-600 dark:text-ccf-400">
+        The flow as text
+      </summary>
+      <ul class="mt-1 list-disc ps-5 font-mono" data-testid="pipeline-flow">
+        <li v-for="(f, i) in flow" :key="i">{{ f }}</li>
+      </ul>
+    </details>
+
+    <h4 class="mt-6 mb-2 font-semibold">Rules, in evaluation order</h4>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs" data-testid="pipeline-rules">
+        <thead class="text-ccf-600 dark:text-ccf-400">
+          <tr>
+            <th class="py-1 pe-2">#</th>
+            <th class="py-1 pe-2">Rule</th>
+            <th class="py-1 pe-2">On</th>
+            <th class="py-1 pe-2">Where</th>
+            <th class="py-1 pe-2">Priority</th>
+            <th class="py-1">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="(r, i) in pipeline.rules"
+            :key="r.name"
+            class="border-t border-ccf-100 align-top dark:border-ccf-800"
+          >
+            <td class="py-1 pe-2">{{ i + 1 }}</td>
+            <td class="py-1 pe-2">
+              <button
+                type="button"
+                class="font-mono underline"
+                @click="emit('rule', r.name)"
+              >
+                {{ r.name }}
+              </button>
+              <StatusPill v-if="r.gate" class="ms-1" label="gate" tone="warn" />
+              <StatusPill
+                v-else-if="r.final"
+                class="ms-1"
+                label="final"
+                tone="warn"
+              />
+              <span
+                v-for="c in r.caps ?? []"
+                :key="c.taskSpec"
+                class="ms-1 text-ccf-500"
+                >(while {{ c.taskSpec }} &lt; {{ c.max }})</span
+              >
+            </td>
+            <td class="py-1 pe-2 font-mono">{{ on(r) }}</td>
+            <td class="py-1 pe-2 font-mono break-all">
+              {{ r.where || 'always' }}
+            </td>
+            <td class="py-1 pe-2">{{ r.priority }}</td>
+            <td class="py-1">
+              <ul>
+                <li v-for="(a, j) in r.actions" :key="j">{{ a.summary }}</li>
+              </ul>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <template v-if="pipeline.state.length">
+      <h4 class="mt-6 mb-2 font-semibold">State</h4>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs" data-testid="pipeline-state">
+          <thead class="text-ccf-600 dark:text-ccf-400">
+            <tr>
+              <th class="py-1 pe-2">Key</th>
+              <th class="py-1 pe-2">Allowed values</th>
+              <th class="py-1 pe-2">Written by</th>
+              <th class="py-1">Read by</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="s in pipeline.state"
+              :key="s.key"
+              class="border-t border-ccf-100 align-top dark:border-ccf-800"
+            >
+              <td class="py-1 pe-2 font-mono">
+                {{ s.key }}
+                <span
+                  v-if="!s.declared"
+                  class="text-amber-700 dark:text-amber-300"
+                  >(not in stateKeys)</span
+                >
+              </td>
+              <td class="py-1 pe-2 font-mono">
+                {{ s.values.length ? s.values.join(', ') : 'any' }}
+              </td>
+              <td class="py-1 pe-2 font-mono">
+                <div v-for="(w, i) in s.writes" :key="i">
+                  {{ writeText(w) }}
+                </div>
+              </td>
+              <td class="py-1 font-mono">
+                <div v-for="(r, i) in s.reads" :key="i">{{ readText(r) }}</div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </template>
+  </section>
+</template>

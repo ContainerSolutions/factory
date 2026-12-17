@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { http, HttpResponse } from 'msw';
-import { catalogSummary, providerViews, ruleSets } from '@/mocks/catalog';
+import {
+  catalogPipelines,
+  catalogSummary,
+  providerViews,
+  ruleSets,
+} from '@/mocks/catalog';
 import { examples } from '@/mocks/examples';
 import { server } from '@/mocks/node';
 import { useCatalogStore } from './catalog';
@@ -122,6 +127,51 @@ describe('catalog store', () => {
     expect(store.summaryError).toBe('Unavailable');
     expect(store.providersError).toBeTruthy();
     expect(store.summary).toBeNull();
+  });
+
+  it('loads the pipelines and the file of each object, and reports a failure', async () => {
+    const store = useCatalogStore();
+    await store.load();
+    expect(store.pipelines).toEqual(catalogPipelines.items);
+    expect(store.pipelinesError).toBeNull();
+    expect(store.fileOf('Rule', 'merge-approved')).toBe(
+      'rules/merge/merge-approved.yaml',
+    );
+    expect(store.fileOf('Rule', 'nope')).toBeUndefined();
+    server.use(
+      http.get('/api/v1/catalog/pipelines', () =>
+        HttpResponse.json({}, { status: 503 }),
+      ),
+    );
+    await store.load();
+    expect(store.pipelinesError).toMatch(/503/);
+  });
+
+  it('validates drafts, and reports a refusal with its fields', async () => {
+    const store = useCatalogStore();
+    const ok = await store.validateDrafts([
+      {
+        path: 'rules/x/y.yaml',
+        yaml: 'kind: Rule\nmetadata: { name: y }\nspec: { on: [pr.opened] }\n',
+      },
+    ]);
+    expect(ok).toMatchObject({
+      ok: true,
+      validation: { valid: true, errors: 0 },
+    });
+    const refused = await store.validateDrafts([
+      { path: 'prompts/x.md', yaml: '' },
+    ]);
+    expect(refused).toEqual({
+      ok: false,
+      message: expect.stringContaining('not a YAML file'),
+      fields: [
+        {
+          field: 'documents[0].path',
+          message: 'not a YAML file of catalog objects',
+        },
+      ],
+    });
   });
 
   it('dry-runs an event', async () => {
