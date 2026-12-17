@@ -62,8 +62,8 @@ resource "aws_cloudwatch_log_group" "factory" {
 resource "aws_ssm_parameter" "image" {
   name = "/factory/prod/image"
   type = "String"
-  # factory v0.9.0
-  insecure_value = "ghcr.io/containersolutions/factory@sha256:129d0232c144d3bef35b1b0a9cf53b6f0d2c1837480b3448fcc69ab4c7cc810e"
+  # factory v0.10.0
+  insecure_value = "ghcr.io/containersolutions/factory@sha256:1fd63a6702936a23dda89df6db51a1c06c747fc34d5e0bd504089fa8b43f619d"
 }
 
 resource "aws_ssm_parameter" "caddy_image" {
@@ -75,10 +75,11 @@ resource "aws_ssm_parameter" "caddy_image" {
 
 # serve's flags beyond those factory-run sets. It word-splits them: no value may hold a space.
 # --retention 24h keeps the state small enough for the instance's 1 GB (README §9, Memory).
+# --run-cap 100 lets a work item run up to 100 tasks (serve's default is 20; the rail catches rule loops).
 resource "aws_ssm_parameter" "args" {
   name           = "/factory/prod/args"
   type           = "String"
-  insecure_value = "--catalog-repo https://github.com/compliance-framework/factory-catalog --catalog-app-id 5343156 --catalog-app-key-ref ccf-factory-app/private-key --retention 24h"
+  insecure_value = "--catalog-repo https://github.com/compliance-framework/factory-catalog --catalog-app-id 5343156 --catalog-app-key-ref ccf-factory-app/private-key --retention 24h --run-cap 100"
 }
 
 resource "aws_instance" "factory" {
