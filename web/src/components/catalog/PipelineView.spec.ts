@@ -119,6 +119,11 @@ describe('PipelineView, rules from another RuleSet', () => {
       'Rule closed-gate (final), from RuleSet ccf-base',
     );
     expect(gate.get('rect').attributes('stroke-dasharray')).toBe('3 2');
+    // A borrowed gate keeps its amber stroke; its label is the table's readable grey.
+    expect(gate.get('rect').classes()).toContain('stroke-amber-500');
+    // A pale fill the palette has (ccf has no 50: the box drew black).
+    expect(gate.get('rect').classes()).toContain('fill-gray-50');
+    expect(gate.classes()).toContain('text-ccf-500');
     const own = wrapper.get('[data-node="rule:plan-maintainer-epics"]');
     expect(own.attributes('data-from')).toBeUndefined();
     expect(own.get('rect').attributes('stroke-dasharray')).toBeUndefined();
@@ -133,6 +138,8 @@ describe('PipelineView, rules from another RuleSet', () => {
     ).toBe('');
     const rows = wrapper.findAll('[data-testid="pipeline-rules"] tbody tr');
     expect(rows[0]!.attributes('data-from')).toBe('ccf-base');
+    // Readable in dark mode too: the lighter grey there.
+    expect(rows[0]!.classes()).toContain('dark:text-ccf-400');
     expect(rows[0]!.findAll('td').at(-1)!.text()).toBe('from ccf-base');
     expect(rows[1]!.findAll('td').at(-1)!.text()).toBe('');
   });
@@ -152,7 +159,22 @@ describe('PipelineView, rules from another RuleSet', () => {
       'dispatch, trigger or outcome',
       'loop back to an earlier rule',
       '(while x < N): a loop cap, the rule fires while x has run under N times',
+      "to or from another RuleSet's rule",
       'applied from another RuleSet (hover: which)',
+      'a gate applied from another RuleSet',
     ]);
+  });
+
+  it('lists the other overlapping RuleSets under the drawing, one entry each', () => {
+    const wrapper = mount(PipelineView, { props: { pipeline: docsEpic } });
+    expect(wrapper.get('[data-testid="pipeline-also-evaluated"]').text()).toBe(
+      'Also evaluated here: poc-docs-human-review (2 rules)',
+    );
+    const none = mount(PipelineView, {
+      props: { pipeline: { ...docsEpic, alsoEvaluated: undefined } },
+    });
+    expect(none.find('[data-testid="pipeline-also-evaluated"]').exists()).toBe(
+      false,
+    );
   });
 });

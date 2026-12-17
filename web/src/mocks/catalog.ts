@@ -339,10 +339,24 @@ export const catalogSummary: Schemas['CatalogSummary'] = {
   })),
 };
 
-/** The contract's example pipelines: the docs-epic pack, as a dispatcher reads it. */
-export const catalogPipelines = examples.get(
-  'listCatalogPipelines',
-) as Schemas['CatalogPipelineList'];
+/**
+ * The contract's example pipelines (the docs-epic pack, as a dispatcher reads it), with what an
+ * overlapping catalog adds: closed-gate borrowed from a base RuleSet (`from`), and another flow
+ * evaluated on the same repo, collapsed to one entry (`alsoEvaluated`).
+ */
+export const catalogPipelines = ((): Schemas['CatalogPipelineList'] => {
+  const list = structuredClone(
+    examples.get('listCatalogPipelines') as Schemas['CatalogPipelineList'],
+  );
+  const p = list.items[0];
+  if (p) {
+    p.rules = p.rules.map((r) =>
+      r.name === 'closed-gate' ? { ...r, from: 'ccf-base' } : r,
+    );
+    p.alsoEvaluated = [{ ruleSet: 'poc-docs-human-review', rules: 2 }];
+  }
+  return list;
+})();
 
 type DraftDiagnostic = Schemas['CatalogDiagnostic'];
 

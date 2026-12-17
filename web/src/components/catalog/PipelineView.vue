@@ -12,8 +12,8 @@ import {
 
 /**
  * One RuleSet as a pipeline: its flow (event → rule → TaskSpec → outcome → rule), its rules in
- * evaluation order, each with its phase (with the rules of the RuleSets whose scope overlaps
- * it, greyed, marked with their RuleSet) and its state machine, as `factory catalog describe`
+ * evaluation order, each with its phase (with its base RuleSets' rules, greyed, marked with
+ * their RuleSet; the other overlapping RuleSets one entry each) and its state machine, as `factory catalog describe`
  * prints them. Picking a rule (in the drawing or the table) emits `rule`.
  */
 const props = defineProps<{ pipeline: Pipeline }>();
@@ -61,10 +61,27 @@ const flow = computed(() =>
       TaskSpec's outcome, on the arrow, starts the next rule. Final rules are
       amber; dashed amber arrows loop back. Edges come from reading each rule's
       <code>where</code>: one it can't narrow says <em>any run</em> or
-      <em>any outcome</em>. Grey rules belong to another RuleSet whose scope
-      overlaps this one's: they run on the same work items, in this order.
+      <em>any outcome</em>. Grey, dotted rules belong to a base RuleSet (it
+      selects a gate and covers this one's scope): they run on the same work
+      items, in this order. Other RuleSets whose scope overlaps are listed under
+      the drawing.
     </p>
     <PipelineGraph :pipeline="pipeline" @select="emit('rule', $event)" />
+    <p
+      v-if="pipeline.alsoEvaluated?.length"
+      class="mt-2 flex flex-wrap items-center gap-1 text-xs text-ccf-500 dark:text-ccf-400"
+      data-testid="pipeline-also-evaluated"
+    >
+      Also evaluated here:
+      <span
+        v-for="a in pipeline.alsoEvaluated"
+        :key="a.ruleSet"
+        class="rounded-full border border-dashed border-ccf-300 bg-gray-50 px-2 py-0.5 font-mono dark:border-ccf-600 dark:bg-ccf-950"
+        :title="`RuleSet ${a.ruleSet} overlaps this one's scope: the engine evaluates its rules on these events too`"
+        >{{ a.ruleSet }} ({{ a.rules }}
+        {{ a.rules === 1 ? 'rule' : 'rules' }})</span
+      >
+    </p>
     <details class="mt-2 text-xs">
       <summary class="cursor-pointer text-ccf-600 dark:text-ccf-400">
         The flow as text
@@ -93,7 +110,7 @@ const flow = computed(() =>
             v-for="(r, i) in pipeline.rules"
             :key="r.name"
             class="border-t border-ccf-100 align-top dark:border-ccf-800"
-            :class="r.from ? 'text-ccf-500 dark:text-ccf-500' : ''"
+            :class="r.from ? 'text-ccf-500 dark:text-ccf-400' : ''"
             :data-from="r.from"
           >
             <td class="py-1 pe-2">{{ i + 1 }}</td>
@@ -125,7 +142,9 @@ const flow = computed(() =>
             </td>
             <td class="py-1 pe-2" data-testid="pipeline-rule-phase">
               {{ r.phase }}
-              <span class="text-ccf-500">{{ r.priority }}</span>
+              <span class="text-ccf-500 dark:text-ccf-400">{{
+                r.priority
+              }}</span>
             </td>
             <td class="py-1 pe-2">
               <ul>

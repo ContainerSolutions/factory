@@ -29,8 +29,11 @@ function nodeClass(n: PlacedNode): string {
     case 'taskspec':
       return 'fill-sky-50 stroke-sky-500 dark:fill-sky-950 dark:stroke-sky-400';
     default:
+      // Another RuleSet's: pale, its border dotted; a borrowed gate keeps its amber stroke.
       if (n.from)
-        return 'fill-ccf-50 stroke-ccf-300 dark:fill-ccf-950 dark:stroke-ccf-600';
+        return n.final
+          ? 'fill-gray-50 stroke-amber-500 dark:fill-ccf-950 dark:stroke-amber-400'
+          : 'fill-gray-50 stroke-ccf-300 dark:fill-ccf-950 dark:stroke-ccf-600';
       return n.final
         ? 'fill-amber-50 stroke-amber-500 dark:fill-amber-950 dark:stroke-amber-400'
         : 'fill-white stroke-ccf-500 dark:fill-ccf-900 dark:stroke-ccf-400';
@@ -111,10 +114,22 @@ const legend: {
     text: '(while x < N): a loop cap, the rule fires while x has run under N times',
   },
   {
+    text: "to or from another RuleSet's rule",
+    line: { cls: 'stroke-ccf-300 dark:stroke-ccf-600', dash: '2 3' },
+  },
+  {
     text: 'applied from another RuleSet (hover: which)',
     rect: {
       rx: 3,
-      cls: 'fill-ccf-50 stroke-ccf-300 dark:fill-ccf-950 dark:stroke-ccf-600',
+      cls: 'fill-gray-50 stroke-ccf-300 dark:fill-ccf-950 dark:stroke-ccf-600',
+      dash: '3 2',
+    },
+  },
+  {
+    text: 'a gate applied from another RuleSet',
+    rect: {
+      rx: 3,
+      cls: 'fill-gray-50 stroke-amber-500 dark:fill-ccf-950 dark:stroke-amber-400',
       dash: '3 2',
     },
   },
@@ -172,7 +187,7 @@ function select(n: PlacedNode): void {
         :data-from="n.from"
         :class="[
           n.kind === 'rule' ? 'cursor-pointer' : '',
-          n.from ? 'text-ccf-400 dark:text-ccf-500' : '',
+          n.from ? 'text-ccf-500 dark:text-ccf-400' : '',
         ]"
         :role="n.kind === 'rule' ? 'button' : undefined"
         :tabindex="n.kind === 'rule' ? 0 : undefined"
