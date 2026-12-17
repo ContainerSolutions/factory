@@ -15,6 +15,8 @@ const props = defineProps<{
   evaluation: Schemas['Evaluation'];
   /** The catalog commit the dry run ran against; the Evaluation doesn't carry it. */
   catalogSha?: string;
+  /** The indexes of decisions to highlight (what a draft changed). */
+  highlight?: number[];
 }>();
 
 const whyIndex = ref<number | null>(null);
@@ -91,8 +93,14 @@ function actionOf(action: Schemas['ActionIntent']): Record<string, unknown> {
       <li
         v-for="(d, i) in evaluation.decisions"
         :key="i"
-        class="rounded-md border border-ccf-200 p-3 dark:border-ccf-800"
+        :class="[
+          'rounded-md border p-3',
+          highlight?.includes(i)
+            ? 'border-amber-500 ring-2 ring-amber-400 dark:border-amber-400'
+            : 'border-ccf-200 dark:border-ccf-800',
+        ]"
         data-testid="decision"
+        :data-changed="highlight?.includes(i) || undefined"
       >
         <div class="mb-2 flex flex-wrap items-center gap-2 text-sm">
           <span class="font-medium" data-testid="decision-action">{{

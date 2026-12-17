@@ -502,3 +502,18 @@ export function catalogLists(c: {
     })),
   };
 }
+
+/** A pasted event, or why it isn't one; the server checks the rest and names the wrong field. */
+export function parseEvent(source: string): Schemas['Event'] | string {
+  if (!source.trim()) return 'Paste an event, or pick a recorded one.';
+  let value: unknown;
+  try {
+    value = JSON.parse(source);
+  } catch (e) {
+    return `Not JSON: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return 'The event must be a JSON object.';
+  }
+  return value as Schemas['Event'];
+}
