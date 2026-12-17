@@ -1,0 +1,3 @@
+lisa-selfreview:
+- pass 1 (strict): lint QF1002 in pipeline.go (tagged switch), anchor() compiled its regexp per call, catalog.Overlay had no test -> fixed in this commit. Verified: make check-generated catalog openapi-lint, golangci-lint --new-from-rev 0 issues, go test -race ./... (Go 1.26.6; only macOS-environment failures in internal/agent/host/provision TestBaseScriptRuns and a -race timing flake in internal/agent/host TestExecRunnerCancel, which passes alone).
+- deferred (should-fix, PoC): Clauses() is recomputed per check/view and per Pipelines() call; cheap (<=64 clauses), not cached.
