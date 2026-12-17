@@ -79,6 +79,7 @@ var (
 	ErrEnvEgressMode     = errors.New("invalid egress mode")
 	ErrEnvEgressAllow    = errors.New("egress.allow needs deny-by-default")
 	ErrEnvVersions       = errors.New("invalid versions")
+	ErrEnvRefAndInline   = errors.New("environmentRef with environment")
 )
 
 var (
@@ -90,7 +91,7 @@ var (
 // Validate checks the environment's rules. Field paths are relative to the environment
 // (versions.from, ready.http[0]). TaskSpec.Validate also checks that versions.input names one
 // of the spec's inputs.
-func (e *Environment) Validate() error {
+func (e *EnvironmentSpec) Validate() error {
 	if v := e.Versions; v != nil {
 		if err := v.validate(); err != nil {
 			return prefixField("versions", err)
@@ -265,7 +266,7 @@ func sortedKeys(m map[string]string) []string {
 
 // JSONSchemaExtend constrains the scripts' length (in characters, so the byte limit only
 // Validate checks) and exposes (names, reserved names, count, values).
-func (Environment) JSONSchemaExtend(s *jsonschema.Schema) {
+func (EnvironmentSpec) JSONSchemaExtend(s *jsonschema.Schema) {
 	for _, f := range []string{"setup", "up", "down"} {
 		if p, ok := s.Properties.Get(f); ok {
 			p.MaxLength = ptr(uint64(MaxEnvScriptBytes))

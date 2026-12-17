@@ -39,6 +39,7 @@ const (
 	KindRule          = "Rule"
 	KindRuleSet       = "RuleSet"
 	KindTaskSpec      = "TaskSpec"
+	KindEnvironment   = "Environment"
 	KindQueue         = "Queue"
 	KindPool          = "Pool"
 	KindEvent         = "Event"
@@ -52,7 +53,7 @@ const (
 )
 
 var configKinds = []string{
-	KindProvider, KindGroup, KindTemplate, KindRule, KindRuleSet, KindTaskSpec, KindQueue, KindPool,
+	KindProvider, KindGroup, KindTemplate, KindRule, KindRuleSet, KindTaskSpec, KindEnvironment, KindQueue, KindPool,
 }
 
 var runtimeKinds = []string{
@@ -91,6 +92,8 @@ func New(kind string) (Object, error) {
 		o = &RuleSet{}
 	case KindTaskSpec:
 		o = &TaskSpec{}
+	case KindEnvironment:
+		o = &Environment{}
 	case KindQueue:
 		o = &Queue{}
 	case KindPool:

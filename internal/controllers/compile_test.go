@@ -159,7 +159,7 @@ func TestDispatchedTicketReachesTheLease(t *testing.T) {
 
 // withEnvironment is the PoC catalog with docs-review's workspace bringing up env and
 // declaring a versions input (default def).
-func withEnvironment(c *catalog.Catalog, env *v1alpha1.Environment, def any) *catalog.Catalog {
+func withEnvironment(c *catalog.Catalog, env *v1alpha1.EnvironmentSpec, def any) *catalog.Catalog {
 	return withTaskSpec(c, "docs-review", func(ts *catalog.CompiledTaskSpec) {
 		if env == nil {
 			return
@@ -175,8 +175,8 @@ func withEnvironment(c *catalog.Catalog, env *v1alpha1.Environment, def any) *ca
 func TestCompileEnvironment(t *testing.T) {
 	e := newEnv(t)
 	wi, _ := e.startPlan()
-	env := func(from, input string) *v1alpha1.Environment {
-		return &v1alpha1.Environment{
+	env := func(from, input string) *v1alpha1.EnvironmentSpec {
+		return &v1alpha1.EnvironmentSpec{
 			Versions: &v1alpha1.VersionSource{From: from, Input: input},
 			Setup:    "corepack enable",
 			Up:       "make up",
@@ -188,7 +188,7 @@ func TestCompileEnvironment(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name    string
-		env     *v1alpha1.Environment
+		env     *v1alpha1.EnvironmentSpec
 		def     any
 		inputs  map[string]any
 		want    map[string]string

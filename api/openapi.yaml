@@ -1918,7 +1918,7 @@ components:
     CatalogKind:
       type: string
       description: A config kind.
-      enum: [Provider, Group, Template, Rule, RuleSet, TaskSpec, Queue, Pool]
+      enum: [Provider, Group, Template, Rule, RuleSet, TaskSpec, Environment, Queue, Pool]
     CatalogObject:
       description: One config object, by kind.
       oneOf:
@@ -1928,6 +1928,7 @@ components:
         - $ref: '#/components/schemas/Rule'
         - $ref: '#/components/schemas/RuleSet'
         - $ref: '#/components/schemas/TaskSpec'
+        - $ref: '#/components/schemas/Environment'
         - $ref: '#/components/schemas/Queue'
         - $ref: '#/components/schemas/Pool'
       discriminator:
@@ -1939,6 +1940,7 @@ components:
           Rule: '#/components/schemas/Rule'
           RuleSet: '#/components/schemas/RuleSet'
           TaskSpec: '#/components/schemas/TaskSpec'
+          Environment: '#/components/schemas/Environment'
           Queue: '#/components/schemas/Queue'
           Pool: '#/components/schemas/Pool'
 
@@ -2639,8 +2641,8 @@ components:
           type: array
           description: |
             The effective rules, with the rules of the RuleSets whose scope and providers overlap
-            this one's (`from`), in evaluation order: priority (highest first), then RuleSet name,
-            then rule name.
+            this one's (`from`), in evaluation order: phase and priority (highest first), then RuleSet
+            order, then RuleSet name, then rule name.
           items:
             $ref: '#/components/schemas/PipelineRule'
         taskSpecs:
@@ -2660,7 +2662,7 @@ components:
     PipelineRule:
       type: object
       description: One effective rule of a pipeline, after params merge and substitution.
-      required: [name, on, priority, final, gate, actions]
+      required: [name, on, phase, priority, final, gate, actions]
       properties:
         name:
           type: string
@@ -2682,8 +2684,13 @@ components:
         where:
           type: string
           description: The where as written.
+        phase:
+          type: string
+          enum: [gate, record, act, notify]
+          description: The rule's phase, or the phase whose band holds its priority.
         priority:
           type: integer
+          description: The priority the rule is ordered by, its phase's default when it sets none.
         final:
           type: boolean
         gate:

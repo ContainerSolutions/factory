@@ -269,12 +269,21 @@ type RuleSpec struct {
 	// on: ["*"].
 	Except []EventType `json:"except,omitzero"`
 	// Where is CEL over event, actor, item, run, approval, provider, params, now.
-	Where    string         `json:"where,omitzero"`
-	Params   map[string]any `json:"params,omitzero"`
-	Actions  []Action       `json:"actions"`
-	Priority int            `json:"priority,omitzero"`
-	Final    bool           `json:"final,omitzero"`
-	Debounce *Debounce      `json:"debounce,omitzero"`
+	Where string `json:"where,omitzero"`
+	// Vars are named CEL expressions over the same variables as where, usable as
+	// vars.<name> in where and in "=" action values. A var can't use another var.
+	Vars    map[string]string `json:"vars,omitzero"`
+	Params  map[string]any    `json:"params,omitzero"`
+	Actions []Action          `json:"actions"`
+	// Phase places the rule in the evaluation order: gate, record, act, then notify. Each
+	// phase is a band of priorities (PhaseBand); without a priority, the rule gets the band's
+	// default.
+	Phase Phase `json:"phase,omitzero" jsonschema:"enum=gate,enum=record,enum=act,enum=notify"`
+	// Priority orders rules, highest first: with a phase, within the phase's band (0 is unset);
+	// without one, as it is.
+	Priority int       `json:"priority,omitzero"`
+	Final    bool      `json:"final,omitzero"`
+	Debounce *Debounce `json:"debounce,omitzero"`
 	// Schedule is a cron expression, only with on: [factory.schedule.tick].
 	Schedule string `json:"schedule,omitzero"`
 }
@@ -307,6 +316,14 @@ func (RuleSpec) JSONSchemaExtend(s *jsonschema.Schema) {
 }
 
 func (s *RuleSpec) validate(path string) error {
+	if err := s.validateOrder(); err != nil {
+		return prefixField(path, err)
+	}
+	for _, name := range sortedKeys(s.Vars) {
+		if !varNameRE.MatchString(name) {
+			return &ValidationError{Field: path + ".vars." + name, Message: fmt.Sprintf("%q is not a var name (a letter or _, then letters, digits or _)", name)}
+		}
+	}
 	for i := range s.Actions {
 		if err := s.Actions[i].Validate(); err != nil {
 			return prefixField(fmt.Sprintf("%s.actions[%d]", path, i), err)
@@ -630,6 +647,9 @@ type RuleSetSpec struct {
 	// Defaults are params applied to every selected rule unless the rule overrides them.
 	Defaults map[string]any `json:"defaults,omitzero"`
 	Budget   *Budget        `json:"budget,omitzero"`
+	// Order breaks ties between RuleSets: rules of equal priority are evaluated in the
+	// order of their RuleSets' order, lowest first, then by RuleSet name. Default 0.
+	Order int `json:"order,omitzero"`
 	// StateKeys, when declared, are the only keys `set` may write.
 	StateKeys []string `json:"stateKeys,omitzero"`
 	// StateValues are the values a state key may hold, by key: `set` literals and where
@@ -795,13 +815,37 @@ type Workspace struct {
 	PublicReads *bool `json:"publicReads,omitzero"`
 	// Environment is what the task's VM workspace brings up before the harness runs (P1 §4).
 	// The compiler copies it to the Task's spec.environment.
-	Environment *Environment `json:"environment,omitzero"`
+	Environment *EnvironmentSpec `json:"environment,omitzero"`
+	// EnvironmentRef names a catalog Environment to use as environment, which it excludes.
+	// The catalog loader resolves it, so the Task is the same as with the environment inline.
+	EnvironmentRef string `json:"environmentRef,omitzero"`
 }
 
-// Environment is what a task's workspace brings up before the harness runs (P1 §4): plain
+// ---- Environment ---------------------------------------------------------------------------
+
+// Environment is a named workspace environment that TaskSpecs share by
+// workspace.environmentRef instead of each repeating it.
+type Environment struct {
+	TypeMeta
+	Metadata ObjectMeta      `json:"metadata"`
+	Spec     EnvironmentSpec `json:"spec"`
+}
+
+// GetName returns metadata.name.
+func (e *Environment) GetName() string { return e.Metadata.Name }
+
+// Validate checks the spec (EnvironmentSpec.Validate).
+func (e *Environment) Validate() error {
+	if err := e.Spec.Validate(); err != nil {
+		return prefixField("spec", err)
+	}
+	return nil
+}
+
+// EnvironmentSpec is what a task's workspace brings up before the harness runs: plain
 // commands run as root inside the task's VM workspace, which has its own Docker. It never runs
 // on the dispatcher, and the factory knows nothing about what the commands start.
-type Environment struct {
+type EnvironmentSpec struct {
 	// Versions says where component versions come from; the compiler resolves them into the
 	// Task's spec.versions.
 	Versions *VersionSource `json:"versions,omitzero"`

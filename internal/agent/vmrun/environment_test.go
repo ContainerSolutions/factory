@@ -115,7 +115,7 @@ func TestRunEnvironment(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			r := newVMRig(t, func(job *runner.Job) {
-				job.Lease.Task.Spec.Environment = &v1alpha1.Environment{
+				job.Lease.Task.Spec.Environment = &v1alpha1.EnvironmentSpec{
 					Setup: "true\n", Up: tt.up, Down: tt.down,
 					Ready:   &v1alpha1.ReadyCheck{HTTP: []string{ready.URL + "/health"}},
 					Exposes: map[string]string{"FACTORY_STACK_URL": "http://localhost:8000"},

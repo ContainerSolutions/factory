@@ -130,7 +130,7 @@ func (r *Runner) Up(ctx context.Context, ws harness.Workspace, t v1alpha1.Task) 
 	}
 	e := t.Spec.Environment
 	if e == nil {
-		e = &v1alpha1.Environment{}
+		e = &v1alpha1.EnvironmentSpec{}
 	}
 	vars := maps.Clone(e.Exposes)
 	if vars == nil {
@@ -327,7 +327,7 @@ func VersionVar(component string) string {
 }
 
 // writeScripts writes each non-empty script to dir/<name>.sh (0700) and returns their files.
-func writeScripts(dir string, e *v1alpha1.Environment) (map[string]string, error) {
+func writeScripts(dir string, e *v1alpha1.EnvironmentSpec) (map[string]string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("the scripts' directory: %w", err)
 	}

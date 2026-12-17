@@ -656,7 +656,7 @@ func (w *wsRun) dispatcherToken() (func() string, error) {
 // compiler's copy of the TaskSpec's workspace.environment.egress): no environment or no egress
 // is the zero Egress, ModeDefault. The gateway's own hosts (the models, github.com and
 // api.github.com, the dispatcher) are never subject to the mode.
-func taskEgress(env *v1alpha1.Environment) policy.Egress {
+func taskEgress(env *v1alpha1.EnvironmentSpec) policy.Egress {
 	if env == nil || env.Egress == nil {
 		return policy.Egress{}
 	}

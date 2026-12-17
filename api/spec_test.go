@@ -28,7 +28,7 @@ import (
 var kinds = []any{
 	v1alpha1.Event{}, v1alpha1.WorkItem{}, v1alpha1.Task{}, v1alpha1.Run{}, v1alpha1.Agent{}, v1alpha1.Effect{},
 	v1alpha1.Provider{}, v1alpha1.Group{}, v1alpha1.Template{}, v1alpha1.Rule{}, v1alpha1.RuleSet{},
-	v1alpha1.TaskSpec{}, v1alpha1.Queue{}, v1alpha1.Pool{},
+	v1alpha1.TaskSpec{}, v1alpha1.Environment{}, v1alpha1.Queue{}, v1alpha1.Pool{},
 }
 
 var goTypes = func() map[string]reflect.Type {

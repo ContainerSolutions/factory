@@ -588,13 +588,13 @@ func TestRunnerEgress(t *testing.T) {
 	allow := []string{"registry.npmjs.org", "*.githubusercontent.com:443"}
 	tests := []struct {
 		name string
-		env  *v1alpha1.Environment
+		env  *v1alpha1.EnvironmentSpec
 		want policy.Egress
 	}{
 		{"no environment", nil, policy.Egress{}},
-		{"no egress", &v1alpha1.Environment{Setup: "true"}, policy.Egress{}},
-		{"default", &v1alpha1.Environment{Egress: &v1alpha1.EgressPolicy{Mode: policy.ModeDefault}}, policy.Egress{Mode: policy.ModeDefault}},
-		{"deny-by-default", &v1alpha1.Environment{Egress: &v1alpha1.EgressPolicy{Mode: policy.ModeDenyByDefault, Allow: allow}},
+		{"no egress", &v1alpha1.EnvironmentSpec{Setup: "true"}, policy.Egress{}},
+		{"default", &v1alpha1.EnvironmentSpec{Egress: &v1alpha1.EgressPolicy{Mode: policy.ModeDefault}}, policy.Egress{Mode: policy.ModeDefault}},
+		{"deny-by-default", &v1alpha1.EnvironmentSpec{Egress: &v1alpha1.EgressPolicy{Mode: policy.ModeDenyByDefault, Allow: allow}},
 			policy.Egress{Mode: policy.ModeDenyByDefault, AllowHosts: allow}},
 	}
 	for _, tt := range tests {

@@ -51,7 +51,7 @@ func (e *recordEnv) Down(ctx context.Context) error {
 func TestRunEnvironmentOnTheHost(t *testing.T) {
 	t.Parallel()
 	for name, set := range map[string]func(*v1alpha1.Task){
-		"spec.environment": func(task *v1alpha1.Task) { task.Spec.Environment = &v1alpha1.Environment{Up: "exit 1\n"} },
+		"spec.environment": func(task *v1alpha1.Task) { task.Spec.Environment = &v1alpha1.EnvironmentSpec{Up: "exit 1\n"} },
 		"spec.versions":    func(task *v1alpha1.Task) { task.Spec.Versions = map[string]string{"ui": "v1.0.0"} },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -146,7 +146,7 @@ func TestRunEnvironmentGatewayMode(t *testing.T) {
 			f.adapter.Script = fake.Script{Turn: fake.Turn{Result: []byte(validResult)}}
 
 			job := f.gatewayJob()
-			job.Lease.Task.Spec.Environment = &v1alpha1.Environment{Up: "docker compose up -d\n"}
+			job.Lease.Task.Spec.Environment = &v1alpha1.EnvironmentSpec{Up: "docker compose up -d\n"}
 			out, err := f.pipeline().Run(context.Background(), job, &sink{})
 			if err != nil || out.Status != tt.status || out.Reason != tt.reason {
 				t.Fatalf("outcome %+v %+v %v", out, out.Result, err)
@@ -207,7 +207,7 @@ func TestRunEnvironmentWallClockLimit(t *testing.T) {
 	env := blockEnv{started: make(chan struct{})}
 	f.opts.Environment = env
 	task := f.task()
-	task.Spec.Environment = &v1alpha1.Environment{Up: "sleep 3600\n"}
+	task.Spec.Environment = &v1alpha1.EnvironmentSpec{Up: "sleep 3600\n"}
 	done := make(chan runner.Outcome, 1)
 	go func() {
 		out, err := f.pipeline().Run(context.Background(), f.vmJob(task, clk.Now()), &sink{})

@@ -617,7 +617,7 @@ func resolveVersions(src *v1alpha1.VersionSource, inputs map[string]any) (map[st
 }
 
 // cloneEnvironment is a deep copy of e (non-nil).
-func cloneEnvironment(e *v1alpha1.Environment) *v1alpha1.Environment {
+func cloneEnvironment(e *v1alpha1.EnvironmentSpec) *v1alpha1.EnvironmentSpec {
 	c := *e
 	if e.Versions != nil {
 		v := *e.Versions

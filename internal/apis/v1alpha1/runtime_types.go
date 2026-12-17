@@ -260,7 +260,7 @@ type TaskRunSpec struct {
 	Limits      *Limits          `json:"limits,omitzero"`
 	Output      *OutputSpec      `json:"output,omitzero"`
 	// Environment is copied from the TaskSpec's workspace.environment when the Task is compiled.
-	Environment *Environment `json:"environment,omitzero"`
+	Environment *EnvironmentSpec `json:"environment,omitzero"`
 	// Versions are the environment's component versions, resolved at compile time from
 	// environment.versions (component name -> version). The workspace runtime exports each as
 	// FACTORY_VERSION_<COMPONENT>, so a Redispatch re-resolves explicitly.
