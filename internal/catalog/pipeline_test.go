@@ -131,7 +131,7 @@ func TestOverlay(t *testing.T) {
 		code   string // the error the draft brings, or "" when it validates
 	}{
 		{"unchanged", nil, ""},
-		{"a typo in a replaced file", map[string]string{"rules/work.yaml": strings.Replace(commented, "taskSpec: work", "taskSpec: wrok", 1)}, CodeUnknownTaskSpec},
+		{"a typo in a replaced file", map[string]string{"rules/work.yaml": strings.Replace(commented, "taskSpec: work", "taskSpec: missing", 1)}, CodeUnknownTaskSpec},
 		{"a new file", map[string]string{"rules/new.yaml": runRule(`run.spec == 'work' && run.outcome == 'dnoe'`)}, CodeRunOutcome},
 	}
 	for _, tt := range tests {
