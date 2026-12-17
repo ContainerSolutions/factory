@@ -687,3 +687,31 @@ func TestAnnouncePTBRLiveWaitsForWholeStack(t *testing.T) {
 		t.Errorf("close applies %+v, want one on %s", c, epic)
 	}
 }
+
+// TestMarkEvaluatedCapsTheView: a view over MaxEventView isn't kept; the mark says it was too
+// large. One under the cap is kept as JSON.
+func TestMarkEvaluatedCapsTheView(t *testing.T) {
+	e := newEnv(t)
+	for _, tc := range []struct {
+		name  string
+		state string
+		large bool
+	}{
+		{"small", "x", false},
+		{"large", strings.Repeat("x", MaxEventView), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := "factory/" + tc.name
+			if err := e.rule.markEvaluated(e.ctx, id, "wi", 0, &rules.WorkItemView{ID: "wi", State: map[string]any{"note": tc.state}}); err != nil {
+				t.Fatal(err)
+			}
+			var st EventStatus
+			if err := e.st.Get(e.ctx, store.Key{Kind: KindEventStatus, Name: id}, &st); err != nil {
+				t.Fatal(err)
+			}
+			if st.ViewTooLarge != tc.large || (st.View == nil) != tc.large {
+				t.Errorf("viewTooLarge %v, view %v", st.ViewTooLarge, st.View != nil)
+			}
+		})
+	}
+}

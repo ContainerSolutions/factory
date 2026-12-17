@@ -13,9 +13,13 @@ import (
 	"github.com/ContainerSolutions/factory/internal/store"
 )
 
-// CodeFixtureNotRecorded is getEventFixture's 409 for an event whose mark holds no work item
-// view: not processed yet, processed before marks kept one, or for no work item.
-const CodeFixtureNotRecorded = "fixture-not-recorded"
+// getEventFixture's 409s: an event whose mark holds no work item view (not processed yet, for
+// no work item, for a closed or deleted one, or before marks kept one), and one whose view
+// was over controllers.MaxEventView, so none was kept.
+const (
+	CodeFixtureNotRecorded = "fixture-not-recorded"
+	CodeFixtureTooLarge    = "fixture-too-large"
+)
 
 // GetEventFixture implements gen.StrictServerInterface: the stored event and the work item view
 // the rule controller evaluated it against (EventStatus.View), a rule fixture's event.json and
@@ -32,8 +36,11 @@ func (s *Server) GetEventFixture(ctx context.Context, req gen.GetEventFixtureReq
 	if err := s.d.Store.Get(ctx, store.Key{Kind: controllers.KindEventStatus, Name: req.Id}, &st); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
+	if st.ViewTooLarge {
+		return nil, problemf(http.StatusConflict, CodeFixtureTooLarge, "event %q's work item view was over %d KiB, so none was kept", req.Id, controllers.MaxEventView>>10)
+	}
 	if st.View == nil {
-		return nil, problemf(http.StatusConflict, CodeFixtureNotRecorded, "event %q has no recorded work item view: not processed yet, processed by an older dispatcher, or no rule fires for it", req.Id)
+		return nil, problemf(http.StatusConflict, CodeFixtureNotRecorded, "event %q has no recorded work item view: not processed yet, for no work item or a closed or deleted one, or by an older dispatcher", req.Id)
 	}
 	b, err := json.Marshal(st.View)
 	if err != nil {

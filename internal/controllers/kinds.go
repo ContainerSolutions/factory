@@ -33,10 +33,17 @@ type EventStatus struct {
 	// none remain on the item.
 	Recorded *int `json:"recorded,omitempty"`
 	// View is the work item as the rules read it when the event was evaluated (before its
-	// decisions): a rule fixture's workitem.json (getEventFixture). Absent on a mark that
-	// predates it, or when no rule fired for the event.
+	// decisions): a rule fixture's workitem.json (getEventFixture). Kept for every event
+	// evaluated against a work item; absent when there was none, the item was closed or
+	// deleted, the mark predates it, or the view was over MaxEventView (ViewTooLarge).
 	View *rules.WorkItemView `json:"view,omitzero"`
+	// ViewTooLarge says the view was over MaxEventView, so none was kept.
+	ViewTooLarge bool `json:"viewTooLarge,omitzero"`
 }
+
+// MaxEventView caps the work item view an event's mark keeps (EventStatus.View), which the
+// store holds as long as the event (its retention).
+const MaxEventView = 64 << 10
 
 var _ store.MetaObject = (*EventStatus)(nil)
 
