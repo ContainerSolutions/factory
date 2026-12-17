@@ -150,13 +150,16 @@ describe('CatalogEditor', () => {
     );
 
     expect(w.find('[data-testid="help-text-on"]').exists()).toBe(false);
-    await w.get('[data-testid="help-on"]').trigger('click');
+    // The ? is outside the label, so the input's name is only the label's text.
+    const onButton = w.get('[data-testid="help-on"]');
+    expect(onButton.element.closest('label')).toBeNull();
+    expect(onButton.attributes('aria-controls')).toBe('help-text-on');
+    expect(w.get('label[for="editor-on"]').find('button').exists()).toBe(false);
+    await onButton.trigger('click');
     const help = w.get('[data-testid="help-text-on"]');
     expect(help.get('code').text()).toBe('spec.on');
     expect(help.get('span').text()).toBe('array, required');
-    expect(help.text()).toContain(
-      'On are the event types the rule listens on.',
-    );
+    expect(help.text()).toContain('The event types the rule listens on.');
     expect(help.text()).toContain('issue.opened');
     expect(help.get('a').attributes('href')).toBe(
       '/catalog?tab=reference&ref=Rule:spec.on',

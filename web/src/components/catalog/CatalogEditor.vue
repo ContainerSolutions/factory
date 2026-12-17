@@ -203,30 +203,36 @@ function count(n: number, noun: string): string {
     <div class="grid gap-4 lg:grid-cols-2">
       <form class="flex flex-col gap-3" aria-label="Fields" @submit.prevent>
         <div v-for="f in fields" :key="f.key" class="flex flex-col gap-1">
-          <label
-            :for="`editor-${f.key}`"
-            class="text-xs font-medium text-ccf-600 dark:text-ccf-400"
-          >
-            {{ f.label }}
-            <span
-              v-if="f.hint"
-              class="font-normal text-ccf-600 dark:text-ccf-400"
-              >— {{ f.hint }}</span
+          <!-- The ? sits next to the label, not inside it: a button in a label is invalid
+               and would join the input's accessible name. -->
+          <div class="flex items-center gap-1">
+            <label
+              :for="`editor-${f.key}`"
+              class="text-xs font-medium text-ccf-600 dark:text-ccf-400"
             >
+              {{ f.label }}
+              <span
+                v-if="f.hint"
+                class="font-normal text-ccf-600 dark:text-ccf-400"
+                >— {{ f.hint }}</span
+              >
+            </label>
             <button
               v-if="fieldRef(f)"
               type="button"
-              class="ms-1 rounded-full border border-ccf-300 px-1.5 text-[10px] leading-4 dark:border-ccf-600"
+              class="rounded-full border border-ccf-300 px-1.5 text-[10px] leading-4 text-ccf-600 dark:border-ccf-600 dark:text-ccf-400"
               :aria-label="`About ${f.label}`"
               :aria-expanded="!!helpOpen[f.key]"
+              :aria-controls="`help-text-${f.key}`"
               :data-testid="`help-${f.key}`"
               @click="helpOpen[f.key] = !helpOpen[f.key]"
             >
               ?
             </button>
-          </label>
+          </div>
           <div
             v-if="helpOpen[f.key] && fieldRef(f)"
+            :id="`help-text-${f.key}`"
             class="rounded border border-ccf-200 p-2 text-xs dark:border-ccf-700"
             :data-testid="`help-text-${f.key}`"
           >

@@ -41,7 +41,9 @@ describe('reference', () => {
 
     const env = search(ref, 'environmentref');
     expect(env.kinds.map((k) => k.kind)).toEqual(['TaskSpec']);
+    // By path or description: environment's says environmentRef names a shared one.
     expect(env.kinds[0]!.fields.map((f) => f.path)).toEqual([
+      'spec.workspace.environment',
       'spec.workspace.environmentRef',
     ]);
 

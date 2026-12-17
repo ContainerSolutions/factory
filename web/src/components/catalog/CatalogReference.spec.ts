@@ -50,7 +50,7 @@ describe('CatalogReference', () => {
       w
         .findAll('[data-testid="reference-field"]')
         .map((f) => f.find('code').text()),
-    ).toEqual(['spec.workspace.environmentRef']);
+    ).toEqual(['spec.workspace.environment', 'spec.workspace.environmentRef']);
     expect(
       w
         .findAll('[data-testid="reference-code"]')

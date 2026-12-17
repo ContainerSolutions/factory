@@ -57,7 +57,7 @@ describe('CatalogView', () => {
       'catalog-tab-reference',
     );
     const entry = wrapper.get('#ref-Rule_spec_on');
-    expect(entry.text()).toContain('On are the event types');
+    expect(entry.text()).toContain('The event types the rule listens on');
     expect(entry.classes()).toContain('ring-2');
   });
 
