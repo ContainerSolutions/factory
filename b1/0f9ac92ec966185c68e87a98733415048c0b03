@@ -3,3 +3,6 @@ lisa-design:
 - Same-pass leases: a tryLease pass commits at most one task, and commit's re-check runs under the sched lock on a snapshot reloaded from the store, so every lease committed before it (this dispatcher's earlier passes and other dispatchers') counts, as for capacity and queue concurrency. Rejected: mutating the pass snapshot after a commit (dead code: the pass returns after its one grant). Covered by TestHarnessMaxConcurrentLeasesInARow and TestSchedLockHarnessMaxConcurrent (two stale dispatchers, one agent).
 - An at-cap harness is "unavailable" like a throttled or over-quota one: unpinned tasks fall through to the next offer; pinned ones wait as harness-unavailable. No new reason string.
 - probe.QuotaWarnings unchanged: maxConcurrent needs no harness reading, so there is nothing to warn about.
+
+lisa-selfreview:
+pass 1 (scheduler/config): verdict approve; no findings. Checked: the new tests fail without the match.go change (TestHarnessMaxConcurrent's at-cap cases, the in-a-row test, the two-dispatcher test); the cap is checked before the counter read (no store read for an at-cap harness); negative refused in agent config; docs (agent.yaml.example, supervise.md, scheduler-and-pools.md) updated. Not done (out of scope per spec): web display of the cap; dispatcher-side validation of offer quotas (none exists for the other caps either).
