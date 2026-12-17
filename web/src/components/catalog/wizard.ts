@@ -1,17 +1,30 @@
-import { Document, isCollection, isPair, isScalar, visit } from 'yaml';
+import {
+  Document,
+  isCollection,
+  isPair,
+  isScalar,
+  isSeq,
+  parseAllDocuments,
+  Scalar,
+  visit,
+} from 'yaml';
 import type { Schemas } from '@/api/client';
 import { unpadSeqs } from './editor';
 
 /**
  * The new-pipeline wizard's model: the base RuleSets that already cover the new pipeline's
  * repos (their rules apply first, by order), the files the wizard's answers make (a RuleSet, its
- * first rule, and a TaskSpec when it is new), and a starter fixture. Nothing here talks to
+ * first rule, and a TaskSpec when it is new, and the base RuleSet's file with the repos added
+ * to its scope when it doesn't cover them yet), and a starter fixture. Nothing here talks to
  * the API, and nothing is written: the files are drafts to validate and copy.
  */
 
 export interface WizardInput {
   provider: string;
-  /** The Provider's labels: the RuleSet's providerSelector. */
+  /**
+   * The Provider's labels: the RuleSet's providerSelector, and the rule's family (a rule
+   * names the provider family it is written for, as the catalog's rules do).
+   */
   providerLabels: Record<string, string>;
   repos: string[];
   /** Rule packs the RuleSet also selects, by their pack label. */
@@ -31,6 +44,8 @@ export interface WizardInput {
     description: string;
     environmentRef: string;
   };
+  /** The base RuleSet's file with the repos added to its scope (addRepos), to copy too. */
+  baseEdit?: WizardFile;
 }
 
 export interface WizardFile {
@@ -82,6 +97,87 @@ export function baseRuleSets(
 }
 
 /**
+ * The gated RuleSets (a base: their own rules include a gate) whose scope doesn't cover all
+ * the repos yet, with the repos each misses. A repo a base doesn't cover gets no gate
+ * (CAT1201) until the base's scope names it.
+ */
+export function uncoveredBases(
+  ruleSets: Schemas['RuleSet'][],
+  pipelines: Schemas['CatalogPipeline'][],
+  repos: string[],
+): { name: string; missing: string[] }[] {
+  const literal = repos.filter((r) => r && !r.includes('*'));
+  return ruleSets
+    .filter((rs) =>
+      pipelines.some(
+        (p) =>
+          p.ruleSet === rs.metadata.name &&
+          p.rules.some((r) => !r.from && r.gate),
+      ),
+    )
+    .map((rs) => ({
+      name: rs.metadata.name,
+      missing: literal.filter((r) => !covers(rs, r)),
+    }))
+    .filter((b) => b.missing.length)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * A RuleSet's file with repos appended to its spec.scope.repos, splicing only the new items
+ * into the text so its comments, the items' trailing ones included, stay as written. Null
+ * when the file has no such list (no scope.repos covers every repo), or the splice doesn't
+ * read back as the list plus the repos.
+ */
+export function addRepos(
+  text: string,
+  ruleSet: string,
+  repos: string[],
+): string | null {
+  const docs = parseAllDocuments(text);
+  if (!Array.isArray(docs) || docs.some((d) => d.errors.length)) return null;
+  const doc = docs.find(
+    (d) =>
+      d.get('kind') === 'RuleSet' && d.getIn(['metadata', 'name']) === ruleSet,
+  );
+  const seq = doc?.getIn(['spec', 'scope', 'repos'], true);
+  if (!isSeq(seq) || !seq.items.length || !seq.range) return null;
+  const last = seq.items[seq.items.length - 1];
+  if (!isScalar(last) || !last.range) return null;
+  const quote = (r: string) =>
+    last.type === Scalar.QUOTE_DOUBLE ? JSON.stringify(r) : r;
+  let out: string;
+  if (seq.flow) {
+    const close = text.lastIndexOf(']', seq.range[1]);
+    const add = repos.map((r) => `, ${quote(r)}`).join('');
+    out = text.slice(0, close) + add + text.slice(close);
+  } else {
+    const lineStart = text.lastIndexOf('\n', last.range[0]) + 1;
+    const dash = text.slice(lineStart, last.range[0]); // "      - "
+    const nl = text.indexOf('\n', last.range[1]);
+    const at = nl < 0 ? text.length : nl;
+    const add = repos.map((r) => `\n${dash}${quote(r)}`).join('');
+    out = text.slice(0, at) + add + text.slice(at);
+  }
+  const back = parseAllDocuments(out);
+  const want = [...(seq.toJSON() as string[]), ...repos];
+  const got = Array.isArray(back)
+    ? back
+        .find(
+          (d) =>
+            d.get('kind') === 'RuleSet' &&
+            d.getIn(['metadata', 'name']) === ruleSet,
+        )
+        ?.getIn(['spec', 'scope', 'repos'])
+    : undefined;
+  return JSON.stringify(
+    (got as { toJSON(): unknown } | undefined)?.toJSON(),
+  ) === JSON.stringify(want)
+    ? out
+    : null;
+}
+
+/**
  * v as the catalog writes it: a short map or list on one line ({ name: x }, [a, b]), longer
  * ones as blocks, and actions one per line (- dispatch: { … }).
  */
@@ -119,10 +215,16 @@ export function wizardFiles(w: WizardInput): WizardFile[] {
       ...(w.order ? { order: w.order } : {}),
     },
   };
+  const family = w.providerLabels.family;
   const rule = {
     kind: 'Rule',
     metadata: { name: w.rule.name, labels: { pack: w.ruleSet } },
     spec: {
+      // The provider family the rule is written for: a rule on provider events needs one
+      // (CAT302); the RuleSet binds the instances.
+      providerSelector: {
+        matchLabels: family ? { family } : w.providerLabels,
+      },
       on: w.rule.on,
       ...(w.rule.where.trim() ? { where: w.rule.where.trim() } : {}),
       phase: 'act',
@@ -157,6 +259,7 @@ export function wizardFiles(w: WizardInput): WizardFile[] {
       yaml: `# Based on ${basedOn.metadata.name}: change what this task does.\n${toYaml(ts)}`,
     });
   }
+  if (w.baseEdit) files.push(w.baseEdit);
   return files;
 }
 

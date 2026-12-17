@@ -159,7 +159,7 @@ describe('catalog store', () => {
     const ok = await store.validateDrafts([
       {
         path: 'rules/x/y.yaml',
-        yaml: 'kind: Rule\nmetadata: { name: y }\nspec: { on: [pr.opened] }\n',
+        yaml: 'kind: Rule\nmetadata: { name: y }\nspec: { on: [factory.run.completed] }\n',
       },
     ]);
     expect(ok).toMatchObject({

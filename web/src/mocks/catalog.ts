@@ -102,7 +102,8 @@ export const rules: readonly Rule[] = [
 /**
  * The docs RuleSet selects the intake pack minus the maintainer rule, plus merge-approved by ref,
  * with a default and an override, its state keys and values, and one inline rule. ccf-base is
- * the base RuleSet: the shared gate, on every compliance-framework repo. The api RuleSet picks
+ * the base RuleSet: the shared gate, on the repos its scope lists (as the real one does, so a
+ * new repo needs adding there). The api RuleSet picks
  * its two by ref.
  */
 export const ruleSets: readonly Schemas['RuleSet'][] = [
@@ -157,7 +158,13 @@ export const ruleSets: readonly Schemas['RuleSet'][] = [
     metadata: { name: 'ccf-base' },
     spec: {
       providerSelector: { matchLabels: { family: 'github' } },
-      scope: { repos: ['compliance-framework/*'] },
+      scope: {
+        repos: [
+          'compliance-framework/docs',
+          'compliance-framework/api',
+          'compliance-framework/factory',
+        ],
+      },
       rules: { selector: { matchLabels: { pack: 'shared' } } },
       order: -10,
     },
@@ -455,6 +462,20 @@ export function validateDrafts(
       }
       const o = doc.toJS() as CatalogObject | null;
       if (o?.kind !== 'Rule') continue;
+      // As validate's selection phase: a rule on provider events names its provider family.
+      const providerEvents = (o.spec.on ?? []).some(
+        (e) => e !== '*' && !e.startsWith('factory.'),
+      );
+      if (providerEvents && !o.spec.providerSelector)
+        diagnostics.push({
+          code: 'CAT302',
+          severity: 'error',
+          message:
+            'spec.on: provider event types need a providerSelector (only factory.*-only rules may omit it)',
+          file: d.path,
+          field: 'spec.on',
+          object: { kind: 'Rule', name: o.metadata.name },
+        });
       o.spec.actions?.forEach((a, i) => {
         const spec = a.dispatch?.taskSpec;
         if (
