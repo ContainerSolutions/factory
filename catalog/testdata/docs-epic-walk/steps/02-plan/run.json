@@ -1,0 +1,26 @@
+{
+  "outcome": "decomposed",
+  "result": {
+    "plan": [
+      {
+        "issue": "compliance-framework/docs#91",
+        "title": "Enable Docusaurus i18n with pt-BR",
+        "dependsOn": []
+      },
+      {
+        "issue": "compliance-framework/docs#92",
+        "title": "PT-BR glossary",
+        "dependsOn": [
+          "compliance-framework/docs#91"
+        ]
+      },
+      {
+        "issue": "compliance-framework/docs#93",
+        "title": "Translate the pages",
+        "dependsOn": [
+          "compliance-framework/docs#92"
+        ]
+      }
+    ]
+  }
+}

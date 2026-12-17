@@ -1,0 +1,39 @@
+{
+  "kind": "Event",
+  "id": "factory-run-merge-walk",
+  "source": "factory",
+  "type": "factory.run.completed",
+  "time": "2026-10-19T11:10:00Z",
+  "data": {
+    "provider": "factory",
+    "facts": {
+      "run": {
+        "id": "run-merge-walk",
+        "spec": "merge",
+        "outcome": "merged",
+        "status": "done",
+        "inputs": {
+          "target": "stack",
+          "requiredCheck": "ci / required"
+        },
+        "result": {
+          "merged": [
+            {
+              "pr": "compliance-framework/docs#94",
+              "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "pr": "compliance-framework/docs#95",
+              "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            {
+              "pr": "compliance-framework/docs#96",
+              "sha": "cccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "workItem": "wi-epic-walk"
+}

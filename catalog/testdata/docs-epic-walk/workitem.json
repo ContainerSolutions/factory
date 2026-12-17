@@ -1,0 +1,15 @@
+{
+  "id": "wi-epic-walk",
+  "links": [
+    {
+      "provider": "github-public",
+      "ref": "compliance-framework/docs#90",
+      "kind": "issue",
+      "primary": true
+    }
+  ],
+  "reporter": {
+    "id": "github-public:admin",
+    "tier": "maintainer"
+  }
+}

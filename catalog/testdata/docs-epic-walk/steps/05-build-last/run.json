@@ -1,0 +1,8 @@
+{
+  "spec": "implement",
+  "outcome": "pr-opened",
+  "result": {
+    "pr": "compliance-framework/docs#96",
+    "branch": "factory/stack/wi-epic-walk/2"
+  }
+}

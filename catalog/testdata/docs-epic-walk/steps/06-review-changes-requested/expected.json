@@ -1,0 +1,91 @@
+{
+  "event": "factory/docs-epic-walk/steps/06-review-changes-requested",
+  "workItem": "wi-epic-walk",
+  "matches": [
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "record-review-outcome",
+      "priority": 100,
+      "result": "matched",
+      "inputs": [
+        "run"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "fix-stack-review",
+      "result": "matched",
+      "inputs": [
+        "item",
+        "run"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "record-review-outcome",
+      "action": {
+        "set": {
+          "key": "review",
+          "value": "changes-requested"
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "run"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "fix-stack-review",
+      "action": {
+        "dispatch": {
+          "taskSpec": "implement",
+          "queue": "poc",
+          "inputs": {
+            "mode": "address-review",
+            "target": "stack"
+          }
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "item",
+        "run"
+      ]
+    }
+  ],
+  "stateAfter": {
+    "plan": [
+      {
+        "dependsOn": [],
+        "issue": "compliance-framework/docs#91",
+        "title": "Enable Docusaurus i18n with pt-BR"
+      },
+      {
+        "dependsOn": [
+          "compliance-framework/docs#91"
+        ],
+        "issue": "compliance-framework/docs#92",
+        "title": "PT-BR glossary"
+      },
+      {
+        "dependsOn": [
+          "compliance-framework/docs#92"
+        ],
+        "issue": "compliance-framework/docs#93",
+        "title": "Translate the pages"
+      }
+    ],
+    "review": "changes-requested",
+    "stackNext": 2,
+    "stackTotal": 3
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "event": "gh-901/0",
+  "workItem": "wi-epic-walk",
+  "matches": [
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "close-on-primary-closed",
+      "result": "matched",
+      "inputs": [
+        "event",
+        "item"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-human-review",
+      "rule": "close-on-primary-closed",
+      "result": "duplicate",
+      "firedVia": "poc-docs-epic",
+      "inputs": []
+    },
+    {
+      "ruleSet": "poc-release-docs",
+      "rule": "close-on-primary-closed",
+      "result": "duplicate",
+      "firedVia": "poc-docs-epic",
+      "inputs": []
+    }
+  ],
+  "decisions": [
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "close-on-primary-closed",
+      "action": {
+        "set": {
+          "key": "lifecycle",
+          "value": "closed"
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "event",
+        "item"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "close-on-primary-closed",
+      "action": {
+        "cancel": {
+          "taskSpec": "docs-review"
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "event",
+        "item"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "close-on-primary-closed",
+      "action": {
+        "cancel": {
+          "taskSpec": "docs-review-verify"
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "event",
+        "item"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "close-on-primary-closed",
+      "action": {
+        "cancel": {
+          "taskSpec": "implement"
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "event",
+        "item"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "close-on-primary-closed",
+      "action": {
+        "cancel": {
+          "taskSpec": "merge"
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "event",
+        "item"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "close-on-primary-closed",
+      "action": {
+        "cancel": {
+          "taskSpec": "plan-epic"
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "event",
+        "item"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "close-on-primary-closed",
+      "action": {
+        "cancel": {
+          "taskSpec": "release-docs"
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "event",
+        "item"
+      ]
+    }
+  ],
+  "stateAfter": {
+    "lifecycle": "closed",
+    "merge": "merged",
+    "plan": [
+      {
+        "dependsOn": [],
+        "issue": "compliance-framework/docs#91",
+        "title": "Enable Docusaurus i18n with pt-BR"
+      },
+      {
+        "dependsOn": [
+          "compliance-framework/docs#91"
+        ],
+        "issue": "compliance-framework/docs#92",
+        "title": "PT-BR glossary"
+      },
+      {
+        "dependsOn": [
+          "compliance-framework/docs#92"
+        ],
+        "issue": "compliance-framework/docs#93",
+        "title": "Translate the pages"
+      }
+    ],
+    "review": "approved",
+    "stackNext": 2,
+    "stackTotal": 3
+  }
+}

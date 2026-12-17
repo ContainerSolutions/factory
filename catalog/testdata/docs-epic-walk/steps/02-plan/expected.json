@@ -1,0 +1,159 @@
+{
+  "event": "factory/docs-epic-walk/steps/02-plan",
+  "workItem": "wi-epic-walk",
+  "matches": [
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "build-stack-start",
+      "result": "matched",
+      "inputs": [
+        "run"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "build-stack-start",
+      "action": {
+        "set": {
+          "key": "plan",
+          "value": [
+            {
+              "dependsOn": [],
+              "issue": "compliance-framework/docs#91",
+              "title": "Enable Docusaurus i18n with pt-BR"
+            },
+            {
+              "dependsOn": [
+                "compliance-framework/docs#91"
+              ],
+              "issue": "compliance-framework/docs#92",
+              "title": "PT-BR glossary"
+            },
+            {
+              "dependsOn": [
+                "compliance-framework/docs#92"
+              ],
+              "issue": "compliance-framework/docs#93",
+              "title": "Translate the pages"
+            }
+          ]
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "run"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "build-stack-start",
+      "action": {
+        "set": {
+          "key": "stackNext",
+          "value": 0
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "run"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "build-stack-start",
+      "action": {
+        "set": {
+          "key": "stackTotal",
+          "value": 3
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "run"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "build-stack-start",
+      "action": {
+        "notify": {
+          "template": "epic-plan",
+          "to": [
+            {
+              "item": "primary"
+            }
+          ]
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "run"
+      ]
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "build-stack-start",
+      "action": {
+        "dispatch": {
+          "taskSpec": "implement",
+          "queue": "poc",
+          "inputs": {
+            "base": "main",
+            "issue": "compliance-framework/docs#91",
+            "mode": "new",
+            "target": "pr"
+          },
+          "context": [
+            "compliance-framework/docs#91"
+          ]
+        }
+      },
+      "rail": {
+        "rail": "",
+        "verdict": "allowed"
+      },
+      "inputs": [
+        "run"
+      ]
+    }
+  ],
+  "stateAfter": {
+    "plan": [
+      {
+        "dependsOn": [],
+        "issue": "compliance-framework/docs#91",
+        "title": "Enable Docusaurus i18n with pt-BR"
+      },
+      {
+        "dependsOn": [
+          "compliance-framework/docs#91"
+        ],
+        "issue": "compliance-framework/docs#92",
+        "title": "PT-BR glossary"
+      },
+      {
+        "dependsOn": [
+          "compliance-framework/docs#92"
+        ],
+        "issue": "compliance-framework/docs#93",
+        "title": "Translate the pages"
+      }
+    ],
+    "stackNext": 0,
+    "stackTotal": 3
+  }
+}
