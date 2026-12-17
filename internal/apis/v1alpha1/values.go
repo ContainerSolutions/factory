@@ -182,7 +182,7 @@ func (e *ExprOr[T]) UnmarshalJSON(data []byte) error {
 
 // JSONSchema describes ExprOr as oneOf [string, T].
 func (ExprOr[T]) JSONSchema() *jsonschema.Schema {
-	r := &jsonschema.Reflector{Anonymous: true, DoNotReference: true}
+	r := &jsonschema.Reflector{Anonymous: true, DoNotReference: true, LookupComment: lookupDoc}
 	inner := r.ReflectFromType(reflect.TypeFor[T]())
 	inner.Version = ""
 	return &jsonschema.Schema{OneOf: []*jsonschema.Schema{

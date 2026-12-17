@@ -61,7 +61,7 @@ func reflectSchema(v any) *jsonschema.Schema { return NewReflector().Reflect(v) 
 // NewReflector returns the JSON Schema reflector Schemas uses: anonymous (no $id), the root
 // struct expanded, other named types under $defs, generic types named without their package
 // paths (ExprOr[…v1alpha1.HarnessRequest] → ExprOrHarnessRequest), free-form maps open
-// (freeFormMap). Other generators (the OpenAPI components in api/) use it so their schemas
+// (freeFormMap), and each type's and field's Go doc comment as its description (lookupDoc). Other generators (the OpenAPI components in api/) use it so their schemas
 // match these.
 func NewReflector() *jsonschema.Reflector {
 	return &jsonschema.Reflector{
@@ -69,7 +69,28 @@ func NewReflector() *jsonschema.Reflector {
 		ExpandedStruct: true,
 		Namer:          schemaTypeName,
 		Mapper:         freeFormMap,
+		LookupComment:  lookupDoc,
 	}
+}
+
+// Doc is the first paragraph of the doc comment of an exported type ("RuleSpec"), field
+// ("RuleSpec.Phase") or constant ("PhaseGate") of this package; "" when it has none.
+func Doc(name string) string { return goDocs[name] }
+
+// pkgPath is this package's import path: goDocs only describe its types.
+var pkgPath = reflect.TypeFor[Provider]().PkgPath()
+
+// lookupDoc is a type's or field's description: the first paragraph of its Go doc comment
+// (goDocs, written by docgen), for this package's types; generic types by their base name.
+func lookupDoc(t reflect.Type, field string) string {
+	if t.PkgPath() != pkgPath {
+		return ""
+	}
+	name, _, _ := strings.Cut(t.Name(), "[")
+	if field != "" {
+		name += "." + field
+	}
+	return goDocs[name]
 }
 
 // freeFormMap gives an unnamed string-keyed map of interface values (map[string]any) the
