@@ -463,3 +463,46 @@ func TestRulesTestRenderCoverage(t *testing.T) {
 		t.Errorf("exit %d\n%s", code, out)
 	}
 }
+
+// TestRulesTestScenario: a scenario's steps run in order on the state the steps before left,
+// and the run stops at the first step that differs.
+func TestRulesTestScenario(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS("../../catalog")); err != nil {
+		t.Fatal(err)
+	}
+	fixtures := filepath.Join(dir, "testdata")
+	walk := filepath.Join(fixtures, "docs-epic-walk", "steps")
+	if code, out, errOut := runFactory(t, "rules", "test", "--catalog", dir, "--fixtures", fixtures); code != 0 || out != "" {
+		t.Fatalf("reference: exit %d\n%s%s", code, out, errOut)
+	}
+
+	// The approved review's step says the review needs changes: that step differs, and the
+	// steps after it (merge, closed, the gated run) are not run.
+	approved := filepath.Join(walk, "08-approved", "run.json")
+	if err := os.WriteFile(approved, []byte(`{"spec": "docs-review", "outcome": "commented", "result": {"findings": {"posted": 1, "blocking": false}, "prs": []}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := runFactory(t, "rules", "test", "--catalog", dir, "--fixtures", fixtures)
+	if code != 1 || !strings.Contains(out, "FAIL docs-epic-walk/steps/08-approved: decisions differ") ||
+		!strings.Contains(out, `~ state review: "approved" -> "commented"`) || strings.Contains(out, "09-merge") {
+		t.Errorf("changed step: exit %d\n%s", code, out)
+	}
+
+	// A run.json while no dispatch waits for its run: a usage error.
+	none := filepath.Join(fixtures, "none-waiting")
+	for f, body := range map[string]string{
+		"workitem.json":         `{"id": "wi-two"}`,
+		"steps/01-run/run.json": `{"outcome": "done"}`,
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(none, f)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(none, f), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code, _, errOut := runFactory(t, "rules", "test", "--catalog", dir, "--fixtures", none); code != 2 || !strings.Contains(errOut, "0 dispatches wait for a run: name its spec in run.json") {
+		t.Errorf("run with no dispatch waiting: exit %d: %s", code, errOut)
+	}
+}

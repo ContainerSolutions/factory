@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -160,9 +161,13 @@ func runRulesTest(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	}
 
 	var cases []rules.Fixture
+	var scenarios []rules.Scenario
 	switch info, err := os.Stat(*fixturesDir); {
 	case err == nil && info.IsDir():
 		if cases, err = rules.LoadFixtures(os.DirFS(*fixturesDir)); err != nil {
+			return usageErr("%s: %v", *fixturesDir, err)
+		}
+		if scenarios, err = rules.LoadScenarios(os.DirFS(*fixturesDir)); err != nil {
 			return usageErr("%s: %v", *fixturesDir, err)
 		}
 	case defaultFixtures && errors.Is(err, fs.ErrNotExist):
@@ -175,12 +180,8 @@ func runRulesTest(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	rep := rulesTestReport{Catalog: *catalogDir, BaseCatalog: *baseDir, Fixtures: *fixturesDir, Total: len(cases), Cases: []caseReport{}}
 	fired := map[string]bool{}
 	seen := renderSeen{taskSpecs: map[string]bool{}, templates: map[string]bool{}}
-	for _, f := range cases {
-		ev, err := f.Evaluate(ctx, head)
-		if err != nil {
-			fmt.Fprintf(stderr, "factory rules test: %v\n", err)
-			return exitUsage
-		}
+	// check compares one case (or scenario step) evaluated with head and adds it to the report.
+	check := func(f rules.Fixture, ev rules.Evaluation) (caseReport, error) {
 		for _, m := range ev.Matches {
 			if m.Fired() {
 				fired[m.Rule] = true
@@ -190,21 +191,20 @@ func runRulesTest(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		if base != nil {
 			bev, err := f.Evaluate(ctx, base)
 			if err != nil {
-				fmt.Fprintf(stderr, "factory rules test: %v\n", err)
-				return exitUsage
+				return cr, err
 			}
 			cr = caseReport{Name: f.Name, Status: caseOK, Changes: rules.DiffGolden(rules.ToGolden(bev), rules.ToGolden(ev))}
 			if len(cr.Changes) > 0 {
 				cr.Status = caseChanged
 			}
 		} else {
+			var err error
 			cr, err = goldenCase(f, ev, *fixturesDir, *update, *full)
 			if err == nil {
 				cr.Rendered, cr.Failures, err = renderCase(ctx, head, f, ev, filepath.Join(*fixturesDir, filepath.FromSlash(f.Name)), *update, seen)
 			}
 			if err != nil {
-				fmt.Fprintf(stderr, "factory rules test: %s: %v\n", f.Name, err)
-				return exitUsage
+				return cr, fmt.Errorf("%s: %w", f.Name, err)
 			}
 			cr.Status = caseStatus(cr)
 		}
@@ -217,6 +217,32 @@ func runRulesTest(ctx context.Context, args []string, stdout, stderr io.Writer) 
 			rep.Failed++
 		}
 		rep.Cases = append(rep.Cases, cr)
+		return cr, nil
+	}
+	for _, f := range cases {
+		ev, err := f.Evaluate(ctx, head)
+		if err == nil {
+			_, err = check(f, ev)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "factory rules test: %v\n", err)
+			return exitUsage
+		}
+	}
+	// A scenario's steps run in order, each on the state the steps before left (with head's
+	// decisions, also with --base-catalog); it stops at the first step that differs or fails.
+	for _, sc := range scenarios {
+		var cerr error
+		err := sc.Walk(ctx, head, func(f rules.Fixture, ev rules.Evaluation) bool {
+			rep.Total++
+			cr, err := check(f, ev)
+			cerr = err
+			return err == nil && (cr.Status == caseOK || cr.Status == caseUpdated || cr.Status == caseChanged)
+		})
+		if err = cmp.Or(err, cerr); err != nil {
+			fmt.Fprintf(stderr, "factory rules test: %v\n", err)
+			return exitUsage
+		}
 	}
 	if *coverage {
 		rep.Coverage = ruleCoverage(head, fired)

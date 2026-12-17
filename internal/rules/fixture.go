@@ -2,6 +2,7 @@ package rules
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -47,7 +48,8 @@ type Fixture struct {
 }
 
 // LoadFixtures reads every case under fsys: each directory holding an event.json, at any
-// depth (a case's own subdirectories are not searched). The cases are sorted by name.
+// depth (a case's own subdirectories are not searched). A scenario (a directory holding
+// steps/) is not a case: LoadScenarios reads it. The cases are sorted by name.
 func LoadFixtures(fsys fs.FS) ([]Fixture, error) {
 	var dirs []string
 	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
@@ -62,6 +64,9 @@ func LoadFixtures(fsys fs.FS) ([]Fixture, error) {
 			return fs.SkipDir
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
+		}
+		if ok, err := isScenario(fsys, p); ok || err != nil {
+			return cmp.Or(err, fs.SkipDir) // LoadScenarios reads it
 		}
 		return nil
 	})

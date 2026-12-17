@@ -16,6 +16,16 @@ A rule with `on: ["*"]` listens on every event type, minus those in its `except`
   2. Add a case under `testdata/` (an event, the work item, `expected.json`; `factory rules test --catalog catalog --update` writes the goldens, then read the diff). `expected.json` lists the rules that fired (or errored, or were stopped by a final rule) and every decision, not the rules that didn't match; `--update --full` writes every candidate instead.
   3. Run `make catalog`: it validates and replays every case, and fails on a rule no case fires (`--coverage`). Check in the Catalog view (or `factory catalog describe`) that the flowchart shows what you meant.
 
+### Scenarios: a whole flow in one case
+
+A case can be a sequence of steps on one work item instead of one event. Its directory holds `workitem.json` (the work item before the first step) and `steps/NN-<name>/`, run in name order. A step is an `event.json`, or a `run.json` that ends a run a step before dispatched:
+
+```json
+{ "spec": "docs-review", "outcome": "changes-requested", "result": { "findings": { "posted": 1, "blocking": true }, "prs": [] } }
+```
+
+The run gets the dispatch's TaskSpec and inputs; `spec` can be left out when one dispatch waits for its run. Each step has its own `expected.json` (and `rendered/`, `rails.json`), and the state carries from one step to the next: the decisions' `set`s, as the engine applies them, and one run counted per dispatch (`item.count`). Links and PR observations stay as `workitem.json` has them. `factory rules test` runs the steps in order and reports the first step that differs. [`testdata/docs-epic-walk`](testdata/docs-epic-walk) walks the docs epic end to end: opened, plan, build the stack, review with changes requested, fix, approved, merge, closed, then a late run the closed gate stops.
+
 ## What is checked
 
 - `make catalog` (part of `make reviewable`, so CI) runs `factory validate --dir catalog` (the schema and the cross-references) and `factory rules test --catalog catalog --coverage`: each case under `testdata/` replays its event against the rules and compares the decisions with `expected.json`, renders the prompts and Templates its decisions use against the goldens in `rendered/`, and checks a `factory.run.completed` case's run result against its TaskSpec's output schema; `--coverage` fails on a selected rule no case fires and warns about a prompt or Template no case renders. `go run ./cmd/factory rules test --catalog catalog --update` rewrites the goldens.
