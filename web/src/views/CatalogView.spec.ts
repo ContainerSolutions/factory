@@ -329,6 +329,18 @@ describe('CatalogView', () => {
     expect(view.find('[role="status"]').exists()).toBe(false);
   });
 
+  it('opens the new-pipeline wizard from the pipelines tab', async () => {
+    const wrapper = await mountCatalog();
+    expect(
+      document.querySelector('[data-testid="pipeline-wizard"]'),
+    ).toBeNull();
+    await wrapper.get('[data-testid="new-pipeline"]').trigger('click');
+    await flushPromises();
+    expect(
+      document.querySelector('[data-testid="pipeline-wizard"]'),
+    ).not.toBeNull();
+  });
+
   it('gives readers everything but the controls', async () => {
     const wrapper = await mountCatalog(reader, '/catalog?tab=rulesets');
     expect(listed(wrapper)).toEqual(['*api', 'ccf-base', 'docs']);
