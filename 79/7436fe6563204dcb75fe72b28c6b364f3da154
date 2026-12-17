@@ -2,3 +2,6 @@ lisa-design:
 - environmentRef is resolved at load, before every other phase (resolveEnvironments): CompiledTaskSpec.Spec is a copy with workspace.environment set to a deep copy of the Environment's spec and the ref cleared, and the digest is recomputed from it. That is what makes the Task, the digest and the runtime unchanged (verified for release-docs and docs-review-verify: identical digest and spec JSON before and after the move).
 - Consequence: the API's getCatalogObject TaskSpec shows the resolved environment, not environmentRef (the web TaskSpec card keeps showing the environment); the YAML as written is still served by getCatalogFile.
 - versions.input is checked per referencing TaskSpec after resolution (ts.Validate on the copy, CAT100 at environmentRef), since an Environment alone has no inputs.
+
+lisa-addressed:
+- gofmt: internal/catalog/catalog.go's Catalog struct alignment (CI go job); amended into the PR's single commit.
