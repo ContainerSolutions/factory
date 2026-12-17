@@ -112,10 +112,19 @@ spec:
     );
     expect(appendAction('not: [a list', { set: {} })).toBe('not: [a list');
     expect(andWhere('', stateClause('plan', "it's"))).toBe(
-      "item.state.plan == 'it\\'s'",
+      "has(item.state.plan) && item.state.plan == 'it\\'s'",
     );
     expect(
       andWhere("actor.tier == 'maintainer'", stateClause('plan', 'done')),
-    ).toBe("actor.tier == 'maintainer' && item.state.plan == 'done'");
+    ).toBe(
+      "actor.tier == 'maintainer' && has(item.state.plan) && item.state.plan == 'done'",
+    );
+    // An || (or a ?:) at the top keeps its meaning: the old where is wrapped first.
+    expect(andWhere('a == 1 || b == 2', 'c')).toBe('(a == 1 || b == 2) && c');
+    expect(andWhere('x ? a : b', 'c')).toBe('(x ? a : b) && c');
+    // Not when the || is inside parentheses or a string, or there is only &&.
+    expect(andWhere('(a || b) && d', 'c')).toBe('(a || b) && d && c');
+    expect(andWhere("a == 'x || y?'", 'c')).toBe("a == 'x || y?' && c");
+    expect(andWhere('a && b', 'c')).toBe('a && b && c');
   });
 });

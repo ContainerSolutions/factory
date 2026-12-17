@@ -181,13 +181,39 @@ export function appendAction(
   return doc.toString({ lineWidth: 0 }).trimEnd();
 }
 
-/** The where with one more condition, joined by &&. */
+/**
+ * The where with one more condition, joined by &&. A where with a top-level || or ?: is
+ * wrapped in parentheses first: `a || b && c` would read as `a || (b && c)`.
+ */
 export function andWhere(where: string, clause: string): string {
   const w = where.trim();
-  return w ? `${w} && ${clause}` : clause;
+  if (!w) return clause;
+  return `${loose(w) ? `(${w})` : w} && ${clause}`;
 }
 
-/** A where condition on a state key's value. */
+/** Whether a CEL expression has a ||, or a ?: , outside parentheses, brackets and strings. */
+function loose(cel: string): boolean {
+  let depth = 0;
+  let quote = '';
+  for (let i = 0; i < cel.length; i++) {
+    const c = cel[i]!;
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    else if (depth === 0 && (c === '?' || (c === '|' && cel[i + 1] === '|')))
+      return true;
+  }
+  return false;
+}
+
+/**
+ * A where condition on a state key's value, guarded by has(): an item without the key would
+ * make the comparison an error, not false.
+ */
 export function stateClause(key: string, value: string): string {
-  return `item.state.${key} == '${value.replace(/'/g, "\\'")}'`;
+  const k = `item.state.${key}`;
+  return `has(${k}) && ${k} == '${value.replace(/'/g, "\\'")}'`;
 }

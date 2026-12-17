@@ -232,7 +232,7 @@ describe('CatalogEditor', () => {
     await flushPromises();
     await w.get('[data-testid="helper-where"]').trigger('click');
     expect(field(w, 'where').value).toBe(
-      "run.outcome == 'changes-requested' && item.state.triage == 'done'",
+      "run.outcome == 'changes-requested' && has(item.state.triage) && item.state.triage == 'done'",
     );
   });
 
