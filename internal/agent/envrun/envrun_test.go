@@ -92,7 +92,7 @@ func (g *rig) file(name string) string {
 	return string(b)
 }
 
-func task(e *v1alpha1.Environment, versions map[string]string) v1alpha1.Task {
+func task(e *v1alpha1.EnvironmentSpec, versions map[string]string) v1alpha1.Task {
 	return v1alpha1.Task{Metadata: v1alpha1.TaskMeta{ID: taskID}, Spec: v1alpha1.TaskRunSpec{Environment: e, Versions: versions}}
 }
 
@@ -120,7 +120,7 @@ func TestUpDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	ready := server(t, http.StatusFound)
-	e := &v1alpha1.Environment{
+	e := &v1alpha1.EnvironmentSpec{
 		Setup: "echo setup ran > setup.out\n",
 		Up: `echo "$FACTORY_TASK_ID $FACTORY_VERSION_API_SERVER $FACTORY_VERSION_UI $FACTORY_KIND_IMAGES" > up.out
 echo "up says hi"
@@ -175,35 +175,35 @@ func TestUpFailures(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		name   string
-		env    *v1alpha1.Environment
+		env    *v1alpha1.EnvironmentSpec
 		steps  []string
 		errHas []string
 		check  func(t *testing.T, g *rig, err error)
 	}{
-		{name: "-e stops at the failing command", env: &v1alpha1.Environment{Up: "echo before\nfalse\necho after > after.out\n"},
+		{name: "-e stops at the failing command", env: &v1alpha1.EnvironmentSpec{Up: "echo before\nfalse\necho after > after.out\n"},
 			steps: []string{"environment.up:error"}, errHas: []string{"up: exit status 1", "its output ends:\n", "before"},
 			check: func(t *testing.T, g *rig, _ error) {
 				if g.file("after.out") != "" {
 					t.Error("the script went on after a failing command")
 				}
 			}},
-		{name: "pipefail fails a pipeline whose first stage fails", env: &v1alpha1.Environment{Up: "false | cat\necho after > after.out\n"},
+		{name: "pipefail fails a pipeline whose first stage fails", env: &v1alpha1.EnvironmentSpec{Up: "false | cat\necho after > after.out\n"},
 			steps: []string{"environment.up:error"}, errHas: []string{"up: exit status 1"}},
-		{name: "a failing setup skips up", env: &v1alpha1.Environment{Setup: "exit 3\n", Up: "echo up > up.out\n"},
+		{name: "a failing setup skips up", env: &v1alpha1.EnvironmentSpec{Setup: "exit 3\n", Up: "echo up > up.out\n"},
 			steps: []string{"environment.setup:error"}, errHas: []string{"setup: exit status 3"},
 			check: func(t *testing.T, g *rig, _ error) {
 				if g.file("up.out") != "" {
 					t.Error("up ran after a failed setup")
 				}
 			}},
-		{name: "the output is redacted", env: &v1alpha1.Environment{Up: "echo \"cloning with " + ghToken + "\"\nexit 1\n"},
+		{name: "the output is redacted", env: &v1alpha1.EnvironmentSpec{Up: "echo \"cloning with " + ghToken + "\"\nexit 1\n"},
 			steps: []string{"environment.up:error"}, errHas: []string{"cloning with " + pipeline.Redacted},
 			check: func(t *testing.T, g *rig, err error) {
 				if log := g.log(); strings.Contains(log, ghToken) || !strings.Contains(log, pipeline.Redacted) {
 					t.Errorf("the log isn't redacted:\n%s", log)
 				}
 			}},
-		{name: "the error carries the last 8 KiB", env: &v1alpha1.Environment{Up: "echo first-line\nfor i in $(seq 1 2000); do echo \"line $i of the output\"; done\necho last-line\nexit 1\n"},
+		{name: "the error carries the last 8 KiB", env: &v1alpha1.EnvironmentSpec{Up: "echo first-line\nfor i in $(seq 1 2000); do echo \"line $i of the output\"; done\necho last-line\nexit 1\n"},
 			steps: []string{"environment.up:error"}, errHas: []string{"last-line"},
 			check: func(t *testing.T, g *rig, err error) {
 				_, tail, _ := strings.Cut(err.Error(), "its output ends:\n")
@@ -214,7 +214,7 @@ func TestUpFailures(t *testing.T) {
 					t.Error("the log lost the first line")
 				}
 			}},
-		{name: "an exposes name the runtime sets", env: &v1alpha1.Environment{Up: "echo up > up.out\n", Exposes: map[string]string{"FACTORY_TOKEN": "x"}},
+		{name: "an exposes name the runtime sets", env: &v1alpha1.EnvironmentSpec{Up: "echo up > up.out\n", Exposes: map[string]string{"FACTORY_TOKEN": "x"}},
 			errHas: []string{"the task:", "FACTORY_TOKEN"},
 			check: func(t *testing.T, g *rig, _ error) {
 				if g.file("up.out") != "" {
@@ -252,7 +252,7 @@ func TestUpFailures(t *testing.T) {
 func TestDownAfterAFailedUp(t *testing.T) {
 	t.Parallel()
 	g := newRig(t)
-	e := &v1alpha1.Environment{Up: "exit 1\n", Down: "echo down ran > down.out\nexit 2\n"}
+	e := &v1alpha1.EnvironmentSpec{Up: "exit 1\n", Down: "echo down ran > down.out\nexit 2\n"}
 	if _, err := g.r.Up(context.Background(), g.ws, task(e, nil)); err == nil {
 		t.Fatal("Up succeeded")
 	}
@@ -270,7 +270,7 @@ func TestDownTimeout(t *testing.T) {
 	t.Parallel()
 	g := newRig(t)
 	g.r.o.DownTimeout = 200 * time.Millisecond
-	if _, err := g.r.Up(context.Background(), g.ws, task(&v1alpha1.Environment{Down: "sleep 30\n"}, nil)); err != nil {
+	if _, err := g.r.Up(context.Background(), g.ws, task(&v1alpha1.EnvironmentSpec{Down: "sleep 30\n"}, nil)); err != nil {
 		t.Fatal(err)
 	}
 	start := time.Now()
@@ -285,7 +285,7 @@ func TestReadyTimeout(t *testing.T) {
 	t.Parallel()
 	g := newRig(t)
 	ok, down := server(t, http.StatusNoContent), server(t, http.StatusServiceUnavailable)
-	e := &v1alpha1.Environment{Up: "true\n", Ready: &v1alpha1.ReadyCheck{HTTP: []string{ok.URL, down.URL + "/health"}, Timeout: "5m"}}
+	e := &v1alpha1.EnvironmentSpec{Up: "true\n", Ready: &v1alpha1.ReadyCheck{HTTP: []string{ok.URL, down.URL + "/health"}, Timeout: "5m"}}
 	done := make(chan error, 1)
 	go func() {
 		_, err := g.r.Up(context.Background(), g.ws, task(e, nil))
@@ -322,7 +322,7 @@ func TestCancelKillsTheGroup(t *testing.T) {
 	t.Parallel()
 	g := newRig(t)
 	pidFile := filepath.Join(g.ws.Root, "child.pid")
-	e := &v1alpha1.Environment{Up: "sleep 60 &\necho $! > child.pid\nwait\n"}
+	e := &v1alpha1.EnvironmentSpec{Up: "sleep 60 &\necho $! > child.pid\nwait\n"}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -364,7 +364,7 @@ func TestUpLeavesABackgroundCommand(t *testing.T) {
 	t.Parallel()
 	g := newRig(t)
 	g.r.grace = 50 * time.Millisecond
-	e := &v1alpha1.Environment{Up: "(sleep 1; echo late output; echo alive > bg.out) &\necho up done\n"}
+	e := &v1alpha1.EnvironmentSpec{Up: "(sleep 1; echo late output; echo alive > bg.out) &\necho up done\n"}
 	start := time.Now()
 	if _, err := g.r.Up(context.Background(), g.ws, task(e, nil)); err != nil {
 		t.Fatal(err)
@@ -392,7 +392,7 @@ func TestLogCap(t *testing.T) {
 	t.Parallel()
 	g := newRig(t)
 	g.r.maxLog = 64 << 10
-	e := &v1alpha1.Environment{Up: "for i in $(seq 1 10000); do echo 'a line of output'; done\n"}
+	e := &v1alpha1.EnvironmentSpec{Up: "for i in $(seq 1 10000); do echo 'a line of output'; done\n"}
 	if _, err := g.r.Up(context.Background(), g.ws, task(e, nil)); err != nil {
 		t.Fatal(err)
 	}

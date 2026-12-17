@@ -75,7 +75,7 @@
       "additionalProperties": false,
       "type": "object"
     },
-    "Environment": {
+    "EnvironmentSpec": {
       "properties": {
         "versions": {
           "$ref": "#/$defs/VersionSource"
@@ -478,7 +478,10 @@
           "type": "boolean"
         },
         "environment": {
-          "$ref": "#/$defs/Environment"
+          "$ref": "#/$defs/EnvironmentSpec"
+        },
+        "environmentRef": {
+          "type": "string"
         }
       },
       "additionalProperties": false,

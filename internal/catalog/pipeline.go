@@ -27,15 +27,17 @@ type Pipeline struct {
 
 // PipelineRule is one effective rule.
 type PipelineRule struct {
-	Name     string   `json:"name"`
-	Pack     string   `json:"pack,omitzero"`
-	File     string   `json:"file,omitzero"`
-	Line     int      `json:"line,omitzero"`
-	On       []string `json:"on"`
-	Except   []string `json:"except,omitzero"`
-	Where    string   `json:"where,omitzero"`
-	Priority int      `json:"priority"`
-	Final    bool     `json:"final"`
+	Name   string   `json:"name"`
+	Pack   string   `json:"pack,omitzero"`
+	File   string   `json:"file,omitzero"`
+	Line   int      `json:"line,omitzero"`
+	On     []string `json:"on"`
+	Except []string `json:"except,omitzero"`
+	Where  string   `json:"where,omitzero"`
+	// Phase is the rule's phase, or the phase whose band holds its priority.
+	Phase    v1alpha1.Phase `json:"phase"`
+	Priority int            `json:"priority"`
+	Final    bool           `json:"final"`
 	// Gate is a final rule with no actions: it only stops the rules after it.
 	Gate    bool             `json:"gate"`
 	Params  map[string]any   `json:"params,omitzero"`
@@ -299,7 +301,7 @@ func (b *pipelineBuilder) rule(r *EffectiveRule, from string) PipelineRule {
 	pr := PipelineRule{
 		Name: r.Name, Pack: r.Rule.Metadata.Labels["pack"], File: src.File, Line: src.Line,
 		On: eventStrings(s.On), Except: eventStrings(s.Except), Where: strings.TrimSpace(s.Where),
-		Priority: s.Priority, Final: s.Final, Gate: s.Final && len(s.Actions) == 0,
+		Phase: s.EffectivePhase(), Priority: s.Priority, Final: s.Final, Gate: s.Final && len(s.Actions) == 0,
 		Params: r.Params, Actions: []PipelineAction{}, From: from,
 	}
 	if len(pr.Except) == 0 {

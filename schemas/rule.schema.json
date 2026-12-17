@@ -502,6 +502,12 @@
         "where": {
           "type": "string"
         },
+        "vars": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
         "params": {
           "additionalProperties": true,
           "type": "object"
@@ -511,6 +517,15 @@
             "$ref": "#/$defs/Action"
           },
           "type": "array"
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "gate",
+            "record",
+            "act",
+            "notify"
+          ]
         },
         "priority": {
           "type": "integer"

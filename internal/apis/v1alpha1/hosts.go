@@ -162,8 +162,12 @@ func extendHostListSchema(s *jsonschema.Schema, field string) {
 	}
 }
 
-// Validate checks the environment (Environment.Validate).
+// Validate checks the environment (EnvironmentSpec.Validate), and that environment and
+// environmentRef aren't both set.
 func (w *Workspace) Validate() error {
+	if w.Environment != nil && w.EnvironmentRef != "" {
+		return &ValidationError{Field: "environmentRef", Message: "environmentRef excludes environment: set one of them", Err: ErrEnvRefAndInline}
+	}
 	if w.Environment != nil {
 		if err := w.Environment.Validate(); err != nil {
 			return prefixField("environment", err)
@@ -172,7 +176,7 @@ func (w *Workspace) Validate() error {
 	return nil
 }
 
-// Validate checks the task's environment (Environment.Validate), versions (validateVersions)
+// Validate checks the task's environment (EnvironmentSpec.Validate), versions (validateVersions)
 // and limits (Limits.Validate).
 func (t *Task) Validate() error {
 	if env := t.Spec.Environment; env != nil {

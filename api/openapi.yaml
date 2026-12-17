@@ -1273,11 +1273,13 @@ paths:
         The stored event and the work item view the rule controller evaluated it against (the
         item's links, state, counters, observations and runs, before the event's decisions):
         a `factory rules test` case's `event.json` and `workitem.json`, which
-        `factory rules fixture` writes. The view is recorded when the event is processed, so
-        an event processed by an older dispatcher, or for no work item (no rule fires for it),
-        answers `409 fixture-not-recorded`. The event's facts carry the provider's text as it
-        sent it. A UI session must belong to the `maintainers` Group; the CLI token is a full
-        admin.
+        `factory rules fixture` writes. The view is stored for every event evaluated against a
+        work item, whether or not a rule fired, and kept with the event's processed mark.
+        There is none, `409 fixture-not-recorded`, when the event had no work item, the item
+        was closed or deleted, or an older dispatcher processed it; and none, `409
+        fixture-too-large`, when the view was over 64 KiB. The event's facts carry the
+        provider's text as it sent it. A UI session must belong to the `maintainers` Group;
+        the CLI token is a full admin.
       security:
         - uiSession: []
         - cliToken: []
@@ -1918,7 +1920,7 @@ components:
     CatalogKind:
       type: string
       description: A config kind.
-      enum: [Provider, Group, Template, Rule, RuleSet, TaskSpec, Queue, Pool]
+      enum: [Provider, Group, Template, Rule, RuleSet, TaskSpec, Environment, Queue, Pool]
     CatalogObject:
       description: One config object, by kind.
       oneOf:
@@ -1928,6 +1930,7 @@ components:
         - $ref: '#/components/schemas/Rule'
         - $ref: '#/components/schemas/RuleSet'
         - $ref: '#/components/schemas/TaskSpec'
+        - $ref: '#/components/schemas/Environment'
         - $ref: '#/components/schemas/Queue'
         - $ref: '#/components/schemas/Pool'
       discriminator:
@@ -1939,6 +1942,7 @@ components:
           Rule: '#/components/schemas/Rule'
           RuleSet: '#/components/schemas/RuleSet'
           TaskSpec: '#/components/schemas/TaskSpec'
+          Environment: '#/components/schemas/Environment'
           Queue: '#/components/schemas/Queue'
           Pool: '#/components/schemas/Pool'
 
@@ -2638,9 +2642,10 @@ components:
         rules:
           type: array
           description: |
-            The effective rules, with the rules of the RuleSets whose scope and providers overlap
-            this one's (`from`), in evaluation order: priority (highest first), then RuleSet name,
-            then rule name.
+            The effective rules, with those of its base RuleSets (`from`: another RuleSet with
+            overlapping providers that selects a gate, a final rule on every event, and whose
+            scope covers this one's), in evaluation order: phase and priority (highest first),
+            then RuleSet order, then RuleSet name, then rule name.
           items:
             $ref: '#/components/schemas/PipelineRule'
         taskSpecs:
@@ -2657,10 +2662,28 @@ components:
           description: The state machine, by key.
           items:
             $ref: '#/components/schemas/PipelineStateKey'
+        alsoEvaluated:
+          type: array
+          description: |
+            The other RuleSets whose scope and providers overlap this one's and that aren't its
+            base: the engine evaluates their rules on the same events too, but they are drawn
+            as one entry each, not rule by rule. By RuleSet order, then name.
+          items:
+            $ref: '#/components/schemas/PipelineAlsoEvaluated'
+    PipelineAlsoEvaluated:
+      type: object
+      description: Another flow RuleSet evaluated on this pipeline's events.
+      required: [ruleSet, rules]
+      properties:
+        ruleSet:
+          type: string
+        rules:
+          type: integer
+          description: How many effective rules it has.
     PipelineRule:
       type: object
       description: One effective rule of a pipeline, after params merge and substitution.
-      required: [name, on, priority, final, gate, actions]
+      required: [name, on, phase, priority, final, gate, actions]
       properties:
         name:
           type: string
@@ -2682,8 +2705,13 @@ components:
         where:
           type: string
           description: The where as written.
+        phase:
+          type: string
+          enum: [gate, record, act, notify]
+          description: The rule's phase, or the phase whose band holds its priority.
         priority:
           type: integer
+          description: The priority the rule is ordered by, its phase's default when it sets none.
         final:
           type: boolean
         gate:
@@ -2705,9 +2733,9 @@ components:
         from:
           type: string
           description: |
-            The RuleSet the rule belongs to, when it is another RuleSet's rule whose scope and
-            providers overlap this one's: the engine evaluates it on the same work items, in
-            the same list. Absent for the pipeline's own rules.
+            The RuleSet the rule belongs to, when it is a base RuleSet's rule (see `rules`):
+            the engine evaluates it on the same work items, in the same list. Absent for the
+            pipeline's own rules.
     PipelineAction:
       type: object
       description: One action of a rule, with the fields a reader needs.
@@ -3796,7 +3824,31 @@ components:
       x-go-type: v1alpha1.Environment
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: 'Environment is what a task''s workspace brings up before the harness runs (P1 §4): plain commands run as root inside the task''s VM workspace, which has its own Docker.'
+      description: Environment is a named workspace environment that TaskSpecs share by workspace.environmentRef instead of each repeating it.
+      type: object
+      required:
+        - kind
+        - metadata
+        - spec
+      properties:
+        apiVersion:
+          type: string
+          enum:
+            - factory.ccf.dev/v1alpha1
+        kind:
+          type: string
+          enum:
+            - Environment
+        metadata:
+          $ref: '#/components/schemas/ObjectMeta'
+        spec:
+          $ref: '#/components/schemas/EnvironmentSpec'
+      additionalProperties: false
+    EnvironmentSpec:
+      x-go-type: v1alpha1.EnvironmentSpec
+      x-go-type-import:
+        path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
+      description: 'EnvironmentSpec is what a task''s workspace brings up before the harness runs: plain commands run as root inside the task''s VM workspace, which has its own Docker.'
       type: object
       properties:
         versions:
@@ -5215,6 +5267,11 @@ components:
           additionalProperties: true
         budget:
           $ref: '#/components/schemas/Budget'
+        order:
+          description: |-
+            Order breaks ties between RuleSets: rules of equal priority are evaluated in the
+            order of their RuleSets' order, lowest first, then by RuleSet name. Default 0.
+          type: integer
         stateKeys:
           description: StateKeys, when declared, are the only keys `set` may write.
           type: array
@@ -5276,6 +5333,13 @@ components:
         where:
           description: Where is CEL over event, actor, item, run, approval, provider, params, now.
           type: string
+        vars:
+          description: |-
+            Vars are named CEL expressions over the same variables as where, usable as
+            vars.<name> in where and in "=" action values. A var can't use another var.
+          type: object
+          additionalProperties:
+            type: string
         params:
           type: object
           additionalProperties: true
@@ -5283,7 +5347,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Action'
+        phase:
+          description: |-
+            Phase places the rule in the evaluation order: gate, record, act, then notify. Each
+            phase is a band of priorities (PhaseBand); without a priority, the rule gets the band's
+            default.
+          type: string
+          enum:
+            - gate
+            - record
+            - act
+            - notify
         priority:
+          description: |-
+            Priority orders rules, highest first: with a phase, within the phase's band (0 is unset);
+            without one, as it is.
           type: integer
         final:
           type: boolean
@@ -5678,7 +5756,7 @@ components:
         output:
           $ref: '#/components/schemas/OutputSpec'
         environment:
-          $ref: '#/components/schemas/Environment'
+          $ref: '#/components/schemas/EnvironmentSpec'
         versions:
           description: |-
             Versions are the environment's component versions, resolved at compile time from
@@ -6053,6 +6131,11 @@ components:
             repos are public: they are cloned anonymously and get no read-only token.
           type: boolean
         environment:
-          $ref: '#/components/schemas/Environment'
+          $ref: '#/components/schemas/EnvironmentSpec'
+        environmentRef:
+          description: |-
+            EnvironmentRef names a catalog Environment to use as environment, which it excludes.
+            The catalog loader resolves it, so the Task is the same as with the environment inline.
+          type: string
       additionalProperties: false
     # ---- END GENERATED ------------------------------------------------------------------------

@@ -115,7 +115,7 @@ func TestPipelinesRoundTrip(t *testing.T) {
 		RuleSet: "rs", File: "rulesets/rs.yaml", Events: []string{"issue.opened", "*"},
 		Rules: []catalog.PipelineRule{{
 			Name: "r", Pack: "p", File: "rules/r.yaml", Line: 3, On: []string{"*"}, Except: []string{"issue.closed"},
-			Where: "item.count('work') < 3", Priority: 10, Final: true, Gate: true, Params: map[string]any{"k": "v"},
+			Where: "item.count('work') < 3", Phase: "gate", Priority: 1000, Final: true, Gate: true, Params: map[string]any{"k": "v"},
 			Actions: []catalog.PipelineAction{{
 				Type: "dispatch", Summary: "dispatch work", TaskSpec: "work", Queue: "q", Inputs: map[string]any{"in": "x"},
 				Set: map[string]any{"s": "y"}, Template: "t", Op: "comment",

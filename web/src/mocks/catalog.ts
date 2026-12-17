@@ -297,6 +297,7 @@ const DIRS: Record<CatalogObject['kind'], string> = {
   RuleSet: 'rulesets',
   Rule: 'rules',
   TaskSpec: 'taskspecs',
+  Environment: 'environments',
   Queue: 'queues',
   Pool: 'pools',
 };
@@ -377,6 +378,7 @@ export function validateDrafts(
         file: d.path,
         on: o.spec.on ?? [],
         where: o.spec.where,
+        phase: o.spec.phase ?? 'act',
         priority: o.spec.priority ?? 0,
         final: !!o.spec.final,
         gate: !!o.spec.final && !o.spec.actions?.length,

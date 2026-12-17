@@ -1,0 +1,13 @@
+# A shared environment (catalog-next D16b): the workspace.environment of p1-01-taskspec.yaml as
+# an Environment, which TaskSpecs name with workspace.environmentRef.
+kind: Environment
+metadata: { name: local-dev-showcase }
+spec:
+  versions: { from: train, input: train }
+  setup: |
+    corepack enable
+  up: |
+    make -C /work/ro/local-dev todo-agent-env
+  exposes: { FACTORY_STACK_URL: "http://localhost:8000" }
+  ready: { http: ["http://localhost:8000/"], timeout: 20m }
+  egress: { mode: deny-by-default, allow: [registry.npmjs.org] }

@@ -129,19 +129,22 @@ func (e CatalogFileKind) Valid() bool {
 
 // Defines values for CatalogKind.
 const (
-	CatalogKindGroup    CatalogKind = "Group"
-	CatalogKindPool     CatalogKind = "Pool"
-	CatalogKindProvider CatalogKind = "Provider"
-	CatalogKindQueue    CatalogKind = "Queue"
-	CatalogKindRule     CatalogKind = "Rule"
-	CatalogKindRuleSet  CatalogKind = "RuleSet"
-	CatalogKindTaskSpec CatalogKind = "TaskSpec"
-	CatalogKindTemplate CatalogKind = "Template"
+	CatalogKindEnvironment CatalogKind = "Environment"
+	CatalogKindGroup       CatalogKind = "Group"
+	CatalogKindPool        CatalogKind = "Pool"
+	CatalogKindProvider    CatalogKind = "Provider"
+	CatalogKindQueue       CatalogKind = "Queue"
+	CatalogKindRule        CatalogKind = "Rule"
+	CatalogKindRuleSet     CatalogKind = "RuleSet"
+	CatalogKindTaskSpec    CatalogKind = "TaskSpec"
+	CatalogKindTemplate    CatalogKind = "Template"
 )
 
 // Valid indicates whether the value is a known member of the CatalogKind enum.
 func (e CatalogKind) Valid() bool {
 	switch e {
+	case CatalogKindEnvironment:
+		return true
 	case CatalogKindGroup:
 		return true
 	case CatalogKindPool:
@@ -295,6 +298,30 @@ func (e PipelineEdgeKind) Valid() bool {
 	case PipelineEdgeKindOutcome:
 		return true
 	case PipelineEdgeKindTrigger:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PipelineRulePhase.
+const (
+	PipelineRulePhaseAct    PipelineRulePhase = "act"
+	PipelineRulePhaseGate   PipelineRulePhase = "gate"
+	PipelineRulePhaseNotify PipelineRulePhase = "notify"
+	PipelineRulePhaseRecord PipelineRulePhase = "record"
+)
+
+// Valid indicates whether the value is a known member of the PipelineRulePhase enum.
+func (e PipelineRulePhase) Valid() bool {
+	switch e {
+	case PipelineRulePhaseAct:
+		return true
+	case PipelineRulePhaseGate:
+		return true
+	case PipelineRulePhaseNotify:
+		return true
+	case PipelineRulePhaseRecord:
 		return true
 	default:
 		return false
@@ -587,7 +614,11 @@ type CatalogObjectRef struct {
 // CatalogPipeline One RuleSet as a pipeline. Node ids in `edges` are `event:<type>` (`event:*` for a
 // wildcard rule's events), `rule:<name>` and `taskspec:<name>`.
 type CatalogPipeline struct {
-	Edges []PipelineEdge `json:"edges"`
+	// AlsoEvaluated The other RuleSets whose scope and providers overlap this one's and that aren't its
+	// base: the engine evaluates their rules on the same events too, but they are drawn
+	// as one entry each, not rule by rule. By RuleSet order, then name.
+	AlsoEvaluated []PipelineAlsoEvaluated `json:"alsoEvaluated,omitempty"`
+	Edges         []PipelineEdge          `json:"edges"`
 
 	// Events The event types the rules listen on, `*` for a wildcard rule, in vocabulary order.
 	Events []string `json:"events"`
@@ -596,9 +627,10 @@ type CatalogPipeline struct {
 	File    *string `json:"file,omitempty"`
 	RuleSet string  `json:"ruleSet"`
 
-	// Rules The effective rules, with the rules of the RuleSets whose scope and providers overlap
-	// this one's (`from`), in evaluation order: priority (highest first), then RuleSet name,
-	// then rule name.
+	// Rules The effective rules, with those of its base RuleSets (`from`: another RuleSet with
+	// overlapping providers that selects a gate, a final rule on every event, and whose
+	// scope covers this one's), in evaluation order: phase and priority (highest first),
+	// then RuleSet order, then RuleSet name, then rule name.
 	Rules []PipelineRule `json:"rules"`
 
 	// State The state machine, by key.
@@ -859,7 +891,7 @@ type EnrollmentRequest struct {
 	Ttl *v1alpha1.Duration `json:"ttl,omitempty"`
 }
 
-// Environment Environment is what a task's workspace brings up before the harness runs (P1 §4): plain commands run as root inside the task's VM workspace, which has its own Docker.
+// Environment Environment is a named workspace environment that TaskSpecs share by workspace.environmentRef instead of each repeating it.
 type Environment = v1alpha1.Environment
 
 // EnvironmentLogUpload Where the environment log was stored.
@@ -867,6 +899,9 @@ type EnvironmentLogUpload struct {
 	Bytes             int64  `json:"bytes"`
 	EnvironmentLogRef string `json:"environmentLogRef"`
 }
+
+// EnvironmentSpec EnvironmentSpec is what a task's workspace brings up before the harness runs: plain commands run as root inside the task's VM workspace, which has its own Docker.
+type EnvironmentSpec = v1alpha1.EnvironmentSpec
 
 // Evaluation What the rule engine decided for an event (internal/rules Evaluation).
 type Evaluation struct {
@@ -1153,6 +1188,14 @@ type PipelineAction struct {
 	Type string `json:"type"`
 }
 
+// PipelineAlsoEvaluated Another flow RuleSet evaluated on this pipeline's events.
+type PipelineAlsoEvaluated struct {
+	RuleSet string `json:"ruleSet"`
+
+	// Rules How many effective rules it has.
+	Rules int `json:"rules"`
+}
+
 // PipelineEdge One edge: `trigger` (event → rule), `dispatch` (rule → TaskSpec) or `outcome`
 // (TaskSpec → a rule whose where reads that TaskSpec's runs).
 type PipelineEdge struct {
@@ -1186,9 +1229,9 @@ type PipelineRule struct {
 	File   *string           `json:"file,omitempty"`
 	Final  bool              `json:"final"`
 
-	// From The RuleSet the rule belongs to, when it is another RuleSet's rule whose scope and
-	// providers overlap this one's: the engine evaluates it on the same work items, in
-	// the same list. Absent for the pipeline's own rules.
+	// From The RuleSet the rule belongs to, when it is a base RuleSet's rule (see `rules`):
+	// the engine evaluates it on the same work items, in the same list. Absent for the
+	// pipeline's own rules.
 	From *string `json:"from,omitempty"`
 
 	// Gate A final rule with no actions, which only stops the rules after it (closed-gate).
@@ -1201,12 +1244,20 @@ type PipelineRule struct {
 	Pack *string `json:"pack,omitempty"`
 
 	// Params The params after the RuleSet's defaults and overrides.
-	Params   map[string]interface{} `json:"params,omitempty"`
-	Priority int                    `json:"priority"`
+	Params map[string]interface{} `json:"params,omitempty"`
+
+	// Phase The rule's phase, or the phase whose band holds its priority.
+	Phase PipelineRulePhase `json:"phase"`
+
+	// Priority The priority the rule is ordered by, its phase's default when it sets none.
+	Priority int `json:"priority"`
 
 	// Where The where as written.
 	Where *string `json:"where,omitempty"`
 }
+
+// PipelineRulePhase The rule's phase, or the phase whose band holds its priority.
+type PipelineRulePhase string
 
 // PipelineStateKey One state key of a pipeline's work items.
 type PipelineStateKey struct {
@@ -2115,6 +2166,34 @@ func (t *CatalogObject) MergeTaskSpec(v TaskSpec) error {
 	return err
 }
 
+// AsEnvironment returns the union data inside the CatalogObject as a Environment
+func (t CatalogObject) AsEnvironment() (Environment, error) {
+	var body Environment
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromEnvironment overwrites any union data inside the CatalogObject as the provided Environment
+func (t *CatalogObject) FromEnvironment(v Environment) error {
+	v.Kind = "Environment"
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeEnvironment performs a merge with any union data inside the CatalogObject, using the provided Environment
+func (t *CatalogObject) MergeEnvironment(v Environment) error {
+	v.Kind = "Environment"
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 // AsQueue returns the union data inside the CatalogObject as a Queue
 func (t CatalogObject) AsQueue() (Queue, error) {
 	var body Queue
@@ -2185,6 +2264,8 @@ func (t CatalogObject) ValueByDiscriminator() (interface{}, error) {
 		return nil, err
 	}
 	switch discriminator {
+	case "Environment":
+		return t.AsEnvironment()
 	case "Group":
 		return t.AsGroup()
 	case "Pool":

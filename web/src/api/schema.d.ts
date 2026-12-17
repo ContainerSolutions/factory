@@ -784,11 +784,13 @@ export interface paths {
          * @description The stored event and the work item view the rule controller evaluated it against (the
          *     item's links, state, counters, observations and runs, before the event's decisions):
          *     a `factory rules test` case's `event.json` and `workitem.json`, which
-         *     `factory rules fixture` writes. The view is recorded when the event is processed, so
-         *     an event processed by an older dispatcher, or for no work item (no rule fires for it),
-         *     answers `409 fixture-not-recorded`. The event's facts carry the provider's text as it
-         *     sent it. A UI session must belong to the `maintainers` Group; the CLI token is a full
-         *     admin.
+         *     `factory rules fixture` writes. The view is stored for every event evaluated against a
+         *     work item, whether or not a rule fired, and kept with the event's processed mark.
+         *     There is none, `409 fixture-not-recorded`, when the event had no work item, the item
+         *     was closed or deleted, or an older dispatcher processed it; and none, `409
+         *     fixture-too-large`, when the view was over 64 KiB. The event's facts carry the
+         *     provider's text as it sent it. A UI session must belong to the `maintainers` Group;
+         *     the CLI token is a full admin.
          */
         get: operations["getEventFixture"];
         put?: never;
@@ -1086,9 +1088,9 @@ export interface components {
          * @description A config kind.
          * @enum {string}
          */
-        CatalogKind: "Provider" | "Group" | "Template" | "Rule" | "RuleSet" | "TaskSpec" | "Queue" | "Pool";
+        CatalogKind: "Provider" | "Group" | "Template" | "Rule" | "RuleSet" | "TaskSpec" | "Environment" | "Queue" | "Pool";
         /** @description One config object, by kind. */
-        CatalogObject: components["schemas"]["Provider"] | components["schemas"]["Group"] | components["schemas"]["Template"] | components["schemas"]["Rule"] | components["schemas"]["RuleSet"] | components["schemas"]["TaskSpec"] | components["schemas"]["Queue"] | components["schemas"]["Pool"];
+        CatalogObject: components["schemas"]["Provider"] | components["schemas"]["Group"] | components["schemas"]["Template"] | components["schemas"]["Rule"] | components["schemas"]["RuleSet"] | components["schemas"]["TaskSpec"] | components["schemas"]["Environment"] | components["schemas"]["Queue"] | components["schemas"]["Pool"];
         /** @description The agent's pool, host and offer. The credentials travel in the security headers. */
         RegisterAgentRequest: {
             /** @description The Pool to join. */
@@ -1495,9 +1497,10 @@ export interface components {
             /** @description The event types the rules listen on, `*` for a wildcard rule, in vocabulary order. */
             events: string[];
             /**
-             * @description The effective rules, with the rules of the RuleSets whose scope and providers overlap
-             *     this one's (`from`), in evaluation order: priority (highest first), then RuleSet name,
-             *     then rule name.
+             * @description The effective rules, with those of its base RuleSets (`from`: another RuleSet with
+             *     overlapping providers that selects a gate, a final rule on every event, and whose
+             *     scope covers this one's), in evaluation order: phase and priority (highest first),
+             *     then RuleSet order, then RuleSet name, then rule name.
              */
             rules: components["schemas"]["PipelineRule"][];
             /** @description The TaskSpecs the rules dispatch or read the runs of, by name. */
@@ -1505,6 +1508,18 @@ export interface components {
             edges: components["schemas"]["PipelineEdge"][];
             /** @description The state machine, by key. */
             state: components["schemas"]["PipelineStateKey"][];
+            /**
+             * @description The other RuleSets whose scope and providers overlap this one's and that aren't its
+             *     base: the engine evaluates their rules on the same events too, but they are drawn
+             *     as one entry each, not rule by rule. By RuleSet order, then name.
+             */
+            alsoEvaluated?: components["schemas"]["PipelineAlsoEvaluated"][];
+        };
+        /** @description Another flow RuleSet evaluated on this pipeline's events. */
+        PipelineAlsoEvaluated: {
+            ruleSet: string;
+            /** @description How many effective rules it has. */
+            rules: number;
         };
         /** @description One effective rule of a pipeline, after params merge and substitution. */
         PipelineRule: {
@@ -1517,6 +1532,12 @@ export interface components {
             except?: string[];
             /** @description The where as written. */
             where?: string;
+            /**
+             * @description The rule's phase, or the phase whose band holds its priority.
+             * @enum {string}
+             */
+            phase: "gate" | "record" | "act" | "notify";
+            /** @description The priority the rule is ordered by, its phase's default when it sets none. */
             priority: number;
             final: boolean;
             /** @description A final rule with no actions, which only stops the rules after it (closed-gate). */
@@ -1529,9 +1550,9 @@ export interface components {
             /** @description Loop caps read from the where (`item.count('<taskSpec>') < max`). */
             caps?: components["schemas"]["PipelineLoopCap"][];
             /**
-             * @description The RuleSet the rule belongs to, when it is another RuleSet's rule whose scope and
-             *     providers overlap this one's: the engine evaluates it on the same work items, in
-             *     the same list. Absent for the pipeline's own rules.
+             * @description The RuleSet the rule belongs to, when it is a base RuleSet's rule (see `rules`):
+             *     the engine evaluates it on the same work items, in the same list. Absent for the
+             *     pipeline's own rules.
              */
             from?: string;
         };
@@ -2046,8 +2067,20 @@ export interface components {
              */
             allow?: string[];
         };
-        /** @description Environment is what a task's workspace brings up before the harness runs (P1 §4): plain commands run as root inside the task's VM workspace, which has its own Docker. */
+        /** @description Environment is a named workspace environment that TaskSpecs share by workspace.environmentRef instead of each repeating it. */
         Environment: {
+            /** @enum {string} */
+            apiVersion?: "factory.ccf.dev/v1alpha1";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "Environment";
+            metadata: components["schemas"]["ObjectMeta"];
+            spec: components["schemas"]["EnvironmentSpec"];
+        };
+        /** @description EnvironmentSpec is what a task's workspace brings up before the harness runs: plain commands run as root inside the task's VM workspace, which has its own Docker. */
+        EnvironmentSpec: {
             versions?: components["schemas"]["VersionSource"];
             /**
              * @description Setup runs first (install tools the base image lacks); Up brings the environment up;
@@ -2639,6 +2672,11 @@ export interface components {
                 [key: string]: unknown;
             };
             budget?: components["schemas"]["Budget"];
+            /**
+             * @description Order breaks ties between RuleSets: rules of equal priority are evaluated in the
+             *     order of their RuleSets' order, lowest first, then by RuleSet name. Default 0.
+             */
+            order?: number;
             /** @description StateKeys, when declared, are the only keys `set` may write. */
             stateKeys?: string[];
             /**
@@ -2672,10 +2710,28 @@ export interface components {
             except?: components["schemas"]["EventType"][];
             /** @description Where is CEL over event, actor, item, run, approval, provider, params, now. */
             where?: string;
+            /**
+             * @description Vars are named CEL expressions over the same variables as where, usable as
+             *     vars.<name> in where and in "=" action values. A var can't use another var.
+             */
+            vars?: {
+                [key: string]: string;
+            };
             params?: {
                 [key: string]: unknown;
             };
             actions: components["schemas"]["Action"][];
+            /**
+             * @description Phase places the rule in the evaluation order: gate, record, act, then notify. Each
+             *     phase is a band of priorities (PhaseBand); without a priority, the rule gets the band's
+             *     default.
+             * @enum {string}
+             */
+            phase?: "gate" | "record" | "act" | "notify";
+            /**
+             * @description Priority orders rules, highest first: with a phase, within the phase's band (0 is unset);
+             *     without one, as it is.
+             */
             priority?: number;
             final?: boolean;
             debounce?: components["schemas"]["Debounce"];
@@ -2838,7 +2894,7 @@ export interface components {
             effects?: components["schemas"]["EffectsPolicy"];
             limits?: components["schemas"]["Limits"];
             output?: components["schemas"]["OutputSpec"];
-            environment?: components["schemas"]["Environment"];
+            environment?: components["schemas"]["EnvironmentSpec"];
             /**
              * @description Versions are the environment's component versions, resolved at compile time from
              *     environment.versions (component name -> version). The workspace runtime exports each as
@@ -3008,7 +3064,12 @@ export interface components {
              *     repos are public: they are cloned anonymously and get no read-only token.
              */
             publicReads?: boolean;
-            environment?: components["schemas"]["Environment"];
+            environment?: components["schemas"]["EnvironmentSpec"];
+            /**
+             * @description EnvironmentRef names a catalog Environment to use as environment, which it excludes.
+             *     The catalog loader resolves it, so the Task is the same as with the environment inline.
+             */
+            environmentRef?: string;
         };
     };
     responses: {

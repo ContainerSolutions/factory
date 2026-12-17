@@ -23,6 +23,7 @@
             "pr.reopened"
           ],
           "where": "has(item.state.lifecycle) && item.state.lifecycle == 'closed'",
+          "phase": "gate",
           "priority": 1000,
           "final": true,
           "gate": true,
@@ -37,6 +38,7 @@
             "issue.opened"
           ],
           "where": "actor.tier == 'maintainer' && event.repo == params.docsRepo",
+          "phase": "act",
           "priority": 0,
           "final": false,
           "gate": false,
@@ -68,6 +70,7 @@
             "factory.run.completed"
           ],
           "where": "run.spec == 'docs-review' && run.inputs.target == 'stack' && run.outcome == 'changes-requested' && item.count('docs-review') < 3",
+          "phase": "act",
           "priority": 0,
           "final": false,
           "gate": false,
