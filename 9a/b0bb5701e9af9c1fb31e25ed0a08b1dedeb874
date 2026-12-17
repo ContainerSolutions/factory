@@ -1,0 +1,2 @@
+lisa-addressed:
+Fixed on #312 (9ab0bb57): loop caps on event-triggered edges (capsSuffix) + TestPipelines case + PIPELINES.md regenerated (thread PRRT_kwDOVK0lgs7FlpvE); README explains on: ["*"] + except; LLD corrects intake claim (pr.checks.completed now DropNoRule unless linked); catalog.IsObjectFile predicate used by classify.
