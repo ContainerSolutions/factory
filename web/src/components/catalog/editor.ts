@@ -184,6 +184,8 @@ function render(docs: Document.Parsed[]): string {
   return docs.map((d) => d.toString(OUT)).join('');
 }
 
+const MAX_CELLS = 4_000_000;
+
 /** `[ a, b ]` → `[a, b]` outside quotes: the catalog writes flow sequences unpadded, flow maps padded. */
 export function unpadSeqs(line: string): string {
   let out = '';
@@ -221,10 +223,11 @@ export function mergeLines(
   const o = original.split('\n');
   const b = before.split('\n');
   const a = after.split('\n');
-  if (o.length !== b.length) return after;
-  // Longest common subsequence of b and a, by suffix lengths.
   const n = b.length;
   const m = a.length;
+  // A table past MAX_CELLS (a file of thousands of lines) costs more than the styling saves.
+  if (o.length !== n || n * m > MAX_CELLS) return after;
+  // Longest common subsequence of b and a, by suffix lengths.
   const lcs = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
   for (let i = n - 1; i >= 0; i--)
     for (let j = m - 1; j >= 0; j--)

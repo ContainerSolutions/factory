@@ -81,6 +81,14 @@ describe('the editor model', () => {
       "x: [a, '[ b ]'] # [ c ]",
     );
     expect(mergeLines('a\nb', 'a', 'z')).toBe('z');
+    const big = Array.from({ length: 2001 }, (_, i) => `k${i}: v`).join('\n');
+    // Past the table's bound the serialized file comes back, its styling and all.
+    expect(
+      mergeLines(big.replace('k0: v', 'k0:  v'), big, `${big}\nx: y`),
+    ).toBe(`${big}\nx: y`);
+    expect(mergeLines('k0:  v\nk1: v', 'k0: v\nk1: v', 'k0: v\nk1: w')).toBe(
+      'k0:  v\nk1: w',
+    );
   });
 
   it('adds and removes optional fields', () => {
