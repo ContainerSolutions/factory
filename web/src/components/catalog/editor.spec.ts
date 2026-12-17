@@ -54,6 +54,7 @@ describe('the editor model', () => {
       on: 'factory.run.completed',
       except: '',
       where: "run.spec == 'docs-review' && run.outcome == 'changes-requested'",
+      phase: '',
       priority: '10',
       final: false,
       params: '',

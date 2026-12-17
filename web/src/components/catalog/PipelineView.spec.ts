@@ -54,6 +54,12 @@ describe('PipelineView', () => {
         .findAll('[data-testid="pipeline-rule-phase"]')
         .map((c) => c.text().replace(/\s+/g, ' ')),
     ).toEqual(['gate 1000', 'act 0', 'act 0']);
+    // The drawing labels each rule box with its phase.
+    expect(
+      wrapper
+        .findAll('[data-node^="rule:"]')
+        .map((n) => n.get('[data-testid="rule-phase"]').text()),
+    ).toEqual(['gate', 'act', 'act']);
     expect(rows[1]!.findAll('td')[5]!.text()).toBe(
       'dispatch plan-epic on pocset plan = planning',
     );
@@ -141,6 +147,7 @@ describe('PipelineView, rules from another RuleSet', () => {
       'event',
       'rule',
       'final rule (gate)',
+      'GATE, RECORD, ACT, NOTIFY over a rule: its phase, the order rules run in',
       'TaskSpec',
       'dispatch, trigger or outcome',
       'loop back to an earlier rule',

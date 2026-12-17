@@ -14,6 +14,8 @@ export interface PlacedNode {
   final: boolean;
   /** Another RuleSet's rule, applied to this pipeline's work items: that RuleSet. */
   from?: string;
+  /** A rule's phase (gate, record, act, notify). */
+  phase?: string;
   layer: number;
   x: number;
   y: number;
@@ -81,6 +83,7 @@ export function layout(p: Pipeline): Layout {
     label: string,
     final = false,
     from?: string,
+    phase?: string,
   ) => {
     if (!nodes.has(id))
       nodes.set(id, {
@@ -89,6 +92,7 @@ export function layout(p: Pipeline): Layout {
         label,
         final,
         from,
+        phase,
         layer: -1,
         x: 0,
         y: 0,
@@ -99,7 +103,7 @@ export function layout(p: Pipeline): Layout {
   for (const e of p.events)
     add(`event:${e}`, 'event', e === '*' ? 'any event' : e);
   for (const r of p.rules)
-    add(`rule:${r.name}`, 'rule', r.name, r.final, r.from);
+    add(`rule:${r.name}`, 'rule', r.name, r.final, r.from, r.phase);
   for (const t of p.taskSpecs) add(`taskspec:${t.name}`, 'taskspec', t.name);
   for (const e of p.edges) {
     for (const id of [e.from, e.to]) {

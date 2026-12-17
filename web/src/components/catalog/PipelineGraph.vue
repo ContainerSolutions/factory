@@ -9,10 +9,11 @@ import {
 } from './pipeline';
 
 /**
- * A pipeline's flow as an SVG drawing: events (pills) → rules (boxes; final rules amber) →
- * TaskSpecs (double boxes) → outcomes on the edges → the next rules. Loops curve below. Another
- * RuleSet's rules (`from`) and their edges are grey and dotted, the RuleSet on hover. A legend
- * sits under the drawing. A rule is a button: clicking it emits `select` with its name.
+ * A pipeline's flow as an SVG drawing: events (pills) → rules (boxes, each with its phase above
+ * it; final rules amber) → TaskSpecs (double boxes) → outcomes on the edges → the next rules.
+ * Loops curve below. Another RuleSet's rules (`from`) and their edges are grey and dotted, the
+ * RuleSet on hover. A legend sits under the drawing. A rule is a button: clicking it emits
+ * `select` with its name.
  */
 const props = defineProps<{ pipeline: Pipeline }>();
 const emit = defineEmits<{ select: [rule: string] }>();
@@ -86,6 +87,9 @@ const legend: {
       rx: 3,
       cls: 'fill-amber-50 stroke-amber-500 dark:fill-amber-950 dark:stroke-amber-400',
     },
+  },
+  {
+    text: 'GATE, RECORD, ACT, NOTIFY over a rule: its phase, the order rules run in',
   },
   {
     text: 'TaskSpec',
@@ -203,6 +207,15 @@ function select(n: PlacedNode): void {
           class="fill-current font-mono text-[11px]"
         >
           {{ fit(n.label, 24) }}
+        </text>
+        <text
+          v-if="n.phase"
+          x="6"
+          y="-3"
+          class="fill-ccf-500 text-[9px] font-semibold uppercase dark:fill-ccf-400"
+          data-testid="rule-phase"
+        >
+          {{ n.phase }}
         </text>
         <text
           v-if="n.final"
