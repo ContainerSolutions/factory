@@ -17,7 +17,8 @@ import (
 // kill switch; design/02-architecture.md §Safety rails).
 const StopLabel = "factory:stop"
 
-// DefaultRunCap is the hard maximum of tasks per work item that no rule can override.
+// DefaultRunCap is the default maximum of tasks per work item (RuleOptions.RunCap, set by
+// `factory serve --run-cap`); no rule can override the cap.
 const DefaultRunCap = 20
 
 // Kill-switch scopes (the pause/resume command's target.scope).

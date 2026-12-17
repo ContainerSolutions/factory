@@ -55,6 +55,8 @@ type env struct {
 	dbn     *DebounceController
 	run     *RunController
 	wic     *WorkItemController
+	// runCap is the rule controller's RuleOptions.RunCap (zero: DefaultRunCap).
+	runCap int
 }
 
 func newEnv(t *testing.T) *env {
@@ -81,7 +83,8 @@ func (e *env) start() {
 	e.cache = NewObservationCache(e.conns, e.clk, 0)
 	cp := staticCatalog{e.cat}
 	var err error
-	e.rule, err = NewRuleController(e.st, cp, e.conns, RuleOptions{Clock: e.clk, Logger: discardLogger(), Cache: e.cache, UIBaseURL: "https://factory.test"})
+	e.rule, err = NewRuleController(e.st, cp, e.conns, RuleOptions{Clock: e.clk, Logger: discardLogger(), Cache: e.cache, UIBaseURL: "https://factory.test",
+		RunCap: e.runCap})
 	if err != nil {
 		e.t.Fatal(err)
 	}

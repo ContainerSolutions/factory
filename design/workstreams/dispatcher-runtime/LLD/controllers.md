@@ -155,7 +155,7 @@ The App installation check runs on every instance (Gustavo, 2026-10-28): it only
 - **Rails** belong to the rule controller (`storeRails`). They are built per evaluation and `Check` does no I/O.
   - Kill switch: the `factory:stop` label on any linked object, or `KillSwitches.Paused(scope, name)` for global, provider, queue or work item. The pause kill-switches come with RT-S2-T03's `pause`/`resume` command, which stores the flags; `StoreKillSwitches` (store-backed, internal kind `KillSwitch`) is the default since RT-S2-T03.
 - **Dry-run.** `RuleController.DryRun(ctx, event, workItem)` (RT-S2-T03) evaluates an event with the rule controller's view and real rails, applying and writing nothing; it backs `POST /catalog/dry-run`.
-  - Run cap: 20 tasks per item.
+  - Run cap: `RuleOptions.RunCap` tasks per item, every task it ever had (default `DefaultRunCap`, 20; `factory serve --run-cap` / `FACTORY_RUN_CAP` sets it, [api-server.md §factory serve](api-server.md#factory-serve)).
   - Single active run per TaskSpec. An allowed `cancel` frees its TaskSpec for a later `dispatch` in the same evaluation.
   - Budget: the queue's daily `BudgetCounter`. When it is spent the verdict is `Deferred{budget}`, and the Task is created Pending with that reason. RuleSet budgets aren't checked here, because `Rails.Check` gets no RuleSet: they are checked at lease time by the scheduler (RT-S2-T02).
   - Tasks the same event created don't count, so a retried reconcile reaches the same verdicts.
