@@ -110,7 +110,7 @@ const flow = computed(() =>
             v-for="(r, i) in pipeline.rules"
             :key="r.name"
             class="border-t border-ccf-100 align-top dark:border-ccf-800"
-            :class="r.from ? 'text-ccf-500 dark:text-ccf-500' : ''"
+            :class="r.from ? 'text-ccf-500 dark:text-ccf-400' : ''"
             :data-from="r.from"
           >
             <td class="py-1 pe-2">{{ i + 1 }}</td>
@@ -142,7 +142,9 @@ const flow = computed(() =>
             </td>
             <td class="py-1 pe-2" data-testid="pipeline-rule-phase">
               {{ r.phase }}
-              <span class="text-ccf-500">{{ r.priority }}</span>
+              <span class="text-ccf-500 dark:text-ccf-400">{{
+                r.priority
+              }}</span>
             </td>
             <td class="py-1 pe-2">
               <ul>

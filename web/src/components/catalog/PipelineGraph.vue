@@ -125,6 +125,14 @@ const legend: {
       dash: '3 2',
     },
   },
+  {
+    text: 'a gate applied from another RuleSet',
+    rect: {
+      rx: 3,
+      cls: 'fill-gray-50 stroke-amber-500 dark:fill-ccf-950 dark:stroke-amber-400',
+      dash: '3 2',
+    },
+  },
 ];
 
 function select(n: PlacedNode): void {

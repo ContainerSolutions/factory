@@ -138,6 +138,8 @@ describe('PipelineView, rules from another RuleSet', () => {
     ).toBe('');
     const rows = wrapper.findAll('[data-testid="pipeline-rules"] tbody tr');
     expect(rows[0]!.attributes('data-from')).toBe('ccf-base');
+    // Readable in dark mode too: the lighter grey there.
+    expect(rows[0]!.classes()).toContain('dark:text-ccf-400');
     expect(rows[0]!.findAll('td').at(-1)!.text()).toBe('from ccf-base');
     expect(rows[1]!.findAll('td').at(-1)!.text()).toBe('');
   });
@@ -159,6 +161,7 @@ describe('PipelineView, rules from another RuleSet', () => {
       '(while x < N): a loop cap, the rule fires while x has run under N times',
       "to or from another RuleSet's rule",
       'applied from another RuleSet (hover: which)',
+      'a gate applied from another RuleSet',
     ]);
   });
 
