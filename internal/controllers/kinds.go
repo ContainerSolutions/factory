@@ -32,6 +32,10 @@ type EventStatus struct {
 	// nil on a mark older than the count. A replay refuses an event that recorded some when
 	// none remain on the item.
 	Recorded *int `json:"recorded,omitempty"`
+	// View is the work item as the rules read it when the event was evaluated (before its
+	// decisions): a rule fixture's workitem.json (getEventFixture). Absent on a mark that
+	// predates it, or when no rule fired for the event.
+	View *rules.WorkItemView `json:"view,omitzero"`
 }
 
 var _ store.MetaObject = (*EventStatus)(nil)

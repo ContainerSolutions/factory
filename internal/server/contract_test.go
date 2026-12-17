@@ -21,6 +21,7 @@ import (
 	"github.com/ContainerSolutions/factory/internal/catalog"
 	"github.com/ContainerSolutions/factory/internal/controllers"
 	"github.com/ContainerSolutions/factory/internal/provider"
+	"github.com/ContainerSolutions/factory/internal/rules"
 	"github.com/ContainerSolutions/factory/internal/store"
 )
 
@@ -569,13 +570,36 @@ func TestContract(t *testing.T) {
 	}
 	wantProblem(t, "replayEvent", rp.HTTPResponse, rp.Body, http.StatusNotFound, CodeNotFound)
 	sh.check("replayEvent", rp.HTTPResponse, rp.Body, http.StatusNotFound)
-	// event fixtures: a stub until CAT-AC-6, so an admin gets a 501 problem.
+	// event fixtures: the event and the view its mark recorded; none recorded is a 409.
 	gef, err := e.c.GetEventFixtureWithResponse(ctx, replayed.ID, bearer(cliToken))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantProblem(t, "getEventFixture", gef.HTTPResponse, gef.Body, http.StatusNotImplemented, CodeNotImplemented)
-	sh.check("getEventFixture", gef.HTTPResponse, gef.Body, http.StatusNotImplemented)
+	wantProblem(t, "getEventFixture", gef.HTTPResponse, gef.Body, http.StatusConflict, CodeFixtureNotRecorded)
+	sh.check("getEventFixture", gef.HTTPResponse, gef.Body, http.StatusConflict)
+	evaluated := &v1alpha1.Event{TypeMeta: v1alpha1.TypeMeta{Kind: v1alpha1.KindEvent}, ID: "factory/evaluated", Source: v1alpha1.FactoryProvider,
+		Type: v1alpha1.EventFactoryWorkItemResynced, Time: t0, WorkItem: workItemID, Data: v1alpha1.EventData{Provider: v1alpha1.FactoryProvider}}
+	if err := e.st.Create(ctx, evaluated); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.Create(ctx, &controllers.EventStatus{TypeMeta: v1alpha1.TypeMeta{Kind: controllers.KindEventStatus},
+		Metadata: v1alpha1.ObjectMeta{Name: evaluated.ID}, WorkItem: workItemID, ProcessedAt: t0,
+		View: &rules.WorkItemView{ID: workItemID, State: map[string]any{"review": "running"}}}); err != nil {
+		t.Fatal(err)
+	}
+	gef, err = e.c.GetEventFixtureWithResponse(ctx, evaluated.ID, session(gus))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sh.check("getEventFixture", gef.HTTPResponse, gef.Body, http.StatusOK)
+	if gef.JSON200 == nil || gef.JSON200.Event.ID != evaluated.ID || gef.JSON200.WorkItem["id"] != workItemID {
+		t.Errorf("event fixture %s", gef.Body)
+	}
+	gef, err = e.c.GetEventFixtureWithResponse(ctx, "github-public/gh-nope", bearer(cliToken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, "getEventFixture", gef.HTTPResponse, gef.Body, http.StatusNotFound, CodeNotFound)
 
 	// close, then delete: a leased task refuses the delete until it is forced.
 	cw, err := e.c.CloseWorkItemWithResponse(ctx, workItemID, apiclient.CloseWorkItemRequest{Reason: apiclient.CloseWorkItemRequestReasonDone, Note: ptr("fixed")}, session(gus))

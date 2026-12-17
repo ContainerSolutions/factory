@@ -300,7 +300,15 @@ func TestSameEventTwiceIsIdempotent(t *testing.T) {
 		t.Fatalf("run.completed events = %d", len(done))
 	}
 
-	// Processed: a second reconcile is a no-op.
+	// Processed: the mark keeps the view the rules read (the plan run counted, no plan yet),
+	// and a second reconcile is a no-op.
+	var st EventStatus
+	if err := e.st.Get(e.ctx, store.Key{Kind: KindEventStatus, Name: done[0].ID}, &st); err != nil {
+		t.Fatal(err)
+	}
+	if v := st.View; v == nil || v.ID != wi.Metadata.Name || len(v.RunsBySpec["plan-epic"]) != 1 || v.State["plan"] != "planning" {
+		t.Errorf("recorded view %+v", st.View)
+	}
 	if _, err := e.rule.Reconcile(e.ctx, done[0].ID); err != nil {
 		t.Fatal(err)
 	}
