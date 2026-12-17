@@ -1,0 +1,27 @@
+{
+  "spec": "docs-review",
+  "outcome": "approved",
+  "result": {
+    "findings": {
+      "posted": 0,
+      "blocking": false
+    },
+    "prs": [
+      {
+        "pr": "compliance-framework/docs#94",
+        "event": "approve",
+        "threads": 0
+      },
+      {
+        "pr": "compliance-framework/docs#95",
+        "event": "approve",
+        "threads": 0
+      },
+      {
+        "pr": "compliance-framework/docs#96",
+        "event": "approve",
+        "threads": 0
+      }
+    ]
+  }
+}
