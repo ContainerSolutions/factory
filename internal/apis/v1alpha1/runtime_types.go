@@ -630,9 +630,11 @@ type ApprovalSpec struct {
 	Name string `json:"name"`
 	// Approvers is a Group.
 	Approvers string `json:"approvers"`
-	Quorum    int    `json:"quorum,omitzero"`
+	// Quorum is how many approvers must approve; default 1.
+	Quorum int `json:"quorum,omitzero"`
 	// Via is where it's presented and answers are accepted.
-	Via      []string `json:"via,omitzero"`
+	Via []string `json:"via,omitzero"`
+	// Template names the Template of the approval prompt.
 	Template string   `json:"template,omitzero"`
 	Expires  Duration `json:"expires,omitzero"`
 }

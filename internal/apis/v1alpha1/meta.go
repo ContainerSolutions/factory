@@ -8,8 +8,10 @@ import (
 // TypeMeta is embedded in every kind. APIVersion may be omitted in documents and is never
 // added on output.
 type TypeMeta struct {
+	// APIVersion is factory.ccf.dev/v1alpha1; documents may omit it.
 	APIVersion string `json:"apiVersion,omitzero"`
-	Kind       string `json:"kind"`
+	// Kind is the object's kind, e.g. Rule or TaskSpec.
+	Kind string `json:"kind"`
 }
 
 // GetTypeMeta gives access to the kind and apiVersion of any Object.
@@ -18,10 +20,15 @@ func (t *TypeMeta) GetTypeMeta() *TypeMeta { return t }
 // ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents
 // attributes).
 type ObjectMeta struct {
-	Name            string            `json:"name"`
-	Labels          map[string]string `json:"labels,omitzero"`
-	ResourceVersion string            `json:"resourceVersion,omitzero"` // runtime kinds only
-	CreatedAt       time.Time         `json:"createdAt,omitzero"`
+	// Name is unique within its kind; references to the object use it.
+	Name string `json:"name"`
+	// Labels are key/value pairs selectors match, e.g. a rule's pack: release.
+	Labels map[string]string `json:"labels,omitzero"`
+	// ResourceVersion is the store's version of a runtime object; catalog objects leave it
+	// unset.
+	ResourceVersion string `json:"resourceVersion,omitzero"`
+	// CreatedAt is when a runtime object was stored; catalog objects leave it unset.
+	CreatedAt time.Time `json:"createdAt,omitzero"`
 }
 
 // Object is any decoded kind.
@@ -123,21 +130,27 @@ func New(kind string) (Object, error) {
 
 // LabelSelector selects objects by their labels, as in Kubernetes.
 type LabelSelector struct {
+	// MatchLabels are labels an object must have, all of them.
 	MatchLabels      map[string]string          `json:"matchLabels,omitzero"`
 	MatchExpressions []LabelSelectorRequirement `json:"matchExpressions,omitzero"`
 }
 
 // LabelSelectorRequirement is one matchExpressions entry.
 type LabelSelectorRequirement struct {
-	Key      string   `json:"key"`
-	Operator string   `json:"operator" jsonschema:"enum=In,enum=NotIn,enum=Exists,enum=DoesNotExist"`
-	Values   []string `json:"values,omitzero"`
+	// Key is the label.
+	Key string `json:"key"`
+	// Operator is In, NotIn, Exists or DoesNotExist.
+	Operator string `json:"operator" jsonschema:"enum=In,enum=NotIn,enum=Exists,enum=DoesNotExist"`
+	// Values are the label's values, for In and NotIn.
+	Values []string `json:"values,omitzero"`
 }
 
 // SecretRef points at a secret held outside the catalog. Secrets are never inline.
 type SecretRef struct {
+	// Name is the secret's name in the dispatcher's secret store.
 	Name string `json:"name"`
-	Key  string `json:"key"`
+	// Key is the entry within the secret.
+	Key string `json:"key"`
 }
 
 // ObjectRef identifies a provider object, e.g. {github-public, issue, compliance-framework/docs#42}.
@@ -149,7 +162,10 @@ type ObjectRef struct {
 
 // Target says which repo or object the work happens on, when it isn't the event's object.
 type Target struct {
+	// Provider names the Provider the task acts on; default the event's.
 	Provider string `json:"provider,omitzero"`
-	Repo     string `json:"repo,omitzero"`
-	Ref      string `json:"ref,omitzero"`
+	// Repo is the owner/repo the task acts on; default the event's.
+	Repo string `json:"repo,omitzero"`
+	// Ref is the git ref the task starts from.
+	Ref string `json:"ref,omitzero"`
 }
