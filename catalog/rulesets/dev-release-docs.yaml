@@ -15,3 +15,7 @@ spec:
   overrides:
     docs-on-release-train: { allowDryRun: true }
   stateKeys: [release, train, manifest, repos, versions, review, merge, lifecycle]
+  stateValues:                             # the values a key may hold: a typo in a set or a where fails validation
+    release: [drafting, pr-opened, no-docs-change, merged, published]
+    review: [running, approved, changes-requested, commented, needs-human]   # running, then the review outcomes
+    lifecycle: [open, closed]

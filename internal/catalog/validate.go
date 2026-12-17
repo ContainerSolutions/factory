@@ -102,10 +102,12 @@ func (l *loader) validate() *Catalog {
 	v.buildViews()            // phase 5
 	v.checkActionReferences() // phase 2, on the substituted actions
 	v.checkCEL()              // phase 6
+	v.checkRuns()             // phase 6, the run.spec and run.outcome comparisons
 	v.checkDispatch()         // phase 7
 	v.checkHarness()          // phase 8
 	v.checkEffects()          // phase 9
 	v.checkState()            // phase 10
+	v.checkStateValues()      // phase 10, stateValues
 	v.checkWorkspace()        // phase 11
 	v.checkOverlap()          // phase 12
 	return v.assemble()
@@ -327,6 +329,7 @@ func (v *validator) assemble() *Catalog {
 		Programs:  v.programs,
 		Sources:   map[ObjectKey]SourcePos{},
 		Assets:    Assets{Prompts: v.prompts, Schemas: v.schemas, SchemaSources: v.schemaRaw},
+		Files:     v.raw,
 	}
 	for n, d := range v.providers {
 		c.Providers[n] = d.obj.(*v1alpha1.Provider)

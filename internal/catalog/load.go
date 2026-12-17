@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -53,7 +54,9 @@ type loader struct {
 	opts Options
 	errs []Error
 
-	files   map[string]bool // every regular file, relative to the root
+	files map[string]bool // every regular file, relative to the root
+	// raw are the bytes of every file outside testdata/ (Catalog.Files).
+	raw     map[string][]byte
 	sum     hash.Hash
 	docs    []*document
 	prompts map[string]*Prompt
@@ -78,6 +81,7 @@ func LoadDir(fsys fs.FS, opts Options) (*Catalog, []Error) {
 		fsys:          fsys,
 		opts:          opts,
 		files:         map[string]bool{},
+		raw:           map[string][]byte{},
 		sum:           sha256.New(),
 		prompts:       map[string]*Prompt{},
 		schemas:       map[string]*jsonschema.Schema{},
@@ -128,6 +132,7 @@ func (l *loader) at(sev Severity, d *document, p fieldPath, code, format string,
 		msg = p.String() + ": " + msg
 	}
 	l.add(sev, code, d.file, d.line(p), d.key, "%s", msg)
+	l.errs[len(l.errs)-1].Field = p.String()
 }
 
 // walk reads every file under the root (lexical order), hashing them all, and sorts them
@@ -156,6 +161,9 @@ func (l *loader) walk() {
 			return nil
 		}
 		l.files[p] = true
+		if !underTestdata(p) {
+			l.raw[p] = data
+		}
 		fmt.Fprintf(l.sum, "%s\x00%d\x00", p, len(data))
 		l.sum.Write(data)
 		l.classify(p, data)
@@ -166,11 +174,10 @@ func (l *loader) walk() {
 	}
 }
 
-// classify routes one file: prompts/** and schemas/**/*.json are assets; *.yaml and *.yml
-// anywhere else (except under prompts/, schemas/ or testdata/ at any depth) are objects.
+// classify routes one file: prompts/** and schemas/**/*.json are assets; the files
+// IsObjectFile accepts are objects.
 func (l *loader) classify(p string, data []byte) {
-	dirs := strings.Split(path.Dir(p), "/")
-	switch dirs[0] {
+	switch strings.Split(path.Dir(p), "/")[0] {
 	case promptsDir:
 		l.loadPrompt(p, data)
 		return
@@ -180,14 +187,38 @@ func (l *loader) classify(p string, data []byte) {
 		}
 		return
 	}
-	for _, d := range dirs {
-		if d == promptsDir || d == schemasDir || d == testdataDir {
-			return
-		}
-	}
-	if ext := path.Ext(p); ext == ".yaml" || ext == ".yml" {
+	if IsObjectFile(p) {
 		l.loadObjects(p, data)
 	}
+}
+
+// IsObjectFile reports whether the loader reads catalog objects from the file at p: a clean,
+// relative, slash-separated path ending in .yaml or .yml, with no hidden segment and no
+// prompts/, schemas/ or testdata/ directory at any depth. It is the loader's own rule: anything
+// that asks which files are objects (the server's draft validation) uses it, so the two can't
+// drift.
+func IsObjectFile(p string) bool {
+	if p == "" || path.Clean(p) != p || strings.Contains(p, `\`) || path.IsAbs(p) {
+		return false
+	}
+	if ext := path.Ext(p); ext != ".yaml" && ext != ".yml" {
+		return false
+	}
+	segs := strings.Split(p, "/")
+	for i, seg := range segs {
+		if seg == ".." || strings.HasPrefix(seg, ".") {
+			return false
+		}
+		if i < len(segs)-1 && (seg == promptsDir || seg == schemasDir || seg == testdataDir) {
+			return false
+		}
+	}
+	return true
+}
+
+// underTestdata reports whether p is under a testdata/ directory, at any depth.
+func underTestdata(p string) bool {
+	return slices.Contains(strings.Split(path.Dir(p), "/"), testdataDir)
 }
 
 // yamlLinePrefixRE is the "line N: " yaml.v3 puts in its messages; the line is reported

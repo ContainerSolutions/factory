@@ -102,6 +102,8 @@ rules:
 
 All `merge-*` rules are in every RuleSet's `rules.exclude` until RUN-S4-T01.
 
+**Readability (CAT-T1-2).** The shared pack's `closed-gate` is `on: ["*"]` with `except: [issue.reopened, pr.reopened]`: it gates every event type the catalog's rules listen on, so a Rule on a new type needs no change to it (the engine adds a wildcard rule to the candidates only alongside a rule that names the type). Each RuleSet declares `stateValues` for its string-valued keys (`review`, `merge`, `release`, `lifecycle`; `poc-docs-human-review` declares `stateKeys: [lifecycle]` for it), so a typo in a `set:` or a where fails `factory validate`. `catalog/PIPELINES.md` is each RuleSet drawn by `factory catalog describe`, kept fresh by `make catalog`, and `catalog/README.md` §Read and edit the catalog says how to read a pipeline and add a rule safely.
+
 ## The release-docs pack
 
 | Rule | On | Does |

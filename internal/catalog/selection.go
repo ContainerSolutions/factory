@@ -50,7 +50,8 @@ func (v *validator) provider(name string) *v1alpha1.Provider {
 	return nil
 }
 
-// factoryOnly reports whether every type in on is a factory.* type.
+// factoryOnly reports whether every type in on is a factory.* type (never with the
+// wildcard, which also covers provider types).
 func factoryOnly(on []v1alpha1.EventType) bool {
 	for _, t := range on {
 		if !t.IsFactory() {
@@ -60,8 +61,9 @@ func factoryOnly(on []v1alpha1.EventType) bool {
 	return len(on) > 0
 }
 
+// hasFactory reports whether on covers factory.* types: one of them, or the wildcard.
 func hasFactory(on []v1alpha1.EventType) bool {
-	return slices.ContainsFunc(on, v1alpha1.EventType.IsFactory)
+	return slices.ContainsFunc(on, func(t v1alpha1.EventType) bool { return t.IsFactory() || t == v1alpha1.AnyEvent })
 }
 
 // resolveSelection is phase 3: each RuleSet's providers, scope and rules.
@@ -188,6 +190,7 @@ func (v *validator) checkVocabulary() {
 	}
 	for _, name := range v.ruleNames {
 		v.checkSchedule(v.rules[name])
+		v.checkWildcard(v.rules[name])
 	}
 	for _, name := range v.ruleSetNames {
 		rse := v.ruleSets[name]
@@ -205,6 +208,17 @@ func (v *validator) checkVocabulary() {
 				}
 			}
 		}
+	}
+}
+
+// checkWildcard: "*" stands alone in on, and except comes only with it (CAT403).
+func (v *validator) checkWildcard(r *ruleEntry) {
+	s := r.rule.Spec
+	if i := slices.Index(s.On, v1alpha1.AnyEvent); i >= 0 && len(s.On) > 1 {
+		v.errorf(r.doc, r.path("spec", "on").at(i), CodeWildcard, `"*" is every event type: it stands alone in on (list the exceptions in except)`)
+	}
+	if len(s.Except) > 0 && !s.Wildcard() {
+		v.errorf(r.doc, r.path("spec", "except"), CodeWildcard, `except is only allowed with on: ["*"]`)
 	}
 }
 

@@ -147,21 +147,33 @@ func (e *Engine) Evaluate(ctx context.Context, c *catalog.Catalog, ev v1alpha1.E
 	return out, nil
 }
 
-// candidates are the (RuleSet, rule) pairs in scope whose on has the event type and whose
-// providers have the event's source, in evaluation order.
+// candidates are the (RuleSet, rule) pairs in scope that listen on the event type and whose
+// providers have the event's source, in evaluation order. A wildcard rule (on: ["*"]) joins
+// only when some rule names the type: alone it never makes an event worth evaluating, so a
+// gate covers exactly the types the catalog's rules listen on.
 func candidates(c *catalog.Catalog, ev v1alpha1.Event, wi WorkItemView) []candidate {
-	var out []candidate
+	var out, wild []candidate
 	for _, name := range sortedKeys(c.RuleSets) {
 		rs := c.RuleSets[name]
 		if !inScope(rs, ev, wi) {
 			continue
 		}
 		for _, r := range rs.Rules {
-			if slices.Contains(r.Rule.Spec.On, ev.Type) && slices.Contains(r.Providers, ev.Source) {
+			if !slices.Contains(r.Providers, ev.Source) {
+				continue
+			}
+			switch spec := &r.Rule.Spec; {
+			case slices.Contains(spec.On, ev.Type):
 				out = append(out, candidate{set: name, rule: r})
+			case spec.ListensOn(ev.Type):
+				wild = append(wild, candidate{set: name, rule: r})
 			}
 		}
 	}
+	if len(out) == 0 {
+		return nil
+	}
+	out = append(out, wild...)
 	slices.SortStableFunc(out, func(a, b candidate) int {
 		return cmp.Or(
 			cmp.Compare(b.priority(), a.priority()),

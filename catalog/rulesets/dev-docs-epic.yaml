@@ -11,3 +11,7 @@ spec:
     exclude: [merge-whole-stack]
   defaults: { docsRepo: compliance-framework/mock-docs }
   stateKeys: [plan, stackNext, stackTotal, review, merge, announced, lifecycle]
+  stateValues:                             # the values a key may hold: a typo in a set or a where fails validation
+    review: [running, approved, changes-requested, commented, needs-human]   # running, then docs-review's outcomes
+    merge: [merged, labelled-for-merge, rebased-with-conflicts, pending, blocked, needs-human]   # merge's outcomes
+    lifecycle: [open, closed]

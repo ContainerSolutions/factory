@@ -1,0 +1,1 @@
+rules/work.yaml:6: CAT1002 spec.where: compares item.state.work with "finshed", which is not one of RuleSet rs's stateValues for work (started, finished)

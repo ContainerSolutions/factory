@@ -4,9 +4,21 @@ This directory is the factory's **reference catalog**: the factory's own tests a
 
 Its prod RuleSets (`rulesets/poc-*.yaml`) name compliance-framework repositories as examples, and its Providers carry placeholder App IDs. Don't point a dispatcher with real GitHub Apps at it: copy it first.
 
+## Read and edit the catalog
+
+A pipeline flows **event → rule → TaskSpec → outcome → rule**. An event (a GitHub webhook, or `factory.run.completed` when a task ends) starts every rule whose `on` lists it; a rule whose `where` passes runs its actions, and a `dispatch` starts a TaskSpec; when that task ends, its outcome is a `factory.run.completed` event, which the next rule picks up by checking `run.spec` and `run.outcome` in its `where`. Rules run in priority order (highest first); a `final` rule stops the ones after it, and `closed-gate` stops everything on a closed work item. Work-item state (`set:`) is what carries a pipeline from one step to the next.
+
+A rule with `on: ["*"]` listens on every event type, minus those in its `except` list; `closed-gate` uses it so a new event type is gated without editing it. The wildcard only joins event types some rule names explicitly in its `on`: it never makes the factory take in or evaluate an event on its own.
+
+- **See it:** [`PIPELINES.md`](PIPELINES.md) draws each RuleSet as a flowchart, with its rules in evaluation order and its state machine. The web UI's Catalog view shows the same pipelines, and edits a Rule, RuleSet or TaskSpec in a form next to its YAML, which you copy into this directory.
+- **Add or change a rule safely:**
+  1. Name the RuleSet's state keys in `stateKeys` and their values in `stateValues`: `factory validate` then fails on a typo in a `set:` or a `where` (`CAT1002`), as it does on a `run.spec` that isn't a TaskSpec (`CAT605`) or a `run.outcome` the TaskSpec can't end in (`CAT606`).
+  2. Add a case under `testdata/` (an event, the work item, `expected.json`; `factory rules test --catalog catalog --update` writes the goldens, then read the diff).
+  3. Run `make catalog`: it validates, replays every case, fails on a rule no case fires (`--coverage`), and rewrites `PIPELINES.md` (`factory catalog describe`), failing while the committed one is stale. Commit the new `PIPELINES.md` and check that its flowchart shows what you meant.
+
 ## What is checked
 
-- `make catalog` (part of `make reviewable`, so CI) runs `factory validate --dir catalog` (the schema and the cross-references) and `factory rules test --catalog catalog --coverage`: each case under `testdata/` replays its event against the rules and compares the decisions with `expected.json`, renders the prompts and Templates its decisions use against the goldens in `rendered/`, and checks a `factory.run.completed` case's run result against its TaskSpec's output schema; `--coverage` fails on a selected rule no case fires and warns about a prompt or Template no case renders. `go run ./cmd/factory rules test --catalog catalog --update` rewrites the goldens.
+- `make catalog` (part of `make reviewable`, so CI) runs `factory validate --dir catalog` (the schema and the cross-references) and `factory rules test --catalog catalog --coverage`: each case under `testdata/` replays its event against the rules and compares the decisions with `expected.json`, renders the prompts and Templates its decisions use against the goldens in `rendered/`, and checks a `factory.run.completed` case's run result against its TaskSpec's output schema; `--coverage` fails on a selected rule no case fires and warns about a prompt or Template no case renders. `go run ./cmd/factory rules test --catalog catalog --update` rewrites the goldens. It then writes `PIPELINES.md` with `factory catalog describe --catalog catalog` and fails when the committed one was stale.
 - `catalog_test.go` (`make test`) pins what the reference itself promises: every object is there, the dev RuleSets never target `compliance-framework/docs`, every prompt and Template renders, the result schemas accept what the skills write, and untrusted text in the fixtures stays fenced.
 
 ## Start a catalog of your own

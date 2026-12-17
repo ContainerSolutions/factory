@@ -1,0 +1,1 @@
+rules/run.yaml:5: CAT605 spec.where: compares run.spec with "wrok", which is not a TaskSpec (TaskSpecs: work)

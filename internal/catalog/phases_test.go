@@ -89,6 +89,11 @@ const ruleHead = `  providerSelector: { matchLabels: { family: github } }
   on: [issue.opened]
 `
 
+// runRule is a rule on factory.run.completed with the where given.
+func runRule(where string) string {
+	return "kind: Rule\nmetadata: { name: on-run, labels: { pack: p } }\nspec:\n  on: [factory.run.completed]\n  where: \"" + where + "\"\n  actions:\n    - notify: { template: hello, to: [{ item: primary }] }\n"
+}
+
 func dispatchRule(dispatch string) string {
 	return rule(ruleHead + "  actions:\n    - dispatch: " + dispatch + "\n")
 }
@@ -194,6 +199,8 @@ func TestPhases(t *testing.T) {
 		{"factory-provider", CodeFactoryReserved, map[string]string{"providers/factory.yaml": strings.Replace(strings.Split(base["providers/gh.yaml"], "---")[0], "name: gh, labels: { family: github }", "name: factory", 1)}},
 		{"schedule-without-tick", CodeSchedule, map[string]string{"rules/work.yaml": rule(ruleHead + "  schedule: \"0 * * * *\"\n  actions: [{ set: { work: a } }]\n")}},
 		{"tick-without-schedule", CodeSchedule, map[string]string{"rules/tick.yaml": "kind: Rule\nmetadata: { name: tick, labels: { pack: p } }\nspec:\n  on: [factory.schedule.tick]\n  actions: [{ set: { work: a } }]\n"}},
+		{"wildcard-not-alone", CodeWildcard, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], "on: [issue.opened]", `on: ["*", issue.opened]`, 1)}},
+		{"except-without-wildcard", CodeWildcard, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], "on: [issue.opened]", "on: [issue.opened]\n  except: [issue.closed]", 1)}},
 		{"bad-cron", CodeSchedule, map[string]string{"rules/tick.yaml": "kind: Rule\nmetadata: { name: tick, labels: { pack: p } }\nspec:\n  on: [factory.schedule.tick]\n  schedule: \"0 * *\"\n  actions: [{ set: { work: a } }]\n"}},
 
 		// Phase 5.
@@ -240,8 +247,22 @@ func TestPhases(t *testing.T) {
 		{"git-op", CodeGitOp, map[string]string{"taskspecs/work.yaml": strings.Replace(base["taskspecs/work.yaml"], "mode: rw", "mode: ro", 1)}},
 		{"request-approval", CodeUnsupportedOp, map[string]string{"rules/work.yaml": rule(ruleHead + "  actions: [{ requestApproval: { name: implement, approvers: maintainers } }]\n")}},
 
+		{"run-spec", CodeRunSpec, map[string]string{"rules/run.yaml": runRule(`run.spec == 'wrok'`)}},
+		{"run-outcome", CodeRunOutcome, map[string]string{"rules/run.yaml": runRule(`run.spec == 'work' && run.outcome in ['done', 'dnoe']`)}},
+		{"run-outcome-any-spec", CodeRunOutcome, map[string]string{"rules/run.yaml": runRule(`run.outcome == 'dnoe' || run.outcome == 'done'`)}},
+
 		// Phase 10.
 		{"state-key", CodeStateKey, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], "set: { work: started }", "set: { work: started, other: 1 }", 1)}},
+		{"state-value-set", CodeStateValue, map[string]string{"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [begun, finished] }\n"}},
+		{"state-value-where", CodeStateValue, map[string]string{
+			"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started, finished] }\n",
+			"rules/work.yaml":  strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"item.state.work in ['started', 'finshed']"`, 1),
+		}},
+		{"state-value-outcome", CodeStateValue, map[string]string{
+			"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started] }\n",
+			"rules/run.yaml":   runRule(`run.spec == 'work'`) + "    - set: { work: =run.outcome }\n",
+		}},
+		{"state-values-key", CodeStateValuesKey, map[string]string{"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started], other: [a] }\n"}},
 		{"state-read", CodeStateRead, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], `"actor.tier == 'maintainer'"`, `"!has(item.state.work) && !has(item.state.other)"`, 1)}},
 
 		// Phase 11.

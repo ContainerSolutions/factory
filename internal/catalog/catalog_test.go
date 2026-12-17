@@ -429,3 +429,31 @@ func TestDerivedConstraintResolves(t *testing.T) {
 		t.Errorf("effort low for plan-epic (default high): %v, want ErrNoMatch", err)
 	}
 }
+
+func TestIsObjectFile(t *testing.T) {
+	for p, want := range map[string]bool{
+		"rules/a.yaml":            true,
+		"rules/docs/a.yml":        true,
+		"providers.yaml":          true,
+		"rules/a.json":            false,
+		"prompts/a.yaml":          false,
+		"schemas/a.yaml":          false,
+		"rules/schemas/a.yaml":    false,
+		"rules/prompts/a.yaml":    false,
+		"testdata/a.yaml":         false,
+		"rules/testdata/x/a.yaml": false,
+		"rules/.a.yaml":           false,
+		".hidden/a.yaml":          false,
+		"/rules/a.yaml":           false,
+		"rules/../a.yaml":         false,
+		"../a.yaml":               false,
+		"rules//a.yaml":           false,
+		`rules\a.yaml`:            false,
+		"":                        false,
+		"rules/schemas.yaml":      true,
+	} {
+		if got := IsObjectFile(p); got != want {
+			t.Errorf("IsObjectFile(%q) = %v, want %v", p, got, want)
+		}
+	}
+}
