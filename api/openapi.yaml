@@ -3803,7 +3803,31 @@ components:
       x-go-type: v1alpha1.Environment
       x-go-type-import:
         path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
-      description: 'Environment is what a task''s workspace brings up before the harness runs (P1 §4): plain commands run as root inside the task''s VM workspace, which has its own Docker.'
+      description: Environment is a named workspace environment that TaskSpecs share by workspace.environmentRef instead of each repeating it.
+      type: object
+      required:
+        - kind
+        - metadata
+        - spec
+      properties:
+        apiVersion:
+          type: string
+          enum:
+            - factory.ccf.dev/v1alpha1
+        kind:
+          type: string
+          enum:
+            - Environment
+        metadata:
+          $ref: '#/components/schemas/ObjectMeta'
+        spec:
+          $ref: '#/components/schemas/EnvironmentSpec'
+      additionalProperties: false
+    EnvironmentSpec:
+      x-go-type: v1alpha1.EnvironmentSpec
+      x-go-type-import:
+        path: github.com/ContainerSolutions/factory/internal/apis/v1alpha1
+      description: 'EnvironmentSpec is what a task''s workspace brings up before the harness runs: plain commands run as root inside the task''s VM workspace, which has its own Docker.'
       type: object
       properties:
         versions:
@@ -5222,6 +5246,11 @@ components:
           additionalProperties: true
         budget:
           $ref: '#/components/schemas/Budget'
+        order:
+          description: |-
+            Order breaks ties between RuleSets: rules of equal priority are evaluated in the
+            order of their RuleSets' order, lowest first, then by RuleSet name. Default 0.
+          type: integer
         stateKeys:
           description: StateKeys, when declared, are the only keys `set` may write.
           type: array
@@ -5283,6 +5312,13 @@ components:
         where:
           description: Where is CEL over event, actor, item, run, approval, provider, params, now.
           type: string
+        vars:
+          description: |-
+            Vars are named CEL expressions over the same variables as where, usable as
+            vars.<name> in where and in "=" action values. A var can't use another var.
+          type: object
+          additionalProperties:
+            type: string
         params:
           type: object
           additionalProperties: true
@@ -5290,7 +5326,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Action'
+        phase:
+          description: |-
+            Phase places the rule in the evaluation order: gate, record, act, then notify. Each
+            phase is a band of priorities (PhaseBand); without a priority, the rule gets the band's
+            default.
+          type: string
+          enum:
+            - gate
+            - record
+            - act
+            - notify
         priority:
+          description: |-
+            Priority orders rules, highest first: with a phase, within the phase's band (0 is unset);
+            without one, as it is.
           type: integer
         final:
           type: boolean
@@ -5685,7 +5735,7 @@ components:
         output:
           $ref: '#/components/schemas/OutputSpec'
         environment:
-          $ref: '#/components/schemas/Environment'
+          $ref: '#/components/schemas/EnvironmentSpec'
         versions:
           description: |-
             Versions are the environment's component versions, resolved at compile time from
@@ -6060,6 +6110,11 @@ components:
             repos are public: they are cloned anonymously and get no read-only token.
           type: boolean
         environment:
-          $ref: '#/components/schemas/Environment'
+          $ref: '#/components/schemas/EnvironmentSpec'
+        environmentRef:
+          description: |-
+            EnvironmentRef names a catalog Environment to use as environment, which it excludes.
+            The catalog loader resolves it, so the Task is the same as with the environment inline.
+          type: string
       additionalProperties: false
     # ---- END GENERATED ------------------------------------------------------------------------
