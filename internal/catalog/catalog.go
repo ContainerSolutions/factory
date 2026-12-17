@@ -41,6 +41,10 @@ type Catalog struct {
 	// Sources is where each object's document starts.
 	Sources map[ObjectKey]SourcePos
 	Assets  Assets
+	// Files are the bytes of every file the catalog was loaded from, outside testdata/, by
+	// path relative to the root: what an object's YAML looks like as written (comments
+	// included), and what a draft is overlaid on (LoadDir over FilesFS).
+	Files map[string][]byte
 }
 
 // Assets are the non-object files of a catalog, keyed by their path relative to the catalog

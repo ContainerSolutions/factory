@@ -18,6 +18,7 @@ type Catalog struct {
     Programs   cel.ProgramIndex               // compiled where/"=" programs
     Sources    map[ObjectKey]SourcePos        // file:line for every object (errors, UI)
     Assets     Assets                         // prompts (parsed templates) and result schemas (compiled, plus their raw bytes), keyed by relative path
+    Files      map[string][]byte              // every file outside testdata/, as written (comments included): the UI's object source, and what drafts overlay (CAT-T1-2)
 }
 ```
 
@@ -61,19 +62,27 @@ type Options struct { Capabilities []v1alpha1.AdapterCapabilities; KnownModels m
 | 1 | Schema | JSON Schema validation of each document (from `schemas/`) | `CAT100` |
 | 2 | References | Rule→TaskSpec/Queue/Template/Group; Queue→Pool; RuleSet refs/exclude/overrides name existing rules; Trust/Group→Provider; TaskSpec→prompt/output schema files exist | `CAT200`–`CAT209` |
 | 3 | Selection | RuleSet providerSelector matches ≥1 Provider; rule selector matches ≥1 rule; a rule's `providerSelector` intersects the RuleSet's providers unless `on` is all `factory.*` | `CAT300`–`CAT303` |
-| 4 | Event vocabulary | every `on` type is emittable by the effective providers' types (`v1alpha1` map); `factory.*` only from the built-in provider; `schedule` only with `factory.schedule.tick` | `CAT400`–`CAT402` |
+| 4 | Event vocabulary | every `on` type is emittable by the effective providers' types (`v1alpha1` map); `factory.*` only from the built-in provider; `schedule` only with `factory.schedule.tick`; `"*"` stands alone in `on`, and `except` comes only with it | `CAT400`–`CAT403` |
 | 5 | Params | overrides/defaults keys are declared `params` of the rule (defaults ignored when undeclared); `{{ params.x }}` references declared params | `CAT500`–`CAT502` |
-| 6 | CEL | `where` compiles to bool; every `=` leaf compiles; field allow-list check; cost estimate under limit | `CAT600`–`CAT603` |
+| 6 | CEL | `where` compiles to bool; every `=` leaf compiles; field allow-list check; cost estimate under limit; `now` without a schedule (warning); a where's `run.spec` comparisons name TaskSpecs, and its `run.outcome` comparisons name outcomes of the TaskSpecs `run.spec` is pinned to in the same conjunct, or else of any TaskSpec (a warning when some TaskSpec declares no outcomes) | `CAT600`–`CAT606` |
 | 7 | Dispatch | `inputs` keys ⊆ TaskSpec `inputs`; required inputs provided (literal or `=`); literal types/enums valid; `requires` merge valid | `CAT700`–`CAT703` |
 | 8 | Harness | request patterns compile; request ⊆ TaskSpec constraint (via `patterns.Subsumes` with `KnownModels`); effort values ∈ normalised set; adapter capability features required by TaskSpec exist; no duplicate harness names in a TaskSpec's `harness.allowed`; a TaskSpec without `harness.allowed` gets one constraint derived from `harness.default` (same harness, its `model` and `reasoningEffort` patterns, `*` when unset), and one with neither is an error | `CAT800`–`CAT805` |
 | 9 | Effects | every op in TaskSpec `effects.allow` is a known op; `effect` actions' ops are in the vocabulary; review ops only with `identity: reviewer`; `push-branch`/`stack.*` only with a `rw` workspace repo | `CAT900`–`CAT903` |
-| 10 | State | `set` keys ∈ RuleSet `stateKeys` when declared; `item.state.<k>` references in `where` ∈ `stateKeys` (warning) | `CAT1000`–`CAT1001` |
+| 10 | State | `set` keys ∈ RuleSet `stateKeys` when declared; `item.state.<k>` references in `where` ∈ `stateKeys` (warning); `stateValues` keys ∈ `stateKeys` when declared; for a key with `stateValues`, `set` literals and where comparisons (`==`, `!=`, `in`) use one of them (error), and a `set` of `=run.outcome` whose TaskSpec can end in another value is a warning | `CAT1000`–`CAT1003` |
 | 11 | Workspace | at most one `rw` repo per TaskSpec; `=` refs only reference `inputs`/`task` | `CAT1100`–`CAT1101` |
 | 12 | Overlap (warning) | two RuleSets select the same rule with overlapping scope for the same providers | `CAT1200` |
 
 ```go
-type Error struct { Code, Message string; File string; Line int; Object ObjectKey; Severity Severity /* error|warning */ }
+type Error struct { Code, Message string; File string; Line int; Field string /* spec.actions[0].set.review */; Object ObjectKey; Severity Severity /* error|warning */ }
 ```
+
+**Static reading of a where (CAT-T1-2).** The run and state-value checks, and the pipelines below, read a where with `cel.Program.Clauses()`: the expression as a disjunction of conjunctions (through `&&`, `||` and parentheses, at most 64 clauses), keeping each comparison of a field with literals (`run.spec == 'x'`, `run.outcome in [...]`, `item.state.k != 'v'`, `has(...)`, `!has(...)`, `item.count('spec') < N`). A test it can't read (a macro over a list, a negated group, arithmetic, a comparison of two fields) is left out of its clause, so a clause accepts at least what the where does: a field it doesn't constrain reads as "any", and the checks only fail what is definitely wrong.
+
+## Pipelines (CAT-T1-2)
+
+`catalog.Pipelines(c)` reads each RuleSet as a pipeline, in the API's `CatalogPipeline` shape: its effective rules in evaluation order (on/except, where, priority, final, `gate` = final with no actions, params after the merge, each action with a one-line summary, loop caps `item.count('<spec>') < N`), the TaskSpecs the rules dispatch or pin `run.spec` to (with their outcomes), the edges, and the state machine (each key: declared in `stateKeys`, its `stateValues`, the rules that write it, with the values a write can produce, and the where comparisons that read it). Edges are `trigger` (event → rule; a wildcard rule's from `event:*`), `dispatch` (rule → TaskSpec) and `outcome` (TaskSpec → a `factory.run.completed` rule): per clause, from each TaskSpec `run.spec` is pinned to, with the outcomes `run.outcome` is pinned to (none = any outcome); with only the outcome pinned, from every TaskSpec of the pipeline that can end in it; with neither, from the event (`any run`). Nothing is guessed. Labels carry the outcomes, the target rule's caps and the run inputs a clause pins (`changes-requested (while docs-review < 3) [target=stack]`).
+
+`factory catalog describe --catalog <dir> [--format markdown|json] [--out FILE]` prints them: markdown is, per RuleSet, a Mermaid flowchart (events as stadiums, rules as boxes, final rules as hexagons, TaskSpecs as subroutines; labels quoted, `"`, `<` and `>` as entity codes), the rule table in evaluation order and the state table. `make catalog` writes `catalog/PIPELINES.md` with it and fails while the committed file is stale; a test checks the flowcharts' syntax line by line.
 
 ## `factory validate`
 

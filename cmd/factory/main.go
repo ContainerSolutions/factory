@@ -18,6 +18,7 @@ import (
 var commands = []command{
 	versionCommand(),
 	validateCommand(),
+	catalogCommand(),
 	rulesCommand(),
 	serveCommand(),
 	dispatchCommand(),

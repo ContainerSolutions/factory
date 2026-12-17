@@ -141,12 +141,12 @@ func TestClosedGate(t *testing.T) {
 		}
 		for _, on := range r.Spec.On {
 			if on == v1alpha1.EventIssueReopened || on == v1alpha1.EventPRReopened {
-				if slices.Contains(gate.Spec.On, on) {
+				if gate.Spec.ListensOn(on) {
 					t.Errorf("closed-gate listens on %s: it would suppress reopen-on-primary-reopened", on)
 				}
 				continue
 			}
-			if !slices.Contains(gate.Spec.On, on) {
+			if !gate.Spec.ListensOn(on) {
 				t.Errorf("rule %s listens on %s, which closed-gate doesn't", name, on)
 			}
 		}

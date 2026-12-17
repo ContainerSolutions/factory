@@ -1,0 +1,1 @@
+rules/run.yaml:5: CAT606 spec.where: compares run.outcome with "dnoe", which no TaskSpec can end in

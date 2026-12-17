@@ -1,0 +1,1 @@
+rules/work.yaml:6: CAT403 spec.except: except is only allowed with on: ["*"]

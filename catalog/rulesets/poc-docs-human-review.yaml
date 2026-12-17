@@ -6,3 +6,5 @@ spec:
   providerSelector: { matchLabels: { family: github, network: public } }
   scope: { repos: ["compliance-framework/docs"] }
   rules: { selector: { matchExpressions: [{ key: pack, operator: In, values: [review-human, shared] }] } }
+  stateKeys: [lifecycle]
+  stateValues: { lifecycle: [open, closed] }

@@ -179,10 +179,13 @@ openapi-lint: ## Lint api/openapi.yaml with vacuum (ruleset api/vacuum.yaml); in
 		--ruleset api/vacuum.yaml --fail-severity info --no-banner --no-style --details api/openapi.yaml
 
 .PHONY: catalog
-catalog: ## Validate the catalog, run its rule tests and fail on a selected rule no fixture fires (once catalog/ exists)
+catalog: ## Validate the catalog, run its rule tests, fail on a selected rule no fixture fires, and write catalog/PIPELINES.md (failing when it was stale)
 	@if [ -d catalog ]; then \
 		go run ./cmd/factory validate --dir catalog && \
-		go run ./cmd/factory rules test --catalog catalog --coverage; \
+		go run ./cmd/factory rules test --catalog catalog --coverage && \
+		go run ./cmd/factory catalog describe --catalog catalog --out catalog/PIPELINES.md && \
+		{ out=$$(git status --porcelain -- catalog/PIPELINES.md); \
+		if [ -n "$$out" ]; then echo "$$out"; echo "catalog/PIPELINES.md was stale: make catalog rewrote it, commit it"; exit 1; fi; }; \
 	fi
 
 .PHONY: reviewable

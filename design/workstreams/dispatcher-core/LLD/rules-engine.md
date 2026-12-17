@@ -55,6 +55,8 @@ The engine **never** performs I/O: applying decisions (creating Tasks, writing s
        sets = RuleSets where ev.Source ∈ set.Providers and ev.Data.Object/Repo matches set.Scope (and not Exclude)
 2. candidates = for each set, for each EffectiveRule r in set.Rules (already priority-ordered):
        keep if ev.Type ∈ r.On and ev.Source ∈ r.Providers (or factory)
+   if none: no candidates (a wildcard rule alone never makes an event worth evaluating)
+   else add the wildcard rules (on: ["*"]) whose except doesn't hold ev.Type, same providers test
    merge all candidates across sets → order by (priority desc, ruleset name, rule name)
 3. state := copy(wi.State); stop := false
    for r in candidates:
@@ -90,6 +92,7 @@ Notes:
 - **Debounce:** a rule with `debounce{window, key}` yields one `Debounce{Key: "<rule>/" + eval(key), Until: now+window, Then: <all the rule's staged actions>}`; the controller holds one pending intent per key and fires at `Until` (subsequent matches extend nothing — first wins, documented).
 - **requestApproval** in the PoC yields `Unsupported` decision (Q18) and a catalog warning.
 - **Cancel** before dispatch in the same rule lets `review-*` rules supersede stale reviews.
+- **Wildcard rules** (`on: ["*"]`, `except: [...]`, CAT-T1-2) cover every event type some other rule listens on, so `closed-gate` gates a Rule on a new type without a hand-kept list. They join the candidates only alongside a rule that names the type, so `CouldFire` and `ReadsItem` (and the provider controller's intake and `dropReason`, which test `on` the same way) are unchanged by them.
 
 ### Decisions taken in CORE-S1-T04
 

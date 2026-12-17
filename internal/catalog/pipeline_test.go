@@ -1,0 +1,114 @@
+package catalog
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestPipelines(t *testing.T) {
+	c, errs := LoadDir(fsWith(map[string]string{
+		"rulesets/rs.yaml": base["rulesets/rs.yaml"] + "  stateValues: { work: [started, done] }\n",
+		"rules/run.yaml": `kind: Rule
+metadata: { name: again, labels: { pack: p } }
+spec:
+  on: [factory.run.completed]
+  where: "run.spec == 'work' && run.inputs.target == 'stack' && run.outcome == 'done' && item.count('work') < 3"
+  actions:
+    - set: { work: =run.outcome }
+    - dispatch: { taskSpec: work, queue: q, inputs: { issue: "=run.inputs.issue", target: stack } }
+---
+kind: Rule
+metadata: { name: any-done, labels: { pack: p } }
+spec:
+  on: [factory.run.completed]
+  where: "run.outcome == 'done'"
+  actions: [{ notify: { template: hello, to: [{ item: primary }] } }]
+---
+kind: Rule
+metadata: { name: every-run, labels: { pack: p } }
+spec:
+  on: [factory.run.completed]
+  where: "has(item.state.work) && item.state.work != 'done'"
+  actions: [{ notify: { template: hello, to: [{ item: primary }] } }]
+---
+kind: Rule
+metadata: { name: gate, labels: { pack: p } }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  on: ["*"]
+  except: [issue.reopened]
+  priority: 1000
+  final: true
+  where: "has(item.state.closed)"
+  actions: []
+`,
+	}), Options{})
+	if c == nil {
+		t.Fatalf("load: %v", errs)
+	}
+	ps := Pipelines(c)
+	if len(ps) != 1 || ps[0].RuleSet != "rs" || ps[0].File != "rulesets/rs.yaml" {
+		t.Fatalf("pipelines %+v", ps)
+	}
+	p := ps[0]
+	var order []string
+	for _, r := range p.Rules {
+		order = append(order, r.Name)
+	}
+	if want := []string{"gate", "again", "any-done", "every-run", "work-on-issue"}; !slices.Equal(order, want) {
+		t.Errorf("rules %v, want %v (evaluation order)", order, want)
+	}
+	if g := p.Rules[0]; !g.Gate || !g.Final || !slices.Equal(g.Except, []string{"issue.reopened"}) {
+		t.Errorf("gate %+v", g)
+	}
+	if a := p.Rules[1]; !slices.Equal(a.Caps, []LoopCap{{TaskSpec: "work", Max: 3}}) || a.Actions[1].Summary != "dispatch work on q (target stack)" || a.Actions[0].Summary != "set work ← run.outcome" {
+		t.Errorf("again %+v", a)
+	}
+	if !slices.Equal(p.Events, []string{"issue.opened", "factory.run.completed", "*"}) {
+		t.Errorf("events %v", p.Events)
+	}
+	if len(p.TaskSpecs) != 1 || p.TaskSpecs[0].Name != "work" || !slices.Equal(p.TaskSpecs[0].Outcomes, []string{"done"}) {
+		t.Errorf("taskSpecs %+v", p.TaskSpecs)
+	}
+	for _, want := range []PipelineEdge{
+		{From: "event:*", To: "rule:gate", Kind: EdgeTrigger, Label: "every event except issue.reopened"},
+		{From: "event:issue.opened", To: "rule:work-on-issue", Kind: EdgeTrigger, Label: "issue.opened"},
+		{From: "rule:work-on-issue", To: "taskspec:work", Kind: EdgeDispatch, Label: "dispatch"},
+		// run.spec pinned: an outcome edge, with the cap and the pinned inputs.
+		{From: "taskspec:work", To: "rule:again", Kind: EdgeOutcome, Outcomes: []string{"done"}, Label: "done (while work < 3) [target=stack]"},
+		// Only run.outcome pinned: from every TaskSpec that can end in it.
+		{From: "taskspec:work", To: "rule:any-done", Kind: EdgeOutcome, Outcomes: []string{"done"}, Label: "done"},
+		// Nothing about the run: from the event, never guessed.
+		{From: "event:factory.run.completed", To: "rule:every-run", Kind: EdgeTrigger, Label: "any run"},
+	} {
+		if !slices.ContainsFunc(p.Edges, func(e PipelineEdge) bool {
+			return e.From == want.From && e.To == want.To && e.Kind == want.Kind && slices.Equal(e.Outcomes, want.Outcomes) && e.Label == want.Label
+		}) {
+			t.Errorf("no edge %+v in %+v", want, p.Edges)
+		}
+	}
+	var work *PipelineStateKey
+	for i := range p.State {
+		if p.State[i].Key == "work" {
+			work = &p.State[i]
+		}
+	}
+	if work == nil || !work.Declared || !slices.Equal(work.Values, []string{"started", "done"}) {
+		t.Fatalf("state %+v", p.State)
+	}
+	if !slices.ContainsFunc(work.Writes, func(w PipelineStateWrite) bool {
+		return w.Rule == "again" && w.Value == "=run.outcome" && slices.Equal(w.Values, []string{"done"})
+	}) || !slices.ContainsFunc(work.Writes, func(w PipelineStateWrite) bool {
+		return w.Rule == "work-on-issue" && w.Value == "started" && slices.Equal(w.Values, []string{"started"})
+	}) {
+		t.Errorf("writes %+v", work.Writes)
+	}
+	if !slices.ContainsFunc(work.Reads, func(r PipelineStateRead) bool {
+		return r.Rule == "every-run" && r.Op == "!=" && slices.Equal(r.Values, []string{"done"})
+	}) {
+		t.Errorf("reads %+v", work.Reads)
+	}
+	if Pipelines(nil) != nil {
+		t.Error("Pipelines(nil)")
+	}
+}

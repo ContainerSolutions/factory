@@ -1,0 +1,1 @@
+rules/work.yaml:5: CAT403 spec.on[0]: "*" is every event type: it stands alone in on (list the exceptions in except)

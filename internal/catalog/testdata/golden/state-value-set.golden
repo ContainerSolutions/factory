@@ -1,0 +1,1 @@
+rules/work.yaml:10: CAT1002 spec.actions[1].set.work: "started" is not one of RuleSet rs's stateValues for work (begun, finished)

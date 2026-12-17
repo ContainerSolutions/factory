@@ -50,6 +50,7 @@ const (
 	CodeNotEmittable    = "CAT400" // an `on` type isn't emitted by any of the rule's effective providers
 	CodeFactoryReserved = "CAT401" // a catalog Provider named or typed "factory" (reserved for factory.* events)
 	CodeSchedule        = "CAT402" // schedule without on: [factory.schedule.tick] (or the reverse), or a malformed cron
+	CodeWildcard        = "CAT403" // "*" in on next to other types, or except without on: ["*"]
 
 	// Phase 5, params.
 	CodeUnknownOverride = "CAT500" // an override key isn't a declared param of the rule
@@ -62,6 +63,8 @@ const (
 	CodeField      = "CAT602" // a selection outside the documented field allow-list
 	CodeCost       = "CAT603" // an estimated cost over the evaluation limit
 	CodeNowInWhere = "CAT604" // now in a where without a schedule (warning)
+	CodeRunSpec    = "CAT605" // a where compares run.spec with a name that isn't a TaskSpec
+	CodeRunOutcome = "CAT606" // a where compares run.outcome with a value the TaskSpec(s) it reads can't end in (warning when the where fixes no TaskSpec and some TaskSpec declares no outcomes)
 
 	// Phase 7, dispatch.
 	CodeInputMissing = "CAT700" // a required TaskSpec input isn't provided
@@ -87,6 +90,11 @@ const (
 	// Phase 10, state.
 	CodeStateKey  = "CAT1000" // a set key outside the RuleSet's stateKeys
 	CodeStateRead = "CAT1001" // an item.state key read in a where outside the RuleSet's stateKeys (warning)
+	// CodeStateValue: a set literal, or a where comparison of item.state.<key> with a
+	// literal, outside the key's stateValues; a warning for a set of =run.outcome whose
+	// TaskSpec can end in an undeclared value.
+	CodeStateValue     = "CAT1002"
+	CodeStateValuesKey = "CAT1003" // a stateValues key outside the RuleSet's stateKeys
 
 	// Phase 11, workspace.
 	CodeWorkspaceRW   = "CAT1100" // more than one rw repo in a TaskSpec's workspace
@@ -113,10 +121,13 @@ type SourcePos struct {
 // Error is one validation diagnostic. File is relative to the catalog root; Line is 1-based
 // (0 when unknown). Message starts with the field path when there is one.
 type Error struct {
-	Code     string    `json:"code"`
-	Message  string    `json:"message"`
-	File     string    `json:"file"`
-	Line     int       `json:"line"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	// Field is the field path within the document (spec.actions[0].set.review), when the
+	// diagnostic is about one; Message starts with it.
+	Field    string    `json:"field,omitzero"`
 	Object   ObjectKey `json:"object,omitzero"`
 	Severity Severity  `json:"severity"`
 }
