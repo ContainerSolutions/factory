@@ -6,23 +6,23 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Name is unique within its kind; references to the object use it."
+          "description": "Unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
           "type": "object",
-          "description": "Labels are key/value pairs selectors match, e.g. a rule's pack: release."
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
           "type": "string",
-          "description": "ResourceVersion is the store's version of a runtime object; catalog objects leave it unset."
+          "description": "The store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "CreatedAt is when a runtime object was stored; catalog objects leave it unset."
+          "description": "When a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
@@ -30,7 +30,7 @@
       "required": [
         "name"
       ],
-      "description": "ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes)."
+      "description": "The metadata of every catalog object: its name and labels. (Tasks and events have their own.)"
     },
     "TemplateBody": {
       "oneOf": [
@@ -67,7 +67,7 @@
             ]
           },
           "type": "object",
-          "description": "Bodies are the message text by provider type: github or slack."
+          "description": "The message text by provider type: github or slack."
         }
       },
       "additionalProperties": false,
@@ -75,25 +75,27 @@
       "required": [
         "bodies"
       ],
-      "description": "TemplateSpec is the spec of a Template."
+      "description": "The spec of a Template."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
       "const": "factory.ccf.dev/v1alpha1",
-      "description": "APIVersion is factory.ccf.dev/v1alpha1; documents may omit it."
+      "description": "factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
       "const": "Template",
-      "description": "Kind is the object's kind, e.g. Rule or TaskSpec."
+      "description": "The object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
-      "$ref": "#/$defs/ObjectMeta"
+      "$ref": "#/$defs/ObjectMeta",
+      "description": "Gives the object its name (metadata.name), which references use, and its labels."
     },
     "spec": {
-      "$ref": "#/$defs/TemplateSpec"
+      "$ref": "#/$defs/TemplateSpec",
+      "description": "The message text, by provider type."
     }
   },
   "additionalProperties": false,
@@ -104,5 +106,5 @@
     "spec"
   ],
   "title": "Template",
-  "description": "Template is the text of notifications and approval prompts, one body per provider type."
+  "description": "The text of notifications and approval prompts, one body per provider type."
 }

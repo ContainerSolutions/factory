@@ -4,7 +4,7 @@
   "$defs": {
     "Duration": {
       "type": "string",
-      "description": "A Go duration (\"90s\", \"15m\", \"1h30m\"), optionally prefixed by whole days (\"7d\", \"1d12h\")."
+      "description": "A duration such as \"90s\", \"15m\" or \"1h30m\", optionally with whole days in front (\"7d\", \"1d12h\")."
     },
     "EgressPolicy": {
       "properties": {
@@ -14,7 +14,7 @@
             "default",
             "deny-by-default"
           ],
-          "description": "Mode is default (open through the gateway, except its denied ranges) or deny-by-default (only Allow, plus the git host and the dispatcher)."
+          "description": "Default (open through the gateway, except its denied ranges) or deny-by-default (only Allow, plus the git host and the dispatcher)."
         },
         "allow": {
           "items": {
@@ -26,37 +26,37 @@
           },
           "type": "array",
           "maxItems": 20,
-          "description": "Allow are hostnames reachable under deny-by-default: each a lowercase hostname of at least two labels with an optional port and an optional single leading \"*.\" label followed by at least two labels (*.example.com, not *.com); no scheme, path, userinfo, IP literal or localhost; at most 20 (ValidateHost). Only valid with deny-by-default."
+          "description": "Hostnames reachable under deny-by-default: each a lowercase hostname of at least two labels with an optional port and an optional single leading \"*.\" label followed by at least two labels (*.example.com, not *.com); no scheme, path, userinfo, IP literal or localhost; at most 20. Only valid with deny-by-default."
         }
       },
       "additionalProperties": false,
       "type": "object",
-      "description": "EgressPolicy narrows a workspace's network."
+      "description": "Narrows a workspace's network."
     },
     "EnvironmentSpec": {
       "properties": {
         "versions": {
           "$ref": "#/$defs/VersionSource",
-          "description": "Versions says where component versions come from; the compiler resolves them into the Task's spec.versions."
+          "description": "Says where component versions come from; the compiler resolves them into the Task's spec.versions."
         },
         "setup": {
           "type": "string",
           "maxLength": 65536,
-          "description": "Setup runs first (install tools the base image lacks); Up brings the environment up; Down runs best effort at the end. Each is a shell script for /bin/bash, at most 64 KiB."
+          "description": "Runs first (install tools the base image lacks); Up brings the environment up; Down runs best effort at the end. Each is a shell script for /bin/bash, at most 64 KiB."
         },
         "up": {
           "type": "string",
           "maxLength": 65536,
-          "description": "Up brings the environment up, after setup."
+          "description": "Brings the environment up, after setup."
         },
         "down": {
           "type": "string",
           "maxLength": 65536,
-          "description": "Down runs best effort when the task ends."
+          "description": "Runs best effort when the task ends."
         },
         "ready": {
           "$ref": "#/$defs/ReadyCheck",
-          "description": "Ready is checked after Up; the run fails (environment failure) if it isn't ready in time."
+          "description": "Checked after up; the run fails (environment failure) if it isn't ready in time."
         },
         "exposes": {
           "additionalProperties": {
@@ -92,38 +92,38 @@
           },
           "type": "object",
           "maxProperties": 20,
-          "description": "Exposes are exported to the harness's environment: FACTORY_* names to values, typically URLs inside the workspace (FACTORY_STACK_URL: http://localhost:8000). At most 20; no name the runtime sets (ReservedEnvNames, FACTORY_VERSION_*)."
+          "description": "Exported to the harness's environment: FACTORY_* names to values, typically URLs inside the workspace (FACTORY_STACK_URL: http://localhost:8000). At most 20; no name the runtime sets itself (FACTORY_API, FACTORY_HARNESS and the like, FACTORY_VERSION_*)."
         },
         "egress": {
           "$ref": "#/$defs/EgressPolicy",
-          "description": "Egress narrows the workspace's network (P1 §3); default is open through the gateway. Egress widens what a prompt-injected run could reach, so a catalog change to egress.allow (or a mode away from deny-by-default) needs two approvals (FACTORY-CAT-002)."
+          "description": "Narrows the workspace's network; by default it is open through the gateway. Egress widens what a prompt-injected run could reach, so a catalog change to egress.allow (or a mode away from deny-by-default) needs two approvals (FACTORY-CAT-002)."
         }
       },
       "additionalProperties": false,
       "type": "object",
-      "description": "EnvironmentSpec is what a task's workspace brings up before the harness runs: plain commands run as root inside the task's VM workspace, which has its own Docker. It never runs on the dispatcher, and the factory knows nothing about what the commands start."
+      "description": "What a task's workspace brings up before the harness runs: plain commands run as root inside the task's VM workspace, which has its own Docker. It never runs on the dispatcher, and the factory knows nothing about what the commands start."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
           "type": "string",
-          "description": "Name is unique within its kind; references to the object use it."
+          "description": "Unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
           "type": "object",
-          "description": "Labels are key/value pairs selectors match, e.g. a rule's pack: release."
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
           "type": "string",
-          "description": "ResourceVersion is the store's version of a runtime object; catalog objects leave it unset."
+          "description": "The store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "CreatedAt is when a runtime object was stored; catalog objects leave it unset."
+          "description": "When a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
@@ -131,7 +131,7 @@
       "required": [
         "name"
       ],
-      "description": "ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes)."
+      "description": "The metadata of every catalog object: its name and labels. (Tasks and events have their own.)"
     },
     "ReadyCheck": {
       "properties": {
@@ -143,16 +143,16 @@
           "type": "array",
           "maxItems": 10,
           "minItems": 1,
-          "description": "HTTP URLs that must each answer 2xx or 3xx; at most 10, http or https."
+          "description": "URLs that must each answer 2xx or 3xx; at most 10, http or https."
         },
         "timeout": {
           "$ref": "#/$defs/Duration",
-          "description": "Timeout for all of them together; default 15m, at most 60m."
+          "description": "For all of them together; default 15m, at most 60m."
         }
       },
       "additionalProperties": false,
       "type": "object",
-      "description": "ReadyCheck is how the runtime waits for an environment."
+      "description": "How the runtime waits for an environment."
     },
     "VersionSource": {
       "properties": {
@@ -163,11 +163,11 @@
             "inputs",
             "train"
           ],
-          "description": "From is latest (each component's latest final release), inputs (a map in the task's inputs) or train (a release-train reference in the task's inputs)."
+          "description": "Latest (each component's latest final release), inputs (a map in the task's inputs) or train (a release-train reference in the task's inputs)."
         },
         "input": {
           "type": "string",
-          "description": "Input names the TaskSpec input that holds the map (inputs) or the train reference (train). Required for those two, forbidden for latest."
+          "description": "Names the TaskSpec input that holds the map (inputs) or the train reference (train). Required for those two, forbidden for latest."
         }
       },
       "additionalProperties": false,
@@ -175,25 +175,27 @@
       "required": [
         "from"
       ],
-      "description": "VersionSource is where an environment's component versions come from."
+      "description": "Where an environment's component versions come from."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
       "const": "factory.ccf.dev/v1alpha1",
-      "description": "APIVersion is factory.ccf.dev/v1alpha1; documents may omit it."
+      "description": "factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
       "const": "Environment",
-      "description": "Kind is the object's kind, e.g. Rule or TaskSpec."
+      "description": "The object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
-      "$ref": "#/$defs/ObjectMeta"
+      "$ref": "#/$defs/ObjectMeta",
+      "description": "Gives the object its name (metadata.name), which references use, and its labels."
     },
     "spec": {
-      "$ref": "#/$defs/EnvironmentSpec"
+      "$ref": "#/$defs/EnvironmentSpec",
+      "description": "What a task's workspace brings up before the harness runs."
     }
   },
   "additionalProperties": false,
@@ -204,5 +206,5 @@
     "spec"
   ],
   "title": "Environment",
-  "description": "Environment is a named workspace environment that TaskSpecs share by workspace.environmentRef instead of each repeating it."
+  "description": "A named workspace environment that TaskSpecs share by workspace.environmentRef instead of each repeating it."
 }

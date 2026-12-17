@@ -422,7 +422,7 @@ type AbandonRequest struct {
 // AbandonRequestReason defines model for AbandonRequest.Reason.
 type AbandonRequestReason string
 
-// Action Action is a tagged union: exactly one member is set. String values starting with "=" are CEL evaluated at runtime; "{{ params.x }}" is substituted at catalog load.
+// Action A tagged union: exactly one member is set. String values starting with "=" are CEL evaluated at runtime; "{{ params.x }}" is substituted at catalog load.
 type Action = v1alpha1.Action
 
 // ActionIntent A materialised action; the fields besides `type` depend on it.
@@ -434,16 +434,16 @@ type ActionIntent struct {
 // ActionIntentType defines model for ActionIntent.Type.
 type ActionIntentType string
 
-// Actor Actor is who caused an event.
+// Actor Who caused an event.
 type Actor = v1alpha1.Actor
 
-// Admission Admission marks a registered pool that takes enrollments (P1 §6): an admin mints them with createEnrollment, naming each agent's owner. Since P1 phase 6 the dispatcher reads neither field: TokenRef was the removed join token's secret, and Owners, shown in the UI, is informational (who is expected to lend agents here).
+// Admission Marks a registered pool that takes enrollments: an admin creates each one, naming the agent's owner. The dispatcher reads neither field: tokenRef named the removed join token's secret, and owners, shown in the UI, is informational (who is expected to lend agents here).
 type Admission = v1alpha1.Admission
 
-// Agent Agent is a registered worker.
+// Agent A registered worker.
 type Agent = v1alpha1.Agent
 
-// AgentCapabilities AgentCapabilities are the agent's harness offers and labels.
+// AgentCapabilities The agent's harness offers and labels.
 type AgentCapabilities = v1alpha1.AgentCapabilities
 
 // AgentList A page of agents.
@@ -471,15 +471,15 @@ type AgentRegistration struct {
 	RefreshToken *string `json:"refreshToken,omitempty"`
 }
 
-// AgentSpec AgentSpec is what the agent offers and what its owner lends.
+// AgentSpec What the agent offers and what its owner lends.
 type AgentSpec = v1alpha1.AgentSpec
 
-// AgentStatus AgentStatus is the agent's state. ThrottledUntil is null unless the harness reported plan limits.
+// AgentStatus The agent's state. ThrottledUntil is null unless the harness reported plan limits.
 type AgentStatus = v1alpha1.AgentStatus
 
 // AgentUpdate A status report and/or a lending update. At least one field.
 type AgentUpdate struct {
-	// Lending Lending is the owner's consent: what the agent may take. Unlimited means any queue, any hour, no daily cap.
+	// Lending The owner's consent: what the agent may take. Unlimited means any queue, any hour, no daily cap.
 	Lending *Lending             `json:"lending,omitempty"`
 	Phase   *v1alpha1.AgentPhase `json:"phase,omitempty"`
 
@@ -487,31 +487,31 @@ type AgentUpdate struct {
 	Until *time.Time `json:"until,omitempty"`
 }
 
-// AgentUsage AgentUsage is the agent's usage today, checked against its lending.
+// AgentUsage The agent's usage today, checked against its lending.
 type AgentUsage = v1alpha1.AgentUsage
 
-// AppIdentity AppIdentity is a GitHub App.
+// AppIdentity A GitHub App.
 type AppIdentity = v1alpha1.AppIdentity
 
 // ApprovalPhase ApprovalPhase is an Approval's state: Pending → Granted | Denied | Expired.
 type ApprovalPhase = v1alpha1.ApprovalPhase
 
-// ApprovalRef ApprovalRef is an approval's name and phase, as shown on the work item.
+// ApprovalRef An approval's name and phase, as shown on the work item.
 type ApprovalRef = v1alpha1.ApprovalRef
 
-// ApprovalSpec ApprovalSpec is what is asked, of whom. It is also the payload of the requestApproval action.
+// ApprovalSpec What is asked, of whom. It is also the payload of the requestApproval action.
 type ApprovalSpec = v1alpha1.ApprovalSpec
 
-// Artifact Artifact is something the run produced.
+// Artifact Something the run produced.
 type Artifact = v1alpha1.Artifact
 
-// Budget Budget caps spend.
+// Budget Caps spend.
 type Budget = v1alpha1.Budget
 
-// BudgetLimit BudgetLimit is one budget window's limits; an unset limit is unlimited.
+// BudgetLimit One budget window's limits; an unset limit is unlimited.
 type BudgetLimit = v1alpha1.BudgetLimit
 
-// CancelAction CancelAction cancels the active tasks of a task spec for the work item.
+// CancelAction Cancels the active tasks of a task spec for the work item.
 type CancelAction = v1alpha1.CancelAction
 
 // CatalogDiagnostic One validation diagnostic, as `factory validate` reports it.
@@ -691,7 +691,7 @@ type CatalogValidation struct {
 	Warnings int  `json:"warnings"`
 }
 
-// ChannelRef ChannelRef is a channel on a provider.
+// ChannelRef A channel on a provider.
 type ChannelRef = v1alpha1.ChannelRef
 
 // CloseWorkItemRequest Why a work item is closed.
@@ -725,13 +725,13 @@ type CommandAccepted struct {
 
 // CommandArgs `{harness, guidance}` for redispatch; `{event}` for dispatch.
 type CommandArgs struct {
-	// Event Event is a normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
+	// Event A normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
 	Event *Event `json:"event,omitempty"`
 
 	// Guidance Redispatch only: direction for the model in this run (markdown, at most 32 KiB), kept as the new task's `spec.guidance` (source `command`, by the actor) and appended to its prompt. A redispatch never carries the old task's guidance over.
 	Guidance *string `json:"guidance,omitempty"`
 
-	// Harness HarnessRequest asks for a harness and config. Strings are patterns; it must fall inside the TaskSpec's constraints.
+	// Harness Asks for a harness and config. Strings are patterns; it must fall inside the TaskSpec's constraints.
 	Harness *HarnessRequest `json:"harness,omitempty"`
 }
 
@@ -747,41 +747,41 @@ type CommandTargetScope string
 
 // CompleteRequest The run's Result and its transcript.
 type CompleteRequest struct {
-	// Result Result is what an agent reports when a run completes. Spec-specific fields go under Data and are validated by the TaskSpec's output schema.
+	// Result What an agent reports when a run completes. Spec-specific fields go under Data and are validated by the TaskSpec's output schema.
 	Result Result `json:"result"`
 
 	// TranscriptRef From `uploadTranscript`.
 	TranscriptRef *string `json:"transcriptRef,omitempty"`
 }
 
-// ContextItem ContextItem is something the agent is given, with its trust label.
+// ContextItem Something the agent is given, with its trust label.
 type ContextItem = v1alpha1.ContextItem
 
-// Debounce Debounce collapses bursts of events into one action.
+// Debounce Collapses bursts of events into one action.
 type Debounce = v1alpha1.Debounce
 
-// Decision Decision records why a rule did (or didn't) act: the UI's "why did this happen?".
+// Decision Records why a rule did (or didn't) act: the UI's "why did this happen?".
 type Decision = v1alpha1.Decision
 
-// Destination Destination is one recipient of a notification. Set one of group, channel or item.
+// Destination One recipient of a notification. Set one of group, channel or item.
 type Destination = v1alpha1.Destination
 
-// DispatchAction DispatchAction creates a Task (Pending) in a queue.
+// DispatchAction Creates a Task (Pending) in a queue.
 type DispatchAction = v1alpha1.DispatchAction
 
 // DryRunRequest An event to evaluate, optionally against an existing work item.
 type DryRunRequest struct {
-	// Event Event is a normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
+	// Event A normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
 	Event Event `json:"event"`
 
 	// WorkItem Evaluate against this work item's state; an empty one when absent.
 	WorkItem *string `json:"workItem,omitempty"`
 }
 
-// Duration A Go duration ("90s", "15m", "1h30m"), optionally prefixed by whole days ("7d", "1d12h").
+// Duration A duration such as "90s", "15m" or "1h30m", optionally with whole days in front ("7d", "1d12h").
 type Duration = v1alpha1.Duration
 
-// Effect Effect is an audit record of one provider write.
+// Effect An audit record of one provider write.
 type Effect = v1alpha1.Effect
 
 // EffectAction A direct provider effect: op, an optional target, and the op-specific fields inline (e.g. labels for label.add). The catalog loader checks those fields per op.
@@ -811,22 +811,22 @@ type EffectResponse struct {
 	Url      *string `json:"url,omitempty"`
 }
 
-// EffectResult EffectResult is the outcome of an effect.
+// EffectResult The outcome of an effect.
 type EffectResult = v1alpha1.EffectResult
 
-// EffectSpec EffectSpec is what was asked.
+// EffectSpec What was asked.
 type EffectSpec = v1alpha1.EffectSpec
 
-// EffectStatus EffectStatus is what happened.
+// EffectStatus What happened.
 type EffectStatus = v1alpha1.EffectStatus
 
-// EffectiveConfig EffectiveConfig is the exact config the harness ran with.
+// EffectiveConfig The exact config the harness ran with.
 type EffectiveConfig = v1alpha1.EffectiveConfig
 
-// EffectsPolicy EffectsPolicy is what a task may do.
+// EffectsPolicy What a task may do.
 type EffectsPolicy = v1alpha1.EffectsPolicy
 
-// EgressPolicy EgressPolicy narrows a workspace's network.
+// EgressPolicy Narrows a workspace's network.
 type EgressPolicy = v1alpha1.EgressPolicy
 
 // Enrollment An enrollment, without its token or the token's hash.
@@ -890,7 +890,7 @@ type EnrollmentRequest struct {
 	Ttl *v1alpha1.Duration `json:"ttl,omitempty"`
 }
 
-// Environment Environment is a named workspace environment that TaskSpecs share by workspace.environmentRef instead of each repeating it.
+// Environment A named workspace environment that TaskSpecs share by workspace.environmentRef instead of each repeating it.
 type Environment = v1alpha1.Environment
 
 // EnvironmentLogUpload Where the environment log was stored.
@@ -899,7 +899,7 @@ type EnvironmentLogUpload struct {
 	EnvironmentLogRef string `json:"environmentLogRef"`
 }
 
-// EnvironmentSpec EnvironmentSpec is what a task's workspace brings up before the harness runs: plain commands run as root inside the task's VM workspace, which has its own Docker. It never runs on the dispatcher, and the factory knows nothing about what the commands start.
+// EnvironmentSpec What a task's workspace brings up before the harness runs: plain commands run as root inside the task's VM workspace, which has its own Docker. It never runs on the dispatcher, and the factory knows nothing about what the commands start.
 type EnvironmentSpec = v1alpha1.EnvironmentSpec
 
 // Evaluation What the rule engine decided for an event (internal/rules Evaluation).
@@ -937,15 +937,15 @@ type EvaluationRail struct {
 // EvaluationRailVerdict defines model for EvaluationRail.Verdict.
 type EvaluationRailVerdict string
 
-// Event Event is a normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
+// Event A normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
 type Event = v1alpha1.Event
 
-// EventData EventData is the event's payload.
+// EventData The event's payload.
 type EventData = v1alpha1.EventData
 
 // EventFixture A stored event and the work item view the rules evaluated it against.
 type EventFixture struct {
-	// Event Event is a normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
+	// Event A normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
 	Event Event `json:"event"`
 
 	// WorkItem The work item as the rules read it before the event (`internal/rules.WorkItemView`,
@@ -990,52 +990,52 @@ type GitCredential struct {
 	Username string `json:"username"`
 }
 
-// GitCredentialSpec GitCredentialSpec describes the scoped git tokens minted for a task: one for Repo with the TaskSpec permissions and, unless PublicReads is set, a read-only one per read repo.
+// GitCredentialSpec Describes the scoped git tokens minted for a task: one for Repo with the TaskSpec permissions and, unless PublicReads is set, a read-only one per read repo.
 type GitCredentialSpec = v1alpha1.GitCredentialSpec
 
-// GitHubActionsBackend GitHubActionsBackend runs agents as a workflow.
+// GitHubActionsBackend Runs agents as a workflow.
 type GitHubActionsBackend = v1alpha1.GitHubActionsBackend
 
-// GitHubProviderSpec GitHubProviderSpec is the connection to a GitHub (or GHE) instance.
+// GitHubProviderSpec The connection to a GitHub (or GHE) instance.
 type GitHubProviderSpec = v1alpha1.GitHubProviderSpec
 
-// Group Group is a named set of people, resolved per provider.
+// Group A named set of people, resolved per provider.
 type Group = v1alpha1.Group
 
-// GroupCache GroupCache says how long resolved members are cached.
+// GroupCache Says how long resolved members are cached.
 type GroupCache = v1alpha1.GroupCache
 
-// GroupSource GroupSource is one source of members on one provider. Set exactly one of the sources.
+// GroupSource One source of members on one provider. Set exactly one of the sources.
 type GroupSource = v1alpha1.GroupSource
 
-// GroupSpec GroupSpec is the spec of a Group.
+// GroupSpec The spec of a Group.
 type GroupSpec = v1alpha1.GroupSpec
 
-// HarnessConfig HarnessConfig is a requested harness config.
+// HarnessConfig A requested harness config.
 type HarnessConfig = v1alpha1.HarnessConfig
 
-// HarnessConstraint HarnessConstraint bounds what a harness may run. Strings are patterns.
+// HarnessConstraint Bounds what a harness may run. Strings are patterns.
 type HarnessConstraint = v1alpha1.HarnessConstraint
 
-// HarnessOffer HarnessOffer is what one agent can actually run with one harness (from the agent's Probe and local config): concrete values, not patterns.
+// HarnessOffer What one agent can actually run with one harness (from the agent's Probe and local config): concrete values, not patterns.
 type HarnessOffer = v1alpha1.HarnessOffer
 
-// HarnessPolicy HarnessPolicy is a TaskSpec's harness constraints and default request.
+// HarnessPolicy A TaskSpec's harness constraints and default request.
 type HarnessPolicy = v1alpha1.HarnessPolicy
 
-// HarnessQuota HarnessQuota caps one harness of one agent. Days are UTC days; an unset key is no cap. A cap is checked before a run starts, so a run in flight can pass it.
+// HarnessQuota Caps one harness of one agent. Days are UTC days; an unset key is no cap. A cap is checked before a run starts, so a run in flight can pass it.
 type HarnessQuota = v1alpha1.HarnessQuota
 
-// HarnessRequest HarnessRequest asks for a harness and config. Strings are patterns; it must fall inside the TaskSpec's constraints.
+// HarnessRequest Asks for a harness and config. Strings are patterns; it must fall inside the TaskSpec's constraints.
 type HarnessRequest = v1alpha1.HarnessRequest
 
-// HarnessResolved HarnessResolved is the concrete harness config chosen when an agent leased the task.
+// HarnessResolved The concrete harness config chosen when an agent leased the task.
 type HarnessResolved = v1alpha1.HarnessResolved
 
-// HarnessStatus HarnessStatus is one harness of an agent: throttled (null unless its plan limit is hit), today's use (UTC day) and the factory's share of the plan's current window.
+// HarnessStatus One harness of an agent: throttled (null unless its plan limit is hit), today's use (UTC day) and the factory's share of the plan's current window.
 type HarnessStatus = v1alpha1.HarnessStatus
 
-// HarnessUsage HarnessUsage is a harness's use today. USD counts costUSD, else estimatedCostUSD.
+// HarnessUsage A harness's use today. USD counts costUSD, else estimatedCostUSD.
 type HarnessUsage = v1alpha1.HarnessUsage
 
 // HeartbeatRequest Progress events and usage deltas since the previous heartbeat.
@@ -1061,25 +1061,25 @@ type HeartbeatResponse struct {
 	RefreshedReadCredentials []GitCredential `json:"refreshedReadCredentials,omitempty"`
 }
 
-// InlineRule InlineRule is a Rule without its TypeMeta, embedded in a RuleSet.
+// InlineRule A Rule written inside a RuleSet, without apiVersion and kind.
 type InlineRule = v1alpha1.InlineRule
 
-// InputSpec InputSpec declares one TaskSpec input.
+// InputSpec Declares one TaskSpec input.
 type InputSpec = v1alpha1.InputSpec
 
-// Instructions Instructions is the prompt template.
+// Instructions The prompt template.
 type Instructions = v1alpha1.Instructions
 
 // JSONSchemaDocument A JSON Schema (draft 2020-12) document, served as the catalog holds it.
 type JSONSchemaDocument map[string]interface{}
 
-// LLMAuth LLMAuth is the LLM credential ephemeral agents use.
+// LLMAuth The LLM credential ephemeral agents use.
 type LLMAuth = v1alpha1.LLMAuth
 
-// LabelSelector LabelSelector selects objects by their labels, as in Kubernetes.
+// LabelSelector Selects objects by their labels, as in Kubernetes.
 type LabelSelector = v1alpha1.LabelSelector
 
-// LabelSelectorRequirement LabelSelectorRequirement is one matchExpressions entry.
+// LabelSelectorRequirement One matchExpressions entry.
 type LabelSelectorRequirement = v1alpha1.LabelSelectorRequirement
 
 // Lease A leased task, its lease and its credential bundle for the agent's gateway: the scoped
@@ -1103,7 +1103,7 @@ type Lease struct {
 	// exactly as long as the lease.
 	RunToken *string `json:"runToken,omitempty"`
 
-	// Task Task is one instantiation of a TaskSpec for a work item.
+	// Task One instantiation of a TaskSpec for a work item.
 	Task Task `json:"task"`
 }
 
@@ -1121,19 +1121,19 @@ type LeaseInfo struct {
 	Task string  `json:"task"`
 }
 
-// LeasePolicy LeasePolicy sets lease timing.
+// LeasePolicy Sets lease timing.
 type LeasePolicy = v1alpha1.LeasePolicy
 
-// Lending Lending is the owner's consent: what the agent may take. Unlimited means any queue, any hour, no daily cap.
+// Lending The owner's consent: what the agent may take. Unlimited means any queue, any hour, no daily cap.
 type Lending = v1alpha1.Lending
 
-// Limits Limits bound a run.
+// Limits Bound a run.
 type Limits = v1alpha1.Limits
 
-// Link Link is a provider object that belongs to the work item.
+// Link A provider object that belongs to the work item.
 type Link = v1alpha1.Link
 
-// LinkAction LinkAction adds a provider object to the work item.
+// LinkAction Adds a provider object to the work item.
 type LinkAction = v1alpha1.LinkAction
 
 // Me The signed-in user.
@@ -1146,19 +1146,19 @@ type Me struct {
 	Name    *string `json:"name,omitempty"`
 }
 
-// NotifyAction NotifyAction sends a templated message through the providers; no LLM involved.
+// NotifyAction Sends a templated message through the providers; no LLM involved.
 type NotifyAction = v1alpha1.NotifyAction
 
-// ObjectMeta ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes).
+// ObjectMeta The metadata of every catalog object: its name and labels. (Tasks and events have their own.)
 type ObjectMeta = v1alpha1.ObjectMeta
 
-// ObjectRef ObjectRef identifies a provider object, e.g. {github-public, issue, compliance-framework/docs#42}.
+// ObjectRef Identifies a provider object, e.g. {github-public, issue, compliance-framework/docs#42}.
 type ObjectRef = v1alpha1.ObjectRef
 
-// OrgRole OrgRole selects the members of an org with a role, e.g. the admins.
+// OrgRole Selects the members of an org with a role, e.g. the admins.
 type OrgRole = v1alpha1.OrgRole
 
-// OutputSpec OutputSpec is the expected Result: its spec-specific schema and outcomes.
+// OutputSpec The expected Result: its spec-specific schema and outcomes.
 type OutputSpec = v1alpha1.OutputSpec
 
 // PendingTask A pending task and the first matching check it failed.
@@ -1298,19 +1298,19 @@ type PipelineTaskSpec struct {
 	Outcomes []string `json:"outcomes"`
 }
 
-// PlanShare PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt moved later). Highest is the highest reading counted in the window, so overlapping runs don't count the same increase twice.
+// PlanShare The factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt moved later). Highest is the highest reading counted in the window, so overlapping runs don't count the same increase twice.
 type PlanShare = v1alpha1.PlanShare
 
-// PlanUsage PlanUsage is one window's utilisation (0–1) at the run's first and last readings.
+// PlanUsage One window's utilisation (0–1) at the run's first and last readings.
 type PlanUsage = v1alpha1.PlanUsage
 
 // PlanWindow PlanWindow is a plan's rate-limit window.
 type PlanWindow = v1alpha1.PlanWindow
 
-// Pool Pool is who takes tasks out of queues and how capacity scales.
+// Pool Who takes tasks out of queues and how capacity scales.
 type Pool = v1alpha1.Pool
 
-// PoolBackend PoolBackend runs ephemeral agents.
+// PoolBackend Runs ephemeral agents.
 type PoolBackend = v1alpha1.PoolBackend
 
 // PoolList A page of pools.
@@ -1321,10 +1321,10 @@ type PoolList struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// PoolRequirements PoolRequirements is the minimum an agent must offer to join.
+// PoolRequirements The minimum an agent must offer to join.
 type PoolRequirements = v1alpha1.PoolRequirements
 
-// PoolSpec PoolSpec is the spec of a Pool. Backend, Image, Scaling and LLMAuth are for ephemeral pools.
+// PoolSpec The spec of a Pool. Backend, Image, Scaling and LLMAuth are for ephemeral pools.
 type PoolSpec = v1alpha1.PoolSpec
 
 // PoolView A pool and its agents.
@@ -1332,7 +1332,7 @@ type PoolView struct {
 	// Agents The names of the agents registered in the pool.
 	Agents []string `json:"agents"`
 
-	// Pool Pool is who takes tasks out of queues and how capacity scales.
+	// Pool Who takes tasks out of queues and how capacity scales.
 	Pool Pool `json:"pool"`
 }
 
@@ -1360,16 +1360,16 @@ type Problem struct {
 	Type *string `json:"type,omitempty"`
 }
 
-// ProgressEvent ProgressEvent is one progress line streamed by the agent.
+// ProgressEvent One progress line streamed by the agent.
 type ProgressEvent = v1alpha1.ProgressEvent
 
-// PromptRef PromptRef is where the agent fetches the rendered prompt.
+// PromptRef Where the agent fetches the rendered prompt.
 type PromptRef = v1alpha1.PromptRef
 
-// Provenance Provenance is the event, RuleSet, rule and catalog commit that created a task.
+// Provenance The event, RuleSet, rule and catalog commit that created a task.
 type Provenance = v1alpha1.Provenance
 
-// Provider Provider says how to connect to one provider instance. It never holds secrets inline.
+// Provider Says how to connect to one provider instance. It never holds secrets inline.
 type Provider = v1alpha1.Provider
 
 // ProviderHealth A provider connection's health (`Conn.Health()`).
@@ -1390,10 +1390,10 @@ type ProviderList struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// ProviderScope ProviderScope bounds what a provider instance covers.
+// ProviderScope Bounds what a provider instance covers.
 type ProviderScope = v1alpha1.ProviderScope
 
-// ProviderSpec ProviderSpec is the spec of a Provider.
+// ProviderSpec The spec of a Provider.
 type ProviderSpec = v1alpha1.ProviderSpec
 
 // ProviderView A provider and its health.
@@ -1401,14 +1401,14 @@ type ProviderView struct {
 	// Health A provider connection's health (`Conn.Health()`).
 	Health ProviderHealth `json:"health"`
 
-	// Provider Provider says how to connect to one provider instance. It never holds secrets inline.
+	// Provider Says how to connect to one provider instance. It never holds secrets inline.
 	Provider Provider `json:"provider"`
 }
 
-// QuestionRef QuestionRef is one question a run posted: the comment's URL and when it was posted.
+// QuestionRef One question a run posted: the comment's URL and when it was posted.
 type QuestionRef = v1alpha1.QuestionRef
 
-// Queue Queue holds tasks until a pool's agents take them.
+// Queue Holds tasks until a pool's agents take them.
 type Queue = v1alpha1.Queue
 
 // QueueList A page of queues.
@@ -1419,7 +1419,7 @@ type QueueList struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// QueueSpec QueueSpec is the spec of a Queue.
+// QueueSpec The spec of a Queue.
 type QueueSpec = v1alpha1.QueueSpec
 
 // QueueView A queue and its depth.
@@ -1430,20 +1430,20 @@ type QueueView struct {
 	// Pending The pending tasks and why each waits.
 	Pending []PendingTask `json:"pending"`
 
-	// Queue Queue holds tasks until a pool's agents take them.
+	// Queue Holds tasks until a pool's agents take them.
 	Queue Queue `json:"queue"`
 
 	// Running Leased or running tasks.
 	Running int `json:"running"`
 }
 
-// RailVerdict RailVerdict is one safety rail's verdict on a decision as the work item stores it (lowercase, unsupported included); the dry-run API's EvaluationRail is a different view of it (Allowed, Suppressed or Deferred), where unsupported shows as Suppressed and the rail name is prefixed to the reason.
+// RailVerdict One safety rail's verdict on a decision as the work item stores it (lowercase, unsupported included); the dry-run API's EvaluationRail is a different view of it (Allowed, Suppressed or Deferred), where unsupported shows as Suppressed and the rail name is prefixed to the reason.
 type RailVerdict = v1alpha1.RailVerdict
 
-// ReadyCheck ReadyCheck is how the runtime waits for an environment.
+// ReadyCheck How the runtime waits for an environment.
 type ReadyCheck = v1alpha1.ReadyCheck
 
-// RedispatchAction RedispatchAction redispatches one of the rule's work item's tasks, as the redispatch command does, with optional guidance.
+// RedispatchAction Redispatches one of the rule's work item's tasks, as the redispatch command does, with optional guidance.
 type RedispatchAction = v1alpha1.RedispatchAction
 
 // RegisterAgentRequest The agent's pool, host and offer. The credentials travel in the security headers.
@@ -1451,13 +1451,13 @@ type RegisterAgentRequest struct {
 	// AgentVersion The `factory-agent` version.
 	AgentVersion string `json:"agentVersion"`
 
-	// Capabilities AgentCapabilities are the agent's harness offers and labels.
+	// Capabilities The agent's harness offers and labels.
 	Capabilities AgentCapabilities `json:"capabilities"`
 
 	// Host The worker's host name; the agent is named `agt_<owner>-<host>`.
 	Host string `json:"host"`
 
-	// Lending Lending is the owner's consent: what the agent may take. Unlimited means any queue, any hour, no daily cap.
+	// Lending The owner's consent: what the agent may take. Unlimited means any queue, any hour, no daily cap.
 	Lending *Lending `json:"lending,omitempty"`
 
 	// Pool The Pool to join.
@@ -1474,25 +1474,25 @@ type ReplayResult struct {
 	WorkItem *string `json:"workItem,omitempty"`
 }
 
-// RepoMount RepoMount is one repo in the workspace.
+// RepoMount One repo in the workspace.
 type RepoMount = v1alpha1.RepoMount
 
-// Requires Requires lists the agent labels a task needs.
+// Requires Lists the agent labels a task needs.
 type Requires = v1alpha1.Requires
 
-// Result Result is what an agent reports when a run completes. Spec-specific fields go under Data and are validated by the TaskSpec's output schema.
+// Result What an agent reports when a run completes. Spec-specific fields go under Data and are validated by the TaskSpec's output schema.
 type Result = v1alpha1.Result
 
-// ResultHarness ResultHarness is the harness that ran, its effective config and usage.
+// ResultHarness The harness that ran, its effective config and usage.
 type ResultHarness = v1alpha1.ResultHarness
 
-// ResyncPolicy ResyncPolicy says how often the provider's objects are re-observed.
+// ResyncPolicy Says how often the provider's objects are re-observed.
 type ResyncPolicy = v1alpha1.ResyncPolicy
 
-// RetryPolicy RetryPolicy says how often, and on what, a task is retried.
+// RetryPolicy Says how often, and on what, a task is retried.
 type RetryPolicy = v1alpha1.RetryPolicy
 
-// Rule Rule is when and what. It has no scope: the RuleSets that select it decide where it applies.
+// Rule When and what. It has no scope: the RuleSets that select it decide where it applies.
 type Rule = v1alpha1.Rule
 
 // RuleMatch One candidate rule's result.
@@ -1508,60 +1508,60 @@ type RuleMatch struct {
 // RuleMatchResult defines model for RuleMatch.Result.
 type RuleMatchResult string
 
-// RuleSelection RuleSelection picks rules: refs ∪ selector, minus exclude.
+// RuleSelection Picks rules: refs ∪ selector, minus exclude.
 type RuleSelection = v1alpha1.RuleSelection
 
-// RuleSet RuleSet is where rules apply: it binds provider instances, sets the scope, selects rules and overrides their params. Rules only fire through a RuleSet.
+// RuleSet Where rules apply: it binds provider instances, sets the scope, selects rules and overrides their params. Rules only fire through a RuleSet.
 type RuleSet = v1alpha1.RuleSet
 
-// RuleSetSpec RuleSetSpec is the spec of a RuleSet.
+// RuleSetSpec The spec of a RuleSet.
 type RuleSetSpec = v1alpha1.RuleSetSpec
 
-// RuleSpec RuleSpec is the spec of a Rule.
+// RuleSpec The spec of a Rule.
 type RuleSpec = v1alpha1.RuleSpec
 
-// Run Run is one attempt at a Task by one agent.
+// Run One attempt at a Task by one agent.
 type Run = v1alpha1.Run
 
 // RunDetail A run and its effects.
 type RunDetail struct {
 	Effects []Effect `json:"effects"`
 
-	// Run Run is one attempt at a Task by one agent.
+	// Run One attempt at a Task by one agent.
 	Run Run `json:"run"`
 }
 
-// RunSpec RunSpec is a Run's spec.
+// RunSpec A Run's spec.
 type RunSpec = v1alpha1.RunSpec
 
-// RunStatus RunStatus is a Run's status.
+// RunStatus A Run's status.
 type RunStatus = v1alpha1.RunStatus
 
-// Scaling Scaling bounds an ephemeral pool's size.
+// Scaling Bounds an ephemeral pool's size.
 type Scaling = v1alpha1.Scaling
 
-// Scope Scope narrows a RuleSet to repos (globs) or channels.
+// Scope Narrows a RuleSet to repos (globs) or channels.
 type Scope = v1alpha1.Scope
 
-// SecretRef SecretRef points at a secret held outside the catalog. Secrets are never inline.
+// SecretRef Points at a secret held outside the catalog. Secrets are never inline.
 type SecretRef = v1alpha1.SecretRef
 
-// SkillRef SkillRef pins skills from a skills repo. Commit is filled in on a Task.
+// SkillRef Pins skills from a skills repo. Commit is filled in on a Task.
 type SkillRef = v1alpha1.SkillRef
 
-// SlackProviderSpec SlackProviderSpec is the connection to a Slack workspace (future).
+// SlackProviderSpec The connection to a Slack workspace (future).
 type SlackProviderSpec = v1alpha1.SlackProviderSpec
 
 // StringOrList StringOrList is a field that takes one string (often a pattern, e.g.
 type StringOrList = v1alpha1.StringOrList
 
-// Suggestion Suggestion is a follow-up the agent proposes; rules decide.
+// Suggestion A follow-up the agent proposes; rules decide.
 type Suggestion = v1alpha1.Suggestion
 
-// Target Target says which repo or object the work happens on, when it isn't the event's object.
+// Target Says which repo or object the work happens on, when it isn't the event's object.
 type Target = v1alpha1.Target
 
-// Task Task is one instantiation of a TaskSpec for a work item.
+// Task One instantiation of a TaskSpec for a work item.
 type Task = v1alpha1.Task
 
 // TaskContext One fetched context item, labelled with its trust.
@@ -1578,13 +1578,13 @@ type TaskContext struct {
 	Trust string `json:"trust"`
 }
 
-// TaskCredentials TaskCredentials are the credentials a task gets. LLM is always "agent-local": the factory never sees LLM credentials.
+// TaskCredentials The credentials a task gets. LLM is always "agent-local": the factory never sees LLM credentials.
 type TaskCredentials = v1alpha1.TaskCredentials
 
-// TaskGuidance TaskGuidance is a task's guidance: where it came from, who gave it and the text.
+// TaskGuidance A task's guidance: where it came from, who gave it and the text.
 type TaskGuidance = v1alpha1.TaskGuidance
 
-// TaskHarness TaskHarness is the requested harness and, once leased, the resolved one (null until then).
+// TaskHarness The requested harness and, once leased, the resolved one (null until then).
 type TaskHarness = v1alpha1.TaskHarness
 
 // TaskList A page of tasks.
@@ -1595,34 +1595,34 @@ type TaskList struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// TaskMeta TaskMeta is a Task's metadata: tasks are named by id and carry their provenance.
+// TaskMeta A Task's metadata: tasks are named by id and carry their provenance.
 type TaskMeta = v1alpha1.TaskMeta
 
 // TaskPhase TaskPhase is a Task's lifecycle phase.
 type TaskPhase = v1alpha1.TaskPhase
 
-// TaskRunSpec TaskRunSpec is a Task's spec: the TaskSpec resolved for this work item.
+// TaskRunSpec A Task's spec: the TaskSpec resolved for this work item.
 type TaskRunSpec = v1alpha1.TaskRunSpec
 
-// TaskSpec TaskSpec is what and how for one role, with no triggers or transitions.
+// TaskSpec What and how for one role, with no triggers or transitions.
 type TaskSpec = v1alpha1.TaskSpec
 
-// TaskSpecRef TaskSpecRef is the TaskSpec a task was made from, by name and digest.
+// TaskSpecRef The TaskSpec a task was made from, by name and digest.
 type TaskSpecRef = v1alpha1.TaskSpecRef
 
-// TaskSpecSpec TaskSpecSpec is the spec of a TaskSpec. String fields that depend on inputs may be "=CEL".
+// TaskSpecSpec The spec of a TaskSpec. String fields that depend on inputs may be "=CEL".
 type TaskSpecSpec = v1alpha1.TaskSpecSpec
 
-// TaskStatus TaskStatus is a Task's status. Agent is null until the task is leased.
+// TaskStatus A Task's status. Agent is null until the task is leased.
 type TaskStatus = v1alpha1.TaskStatus
 
-// Template Template is the text of notifications and approval prompts, one body per provider type.
+// Template The text of notifications and approval prompts, one body per provider type.
 type Template = v1alpha1.Template
 
 // TemplateBody TemplateBody is either an inline Go text/template (written as a string) or, for Slack, a Block Kit file ({blocks: path}).
 type TemplateBody = v1alpha1.TemplateBody
 
-// TemplateSpec TemplateSpec is the spec of a Template.
+// TemplateSpec The spec of a Template.
 type TemplateSpec = v1alpha1.TemplateSpec
 
 // TranscriptUpload Where the transcript was stored.
@@ -1631,10 +1631,10 @@ type TranscriptUpload struct {
 	TranscriptRef string `json:"transcriptRef"`
 }
 
-// TrustRule TrustRule maps actors to a trust tier. The matchers are ANDed; a rule with none matches anyone.
+// TrustRule Maps actors to a trust tier. The matchers are ANDed; a rule with none matches anyone.
 type TrustRule = v1alpha1.TrustRule
 
-// Usage Usage is what a run consumed. CostUSD is null unless the run is billed by an API key (subscription and selfHosted runs carry none). EstimatedCostUSD is what a subscription run would have cost, when the harness reports it; omitted otherwise.
+// Usage What a run consumed. CostUSD is null unless the run is billed by an API key (subscription and selfHosted runs carry none). EstimatedCostUSD is what a subscription run would have cost, when the harness reports it; omitted otherwise.
 type Usage = v1alpha1.Usage
 
 // UsageDelta Usage since the previous heartbeat. `costUSD` is null unless the run is billed by an API key (subscription and selfHosted runs carry none).
@@ -1644,16 +1644,16 @@ type UsageDelta struct {
 	OutputTokens *int64   `json:"outputTokens,omitempty"`
 }
 
-// VersionSource VersionSource is where an environment's component versions come from.
+// VersionSource Where an environment's component versions come from.
 type VersionSource = v1alpha1.VersionSource
 
-// Webhook Webhook is where the provider's webhook is mounted, and the secret that signs it.
+// Webhook Where the provider's webhook is mounted, and the secret that signs it.
 type Webhook = v1alpha1.Webhook
 
-// WorkItem WorkItem groups the provider objects that are about one piece of work.
+// WorkItem Groups the provider objects that are about one piece of work.
 type WorkItem = v1alpha1.WorkItem
 
-// WorkItemClosed WorkItemClosed records why and when an admin closed a work item.
+// WorkItemClosed Records why and when an admin closed a work item.
 type WorkItemClosed = v1alpha1.WorkItemClosed
 
 // WorkItemDeleted What deleting a work item removed, by kind.
@@ -1670,7 +1670,7 @@ type WorkItemDetail struct {
 	Runs    []Run    `json:"runs"`
 	Tasks   []Task   `json:"tasks"`
 
-	// WorkItem WorkItem groups the provider objects that are about one piece of work.
+	// WorkItem Groups the provider objects that are about one piece of work.
 	WorkItem WorkItem `json:"workItem"`
 }
 
@@ -1682,13 +1682,13 @@ type WorkItemList struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// WorkItemSpec WorkItemSpec is the spec of a WorkItem.
+// WorkItemSpec The spec of a WorkItem.
 type WorkItemSpec = v1alpha1.WorkItemSpec
 
-// WorkItemStatus WorkItemStatus is the work item's state, set only by rules and controllers.
+// WorkItemStatus The work item's state, set only by rules and controllers.
 type WorkItemStatus = v1alpha1.WorkItemStatus
 
-// Workspace Workspace says what the agent checks out.
+// Workspace Says what the agent checks out.
 type Workspace = v1alpha1.Workspace
 
 // AgentID defines model for AgentID.

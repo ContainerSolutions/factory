@@ -4,12 +4,13 @@
   "$defs": {
     "Duration": {
       "type": "string",
-      "description": "A Go duration (\"90s\", \"15m\", \"1h30m\"), optionally prefixed by whole days (\"7d\", \"1d12h\")."
+      "description": "A duration such as \"90s\", \"15m\" or \"1h30m\", optionally with whole days in front (\"7d\", \"1d12h\")."
     },
     "GroupCache": {
       "properties": {
         "ttl": {
-          "$ref": "#/$defs/Duration"
+          "$ref": "#/$defs/Duration",
+          "description": "How long resolved members are kept, e.g. 10m."
         }
       },
       "additionalProperties": false,
@@ -17,7 +18,7 @@
       "required": [
         "ttl"
       ],
-      "description": "GroupCache says how long resolved members are cached."
+      "description": "Says how long resolved members are cached."
     },
     "GroupSource": {
       "oneOf": [
@@ -45,27 +46,28 @@
       "properties": {
         "provider": {
           "type": "string",
-          "description": "Provider is the Provider the members are resolved on."
+          "description": "The Provider the members are resolved on."
         },
         "team": {
           "type": "string",
           "minLength": 1,
-          "description": "Team is a GitHub team, org/team-slug."
+          "description": "A GitHub team, org/team-slug."
         },
         "orgRole": {
-          "$ref": "#/$defs/OrgRole"
+          "$ref": "#/$defs/OrgRole",
+          "description": "Takes an org's members with a role, e.g. its admins."
         },
         "users": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "Users are logins, listed by hand."
+          "description": "Logins, listed by hand."
         },
         "userGroup": {
           "type": "string",
           "minLength": 1,
-          "description": "UserGroup is a Slack user group."
+          "description": "A Slack user group."
         }
       },
       "additionalProperties": false,
@@ -73,7 +75,7 @@
       "required": [
         "provider"
       ],
-      "description": "GroupSource is one source of members on one provider. Set exactly one of the sources."
+      "description": "One source of members on one provider. Set exactly one of the sources."
     },
     "GroupSpec": {
       "properties": {
@@ -81,10 +83,12 @@
           "items": {
             "$ref": "#/$defs/GroupSource"
           },
-          "type": "array"
+          "type": "array",
+          "description": "Where the group's members come from: each entry is one source on one provider."
         },
         "cache": {
-          "$ref": "#/$defs/GroupCache"
+          "$ref": "#/$defs/GroupCache",
+          "description": "Sets how long resolved members are kept."
         }
       },
       "additionalProperties": false,
@@ -92,29 +96,29 @@
       "required": [
         "members"
       ],
-      "description": "GroupSpec is the spec of a Group."
+      "description": "The spec of a Group."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
           "type": "string",
-          "description": "Name is unique within its kind; references to the object use it."
+          "description": "Unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
           "type": "object",
-          "description": "Labels are key/value pairs selectors match, e.g. a rule's pack: release."
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
           "type": "string",
-          "description": "ResourceVersion is the store's version of a runtime object; catalog objects leave it unset."
+          "description": "The store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "CreatedAt is when a runtime object was stored; catalog objects leave it unset."
+          "description": "When a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
@@ -122,17 +126,17 @@
       "required": [
         "name"
       ],
-      "description": "ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes)."
+      "description": "The metadata of every catalog object: its name and labels. (Tasks and events have their own.)"
     },
     "OrgRole": {
       "properties": {
         "org": {
           "type": "string",
-          "description": "Org is the GitHub org."
+          "description": "The GitHub org."
         },
         "role": {
           "type": "string",
-          "description": "Role is the org role whose members are taken, e.g. admin."
+          "description": "The org role whose members are taken, e.g. admin."
         }
       },
       "additionalProperties": false,
@@ -141,25 +145,27 @@
         "org",
         "role"
       ],
-      "description": "OrgRole selects the members of an org with a role, e.g. the admins."
+      "description": "Selects the members of an org with a role, e.g. the admins."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
       "const": "factory.ccf.dev/v1alpha1",
-      "description": "APIVersion is factory.ccf.dev/v1alpha1; documents may omit it."
+      "description": "factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
       "const": "Group",
-      "description": "Kind is the object's kind, e.g. Rule or TaskSpec."
+      "description": "The object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
-      "$ref": "#/$defs/ObjectMeta"
+      "$ref": "#/$defs/ObjectMeta",
+      "description": "Gives the object its name (metadata.name), which references use, and its labels."
     },
     "spec": {
-      "$ref": "#/$defs/GroupSpec"
+      "$ref": "#/$defs/GroupSpec",
+      "description": "Lists where the group's members come from."
     }
   },
   "additionalProperties": false,
@@ -170,5 +176,5 @@
     "spec"
   ],
   "title": "Group",
-  "description": "Group is a named set of people, resolved per provider."
+  "description": "A named set of people, resolved per provider."
 }

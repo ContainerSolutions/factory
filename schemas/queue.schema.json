@@ -5,53 +5,54 @@
     "Budget": {
       "properties": {
         "daily": {
-          "$ref": "#/$defs/BudgetLimit"
+          "$ref": "#/$defs/BudgetLimit",
+          "description": "The limit per day; an unset limit is unlimited."
         }
       },
       "additionalProperties": false,
       "type": "object",
-      "description": "Budget caps spend."
+      "description": "Caps spend."
     },
     "BudgetLimit": {
       "properties": {
         "runs": {
           "type": "integer",
-          "description": "Runs caps the runs per window."
+          "description": "Caps the runs per window."
         },
         "tokens": {
           "type": "integer",
-          "description": "Tokens caps the model tokens per window."
+          "description": "Caps the model tokens per window."
         },
         "usd": {
           "type": "number",
-          "description": "USD caps the spend per window, in US dollars."
+          "description": "Caps the spend per window, in US dollars."
         }
       },
       "additionalProperties": false,
       "type": "object",
-      "description": "BudgetLimit is one budget window's limits; an unset limit is unlimited."
+      "description": "One budget window's limits; an unset limit is unlimited."
     },
     "ObjectMeta": {
       "properties": {
         "name": {
           "type": "string",
-          "description": "Name is unique within its kind; references to the object use it."
+          "description": "Unique within its kind; references to the object use it."
         },
         "labels": {
           "additionalProperties": {
             "type": "string"
           },
           "type": "object",
-          "description": "Labels are key/value pairs selectors match, e.g. a rule's pack: release."
+          "description": "Key/value pairs selectors match, e.g. a rule's pack: release."
         },
         "resourceVersion": {
           "type": "string",
-          "description": "ResourceVersion is the store's version of a runtime object; catalog objects leave it unset."
+          "description": "The store's version of a runtime object; catalog objects leave it unset."
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "CreatedAt is when a runtime object was stored; catalog objects leave it unset."
+          "description": "When a runtime object was stored; catalog objects leave it unset."
         }
       },
       "additionalProperties": false,
@@ -59,27 +60,29 @@
       "required": [
         "name"
       ],
-      "description": "ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents attributes)."
+      "description": "The metadata of every catalog object: its name and labels. (Tasks and events have their own.)"
     },
     "QueueSpec": {
       "properties": {
         "pool": {
           "type": "string",
-          "description": "Pool names the Pool whose agents take the queue's tasks."
+          "description": "Names the Pool whose agents take the queue's tasks."
         },
         "concurrency": {
           "type": "integer",
-          "description": "Concurrency caps the queue's running tasks; 0 is unlimited."
+          "description": "Caps the queue's running tasks; 0 is unlimited."
         },
         "priority": {
           "type": "integer",
-          "description": "Priority orders queues of one pool, highest first."
+          "description": "Orders queues of one pool, highest first."
         },
         "budget": {
-          "$ref": "#/$defs/Budget"
+          "$ref": "#/$defs/Budget",
+          "description": "Caps the spend of the queue's tasks."
         },
         "retry": {
-          "$ref": "#/$defs/RetryPolicy"
+          "$ref": "#/$defs/RetryPolicy",
+          "description": "Says how often, and on what, a task is retried."
         }
       },
       "additionalProperties": false,
@@ -87,20 +90,20 @@
       "required": [
         "pool"
       ],
-      "description": "QueueSpec is the spec of a Queue."
+      "description": "The spec of a Queue."
     },
     "RetryPolicy": {
       "properties": {
         "max": {
           "type": "integer",
-          "description": "Max is how many times a task is retried."
+          "description": "How many times a task is retried."
         },
         "on": {
           "items": {
             "type": "string"
           },
           "type": "array",
-          "description": "On are the failures retried: agent-lost, infra-failure."
+          "description": "The failures retried: agent-lost, infra-failure."
         }
       },
       "additionalProperties": false,
@@ -108,25 +111,27 @@
       "required": [
         "max"
       ],
-      "description": "RetryPolicy says how often, and on what, a task is retried."
+      "description": "Says how often, and on what, a task is retried."
     }
   },
   "properties": {
     "apiVersion": {
       "type": "string",
       "const": "factory.ccf.dev/v1alpha1",
-      "description": "APIVersion is factory.ccf.dev/v1alpha1; documents may omit it."
+      "description": "factory.ccf.dev/v1alpha1; documents may omit it."
     },
     "kind": {
       "type": "string",
       "const": "Queue",
-      "description": "Kind is the object's kind, e.g. Rule or TaskSpec."
+      "description": "The object's kind, e.g. Rule or TaskSpec."
     },
     "metadata": {
-      "$ref": "#/$defs/ObjectMeta"
+      "$ref": "#/$defs/ObjectMeta",
+      "description": "Gives the object its name (metadata.name), which references use, and its labels."
     },
     "spec": {
-      "$ref": "#/$defs/QueueSpec"
+      "$ref": "#/$defs/QueueSpec",
+      "description": "The pool the queue's tasks run on, and its concurrency, priority, budget and retries."
     }
   },
   "additionalProperties": false,
@@ -137,5 +142,5 @@
     "spec"
   ],
   "title": "Queue",
-  "description": "Queue holds tasks until a pool's agents take them."
+  "description": "Holds tasks until a pool's agents take them."
 }
