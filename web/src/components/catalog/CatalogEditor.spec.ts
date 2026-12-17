@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import Select from 'primevue/select';
 import { mountWithApp } from '@/__tests__/mount';
 import { server } from '@/mocks/node';
+import { useCatalogStore } from '@/stores/catalog';
 import CatalogEditor from './CatalogEditor.vue';
 
 const RULE = `# Fixes a stack's review.
@@ -71,7 +72,11 @@ describe('CatalogEditor', () => {
     const w = await mountEditor();
     const phase = w
       .findAllComponents(Select)
-      .find((c) => c.props('options') !== undefined)!;
+      .find((c) =>
+        (c.props('options') as { value?: string }[] | undefined)?.some(
+          (o) => o.value === 'gate',
+        ),
+      )!;
     expect(
       (phase.props('options') as { value: string }[]).map((o) => o.value),
     ).toEqual(['', 'gate', 'record', 'act', 'notify']);
@@ -169,6 +174,65 @@ describe('CatalogEditor', () => {
     await w.get('[data-testid="help-pack"]').trigger('click');
     expect(w.get('[data-testid="help-text-pack"]').text()).toContain(
       'metadata.labels',
+    );
+  });
+
+  it('picks references from the catalog, names an unknown one before Validate, and adds actions and where conditions', async () => {
+    const w = await mountEditor();
+    await useCatalogStore().load();
+    await flushPromises();
+    const select = (id: string) =>
+      w
+        .findAllComponents(Select)
+        .find(
+          (c) =>
+            c.attributes('data-testid') === id &&
+            c.props('options') !== undefined,
+        )!;
+    // An unknown queue shows CAT201 under the actions, as validate would.
+    expect(w.get('[data-testid="unknown-actions"]').text()).toContain(
+      'CAT201: spec.actions[0].dispatch.queue: Queue "poc" does not exist',
+    );
+    // A single reference is an editable picker of the catalog's RuleSets.
+    const ruleSet = select('field-ruleSet');
+    expect(ruleSet.props('options')).toEqual(['api', 'docs']);
+    expect(ruleSet.props('editable')).toBe(true);
+    ruleSet.vm.$emit('update:modelValue', 'docs');
+    await flushPromises();
+    expect(yaml(w)).toContain('  ruleSet: docs\n');
+    ruleSet.vm.$emit('update:modelValue', 'dogs');
+    await flushPromises();
+    expect(w.get('[data-testid="unknown-ruleSet"]').text()).toContain(
+      'CAT205: spec.ruleSet: RuleSet "dogs" does not exist',
+    );
+    // A list gets an "add" picker: event types for on.
+    const on = select('pick-on');
+    expect(on.props('options')).toContain('pr.opened');
+    expect(on.props('options')).toContain('*');
+    on.vm.$emit('update:modelValue', 'pr.opened');
+    await flushPromises();
+    expect(yaml(w)).toContain('on: [factory.run.completed, pr.opened]');
+    // The helpers: a dispatch action from pickers, and a state condition on the where.
+    select('helper-taskSpec').vm.$emit('update:modelValue', 'review');
+    select('helper-queue').vm.$emit('update:modelValue', 'default');
+    await flushPromises();
+    await w.get('[data-testid="helper-add"]').trigger('click');
+    expect(yaml(w)).toContain(
+      '- { dispatch: { taskSpec: review, queue: default } }',
+    );
+    expect(select('helper-key').props('options')).toEqual(['plan', 'triage']);
+    select('helper-key').vm.$emit('update:modelValue', 'triage');
+    await flushPromises();
+    expect(select('helper-value').props('options')).toEqual([
+      'done',
+      'running',
+      'skipped',
+    ]);
+    select('helper-value').vm.$emit('update:modelValue', 'done');
+    await flushPromises();
+    await w.get('[data-testid="helper-where"]').trigger('click');
+    expect(field(w, 'where').value).toBe(
+      "run.outcome == 'changes-requested' && item.state.triage == 'done'",
     );
   });
 

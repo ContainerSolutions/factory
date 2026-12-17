@@ -101,7 +101,7 @@ export const rules: readonly Rule[] = [
 
 /**
  * The docs RuleSet selects the intake pack minus the maintainer rule, plus merge-approved by ref,
- * with a default and an override, and one inline rule. The api RuleSet picks its two by ref.
+ * with a default and an override, its state keys and values, and one inline rule. The api RuleSet picks its two by ref.
  */
 export const ruleSets: readonly Schemas['RuleSet'][] = [
   {
@@ -117,6 +117,8 @@ export const ruleSets: readonly Schemas['RuleSet'][] = [
       },
       defaults: { harness: 'claude-code', minApprovals: 2 },
       overrides: { 'merge-approved': { mergeMethod: 'rebase' } },
+      stateKeys: ['triage', 'plan'],
+      stateValues: { triage: ['running', 'skipped', 'done'] },
       inlineRules: [
         {
           metadata: { name: 'label-docs' },
