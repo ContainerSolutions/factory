@@ -12,6 +12,7 @@ make generate                   # schemas + the spec's v1alpha1 components + go 
 make openapi-lint               # vacuum on api/openapi.yaml (ruleset api/vacuum.yaml)
 go test ./internal/webui -run TestHandler   # one test
 go run ./cmd/factory rules test --catalog catalog [--update | --base-catalog <dir>] [--coverage]   # replay catalog/testdata against the rules
+go run ./cmd/factory rules fixture --server <url> --event <id> --name <case>   # save a stored event and its work item as a case (FACTORY_CLI_TOKEN in env)
 make build-release              # web/ build + go build -tags webui
 make release-assets VERSION=v0.1.0   # a release's assets into dist/ (factory, factory-agent per platform, install.sh, SHA256SUMS); release-binaries.yml uploads them
 make image [IMAGE=factory:dev]  # the dispatcher image (Dockerfile) with docker build, locally; release-image.yml pushes it to ghcr.io
