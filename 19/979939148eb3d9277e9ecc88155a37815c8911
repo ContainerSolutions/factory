@@ -1,0 +1,5 @@
+lisa-design:
+- CAT1201 is narrower than "same priority": it needs two different rules at the same effective priority on a common event type where one is final or sets a state key the other's where reads (textual stateReads); a plain tie of independent rules isn't worth a warning (the reference catalog would carry five, the live one none).
+- The reference catalog's poc-release-docs gets order: 1, which keeps every current evaluation order (it already sorted last by name) and makes its tie with dev-release-docs explicit; catalog_test allows no warnings but expected CAT1200s.
+- announce-* rules stay act (not notify): notify's default -100 would change their Match priority in every golden, and the brief asks for the same decisions with no golden churn.
+- catalog/PIPELINES.md: only its make-catalog staleness check is removed here; deleting the file itself was refused by this session's safety check, so it is left for the fx/cat-ac-* stack (which deletes it) or a human.
