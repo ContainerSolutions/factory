@@ -114,3 +114,58 @@ func TestDiffGolden(t *testing.T) {
 		})
 	}
 }
+
+// TestCompactGoldenKeepsSignal: two compact goldens (no not-matched candidate) still show a rule
+// that newly matches, a rule that stops matching (its candidate is missing) and a changed
+// decision.
+func TestCompactGoldenKeepsSignal(t *testing.T) {
+	m := func(rule string, r MatchResult) GoldenMatch {
+		return GoldenMatch{Match: Match{RuleSet: "rs", Rule: rule, Result: r}, Inputs: []string{"item"}}
+	}
+	dec := func(rule string, spec string) GoldenDecision {
+		return GoldenDecision{Decision: Decision{RuleSet: "rs", Rule: rule, Action: ActionIntent{Dispatch: &Dispatch{TaskSpec: spec, Queue: "poc"}}, Rail: Allowed()}}
+	}
+	base := GoldenEvaluation{Event: "e", WorkItem: "wi",
+		Matches:   []GoldenMatch{m("a", Matched), m("b", NotMatched)},
+		Decisions: []GoldenDecision{dec("a", "review")},
+	}
+	if !base.Full() || base.Compact().Full() || len(base.Compact().Matches) != 1 || len(base.Matches) != 2 {
+		t.Fatalf("Compact %+v, Full %v", base.Compact(), base.Full())
+	}
+	tests := []struct {
+		name string
+		cur  GoldenEvaluation
+		want string
+	}{
+		{"rule newly matches", GoldenEvaluation{Event: "e", WorkItem: "wi",
+			Matches:   []GoldenMatch{m("a", Matched), m("b", Matched)},
+			Decisions: []GoldenDecision{dec("a", "review"), dec("b", "merge")},
+		}, `+ rule rs/b: matched
++ decision rs/b: dispatch merge → poc [allowed]
+    {"dispatch":{"taskSpec":"merge","queue":"poc"}}`},
+		{"rule stops matching", GoldenEvaluation{Event: "e", WorkItem: "wi",
+			Matches:   []GoldenMatch{m("a", NotMatched), m("b", NotMatched)},
+			Decisions: []GoldenDecision{},
+		}, `- rule rs/a: matched
+- decision rs/a: dispatch review → poc [allowed]
+    {"dispatch":{"taskSpec":"review","queue":"poc"}}`},
+		{"decision changes", GoldenEvaluation{Event: "e", WorkItem: "wi",
+			Matches:   []GoldenMatch{m("a", Matched), m("b", NotMatched)},
+			Decisions: []GoldenDecision{dec("a", "docs-review")},
+		}, `- decision rs/a: dispatch review → poc [allowed]
+    {"dispatch":{"taskSpec":"review","queue":"poc"}}
++ decision rs/a: dispatch docs-review → poc [allowed]
+    {"dispatch":{"taskSpec":"docs-review","queue":"poc"}}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var lines []string
+			for _, c := range DiffGolden(base.Compact(), tc.cur.Compact()) {
+				lines = append(lines, c.Lines()...)
+			}
+			if got := strings.Join(lines, "\n"); got != tc.want {
+				t.Errorf("diff:\n%s\nwant:\n%s", got, tc.want)
+			}
+		})
+	}
+}
