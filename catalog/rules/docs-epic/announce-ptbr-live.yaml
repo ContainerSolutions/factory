@@ -3,6 +3,7 @@ metadata: { name: announce-ptbr-live, labels: { pack: docs-epic } }             
 spec:
   providerSelector: { matchLabels: { family: github } }
   on: [deploy.succeeded, factory.run.completed, factory.workitem.resynced]
+  phase: notify
   where: >
     has(item.state.plan) && has(item.state.merge) && item.state.merge == 'merged' && !has(item.state.announced) &&
     has(item.deploy) && item.deploy.state == 'success' && item.deploy.containsMerge

@@ -102,21 +102,21 @@ rules:
 
 All `merge-*` rules are in every RuleSet's `rules.exclude` until RUN-S4-T01.
 
-**Readability (CAT-T1-2).** The shared pack's `closed-gate` is `on: ["*"]` with `except: [issue.reopened, pr.reopened]`: it gates every event type the catalog's rules listen on, so a Rule on a new type needs no change to it (the engine adds a wildcard rule to the candidates only alongside a rule that names the type). Each RuleSet declares `stateValues` for its string-valued keys (`review`, `merge`, `release`, `lifecycle`; `poc-docs-human-review` declares `stateKeys: [lifecycle]` for it), so a typo in a `set:` or a where fails `factory validate`. The web UI's Catalog view draws each RuleSet (`factory catalog describe` prints it; nothing commits it), and `catalog/README.md` §Read and edit the catalog says how to read a pipeline and add a rule safely.
+**Readability (CAT-T1-2).** The shared pack's `closed-gate` is `on: ["*"]` with `except: [issue.reopened, pr.reopened]`: it gates every event type the catalog's rules listen on, so a Rule on a new type needs no change to it (the engine adds a wildcard rule to the candidates only alongside a rule that names the type). Each RuleSet declares `stateValues` for its string-valued keys (`review`, `merge`, `release`, `lifecycle`; `poc-docs-human-review` declares `stateKeys: [lifecycle]` for it), so a typo in a `set:` or a where fails `factory validate`. Rules say their place in the order with `phase:` (`closed-gate` is `gate`, the `record-*` rules `record`, `review-whole-stack` is `act` with `priority: 50` to run before `build-stack-next`, the `announce-*` rules `notify`), not with bare priorities. The web UI's Catalog view draws each RuleSet (`factory catalog describe` prints it; nothing commits it), and `catalog/README.md` §Read and edit the catalog says how to read a pipeline and add a rule safely.
 
 ## The release-docs pack
 
 | Rule | On | Does |
 |---|---|---|
 | `docs-on-release-train` | `issue.closed` (a finished train in `workflows`) | dispatch `release-docs` to `docsRepo`; set `release: drafting`, `train`, `manifest` |
-| `record-release-docs-repos` | `factory.run.completed` (`release-docs`, priority 100) | set `repos` from the run's `data.repos`, for the announcement's per-repo table |
-| `record-release-docs-outcome` | `factory.run.completed` (`release-docs` ending `pr-opened` or `no-docs-change`, priority 100) | set `release` to the outcome |
+| `record-release-docs-repos` | `factory.run.completed` (`release-docs`, `phase: record`) | set `repos` from the run's `data.repos`, for the announcement's per-repo table |
+| `record-release-docs-outcome` | `factory.run.completed` (`release-docs` ending `pr-opened` or `no-docs-change`, `phase: record`) | set `release` to the outcome |
 | `review-release-docs` | `pr.opened`, `pr.updated` (the factory's docs PR) | dispatch `docs-review` on the PR; set `review: running` |
-| `record-release-review-outcome` | `factory.run.completed` (`docs-review`, priority 100) | set `review` to the outcome |
+| `record-release-review-outcome` | `factory.run.completed` (`docs-review`, `phase: record`) | set `review` to the outcome |
 | `fix-release-docs-review` | `pr.review.submitted` (changes requested by the reviewer identity or a maintainer) | dispatch `implement address-review` on the PR (at most 3) |
 | `merge-release-docs` | `pr.review.submitted`, `pr.checks.completed` | dispatch `merge` on the PR. Excluded from every RuleSet (Q10) |
 | `record-release-docs-merged` | `pr.merged` on `docsRepo` (by anyone, a maintainer's manual merge included) | set `release: merged`, unless it's already `published` |
-| `announce-release-docs` | `factory.run.completed` (`merge` ending `merged`) | notify `release-docs-published`; set `release: published` |
+| `announce-release-docs` | `factory.run.completed` (`merge` ending `merged`, `phase: notify`) | notify `release-docs-published`; set `release: published` |
 
 The `release` state key, which places the work item in the web board's lanes (`web/src/components/workitem/board.ts`):
 

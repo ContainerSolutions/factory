@@ -165,8 +165,9 @@ func TestOverlay(t *testing.T) {
 }
 
 // TestPipelinesFromOverlappingRuleSets: a pipeline draws the rules of the RuleSets whose scope
-// and providers overlap its own, marked with their RuleSet, in the engine's order (priority,
-// RuleSet name, rule name), each rule once, and leaves their state out of its state machine.
+// and providers overlap its own, marked with their RuleSet, in the engine's order (phase and
+// priority, RuleSet order, RuleSet name, rule name), each rule once, and leaves their state
+// out of its state machine.
 func TestPipelinesFromOverlappingRuleSets(t *testing.T) {
 	c, errs := LoadDir(fsWith(map[string]string{
 		"rules/shared.yaml": `kind: Rule
@@ -202,6 +203,30 @@ spec:
   rules: { selector: { matchLabels: { pack: shared } } }
   stateKeys: [marked]
 `,
+		"rules/early.yaml": `kind: Rule
+metadata: { name: tell, labels: { pack: early } }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  on: [issue.opened]
+  phase: notify
+  actions: [{ notify: { template: hello, to: [{ item: primary }] } }]
+---
+kind: Rule
+metadata: { name: zz-first, labels: { pack: early } }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  on: [issue.opened]
+  phase: act
+  actions: [{ notify: { template: hello, to: [{ item: primary }] } }]
+`,
+		"rulesets/zz.yaml": `kind: RuleSet
+metadata: { name: zz }
+spec:
+  order: -1
+  providerSelector: { matchLabels: { family: github } }
+  scope: { repos: ["org/*"] }
+  rules: { selector: { matchLabels: { pack: early } } }
+`,
 	}), Options{})
 	if c == nil {
 		t.Fatalf("load: %v", errs)
@@ -214,9 +239,11 @@ spec:
 	}
 	var got []string
 	for _, r := range rs.Rules {
-		got = append(got, r.Name+"<"+r.From)
+		got = append(got, string(r.Phase)+" "+r.Name+"<"+r.From)
 	}
-	if want := []string{"gate<base", "mark<base", "work-on-issue<"}; !slices.Equal(got, want) {
+	// zz's order -1 puts zz-first before base's and rs's act rules, despite its name.
+	want := []string{"gate gate<base", "act zz-first<zz", "act mark<base", "act work-on-issue<", "notify tell<zz"}
+	if !slices.Equal(got, want) {
 		t.Errorf("rules %v, want %v", got, want)
 	}
 	if !slices.Contains(rs.Events, "*") {

@@ -272,8 +272,13 @@ func checkCron(s string) error {
 
 // checkOverlap is phase 12: a rule selected by two RuleSets with overlapping scope for the
 // same providers is evaluated in each, but fires at most once per event, through the first
-// RuleSet by name whose where passes (the engine dedupes firing per (event, rule)). Warning
-// (CAT1200).
+// RuleSet (by order, then name) whose where passes (the engine dedupes firing per (event,
+// rule)). Warning (CAT1200).
+//
+// It also warns when two such RuleSets have the same order and different rules at the same
+// priority on a common event type, whose order matters (dependsOnOrder): only the RuleSets'
+// names then decide which rule runs first (CAT1201). One warning per pair of RuleSets, naming
+// the first such pair of rules.
 func (v *validator) checkOverlap() {
 	for i, an := range v.ruleSetNames {
 		a := v.ruleSets[an]
@@ -282,14 +287,41 @@ func (v *validator) checkOverlap() {
 			if !intersects(a.providers, b.providers) || !scopesOverlap(a.scope, b.scope) {
 				continue
 			}
+			first, second := an, bn
+			if b.rs.Spec.Order < a.rs.Spec.Order {
+				first, second = bn, an
+			}
 			for _, r := range b.selected {
 				if r.inlineOf != "" || !slices.Contains(a.selected, r) {
 					continue
 				}
-				v.warnf(b.doc, fieldPath{"spec", "rules"}, CodeOverlap, "rule %s is also selected by RuleSet %s, with overlapping scope and providers: it is evaluated in each RuleSet with its params, and fires at most once per event, through the first RuleSet (by name) whose where passes (%s, then %s)", r.name, an, an, bn)
+				v.warnf(b.doc, fieldPath{"spec", "rules"}, CodeOverlap, "rule %s is also selected by RuleSet %s, with overlapping scope and providers: it is evaluated in each RuleSet with its params, and fires at most once per event, through the first RuleSet (by order, then name) whose where passes (%s, then %s)", r.name, an, first, second)
+			}
+			if a.rs.Spec.Order == b.rs.Spec.Order {
+				if x, y, t, ok := orderTie(a, b); ok {
+					v.warnf(b.doc, fieldPath{"spec"}, CodeOrderTie, "RuleSet %s has the same order (%d) as RuleSet %s, with overlapping scope and providers, and both have rules at priority %d on %s (%s, %s) where one is final or reads state the other sets: RuleSet names decide which runs first (%s, then %s); set spec.order on one of them to make it explicit", bn, b.rs.Spec.Order, an, x.rule.Spec.EffectivePriority(), t, x.name, y.name, an, bn)
+				}
 			}
 		}
 	}
+}
+
+// orderTie finds a rule of a and a different rule of b at the same priority, whose order
+// matters, both listening on a common event type t.
+func orderTie(a, b *ruleSetEntry) (x, y *ruleEntry, t v1alpha1.EventType, ok bool) {
+	for _, x := range a.selected {
+		for _, y := range b.selected {
+			if x == y || x.rule.Spec.EffectivePriority() != y.rule.Spec.EffectivePriority() || !dependsOnOrder(x.rule, y.rule) {
+				continue
+			}
+			for _, t := range append(slices.Clone(x.rule.Spec.On), y.rule.Spec.On...) {
+				if x.rule.Spec.ListensOn(t) && y.rule.Spec.ListensOn(t) {
+					return x, y, t, true
+				}
+			}
+		}
+	}
+	return nil, nil, "", false
 }
 
 func intersects(a, b []string) bool {
@@ -385,4 +417,22 @@ func coversRepo(s CompiledScope, repo string) bool {
 		return false
 	}
 	return matchAny(s.Repos, repo, true) && !matchAny(s.Exclude, repo, false)
+}
+
+// dependsOnOrder reports whether which of two rules runs first can change what happens: one
+// is final, or one sets a state key the other's where reads (textually, as stateReads).
+func dependsOnOrder(x, y *v1alpha1.Rule) bool {
+	return x.Spec.Final || y.Spec.Final || setsReadBy(x, y) || setsReadBy(y, x)
+}
+
+func setsReadBy(w, r *v1alpha1.Rule) bool {
+	reads := stateReads(r.Spec.Where)
+	for _, a := range w.Spec.Actions {
+		for k := range a.Set {
+			if slices.Contains(reads, k) {
+				return true
+			}
+		}
+	}
+	return false
 }

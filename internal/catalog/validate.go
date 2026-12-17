@@ -360,7 +360,7 @@ func (v *validator) assemble() *Catalog {
 		}
 	}
 	for n, rse := range v.ruleSets {
-		crs := &CompiledRuleSet{Spec: rse.rs, Providers: rse.providers, Scope: rse.scope}
+		crs := &CompiledRuleSet{Spec: rse.rs, Providers: rse.providers, Scope: rse.scope, Order: rse.rs.Spec.Order}
 		for _, vw := range rse.views {
 			if vw.rule == nil {
 				continue
@@ -368,6 +368,8 @@ func (v *validator) assemble() *Catalog {
 			crs.Rules = append(crs.Rules, &EffectiveRule{
 				Name:      vw.entry.name,
 				Rule:      vw.rule,
+				Phase:     vw.rule.Spec.EffectivePhase(),
+				Priority:  vw.rule.Spec.EffectivePriority(),
 				Params:    vw.params,
 				Where:     vw.entry.where,
 				Actions:   vw.actions,
@@ -376,8 +378,8 @@ func (v *validator) assemble() *Catalog {
 		}
 		sort.SliceStable(crs.Rules, func(i, j int) bool {
 			a, b := crs.Rules[i], crs.Rules[j]
-			if a.Rule.Spec.Priority != b.Rule.Spec.Priority {
-				return a.Rule.Spec.Priority > b.Rule.Spec.Priority
+			if a.Priority != b.Priority {
+				return a.Priority > b.Priority
 			}
 			return a.Name < b.Name
 		})

@@ -1,0 +1,1 @@
+rulesets/rs2.yaml:3: CAT1202 warning: spec: RuleSet rs2 has the same order (0) as RuleSet rs, with overlapping scope and providers, and both have rules at priority 0 on issue.opened (work-on-issue, check-work) where one is final or reads state the other sets: RuleSet names decide which runs first (rs, then rs2); set spec.order on one of them to make it explicit

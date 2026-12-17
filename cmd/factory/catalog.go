@@ -154,7 +154,7 @@ func pipelinesMarkdown(ps []catalog.Pipeline, readme bool) string {
 		b.WriteString(mermaid(p))
 		b.WriteString("```\n\n")
 		b.WriteString("### Rules, in evaluation order\n\n")
-		b.WriteString("| # | Rule | On | Where | Priority | Actions | From |\n|---|---|---|---|---|---|---|\n")
+		b.WriteString("| # | Rule | On | Where | Phase | Priority | Actions | From |\n|---|---|---|---|---|---|---|---|\n")
 		for i, r := range p.Rules {
 			name := r.Name
 			if r.File != "" {
@@ -181,7 +181,7 @@ func pipelinesMarkdown(ps []catalog.Pipeline, readme bool) string {
 			if r.From != "" {
 				from = "from `" + r.From + "`"
 			}
-			fmt.Fprintf(&b, "| %d | %s | %s | %s | %d | %s | %s |\n", i+1, mdCell(name), mdCell(on), mdCode(r.Where), r.Priority, mdCell(strings.Join(acts, "; ")), mdCell(from))
+			fmt.Fprintf(&b, "| %d | %s | %s | %s | %s | %d | %s | %s |\n", i+1, mdCell(name), mdCell(on), mdCode(r.Where), r.Phase, r.Priority, mdCell(strings.Join(acts, "; ")), mdCell(from))
 		}
 		if len(p.State) == 0 {
 			continue

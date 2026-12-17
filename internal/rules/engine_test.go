@@ -3,6 +3,7 @@ package rules
 import (
 	"context"
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"sync"
@@ -109,6 +110,23 @@ func TestDedupeOnFiring(t *testing.T) {
 		}
 		if n != 2 {
 			t.Errorf("%d escalate decisions, want 2 (effect, notify)", n)
+		}
+	})
+	t.Run("RuleSet order comes before the name", func(t *testing.T) {
+		f := readFixture(t, "poc/escalate-needs-human-review-rounds")
+		c := loadCatalog(t, caseCatalog(f))
+		first := *c.RuleSets["poc-release-docs"]
+		first.Order = -1
+		c2 := *c
+		c2.RuleSets = maps.Clone(c.RuleSets)
+		c2.RuleSets["poc-release-docs"] = &first
+		ev, err := (&Engine{}).Evaluate(context.Background(), &c2, f.Event, f.WorkItem, AllowAll)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantResult(t, ev, "poc-release-docs", "escalate-needs-human", Matched)
+		if m := wantResult(t, ev, "poc-docs-epic", "escalate-needs-human", Duplicate); m.FiredVia != "poc-release-docs" {
+			t.Errorf("firedVia %q", m.FiredVia)
 		}
 	})
 	t.Run("the first where fails (dev/prod params)", func(t *testing.T) {

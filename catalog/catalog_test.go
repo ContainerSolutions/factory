@@ -136,8 +136,8 @@ func TestClosedGate(t *testing.T) {
 		if name == "closed-gate" {
 			continue
 		}
-		if r.Spec.Priority >= gate.Spec.Priority {
-			t.Errorf("rule %s: priority %d, not below closed-gate's %d", name, r.Spec.Priority, gate.Spec.Priority)
+		if r.Spec.EffectivePriority() >= gate.Spec.EffectivePriority() {
+			t.Errorf("rule %s: priority %d, not below closed-gate's %d", name, r.Spec.EffectivePriority(), gate.Spec.EffectivePriority())
 		}
 		for _, on := range r.Spec.On {
 			if on == v1alpha1.EventIssueReopened || on == v1alpha1.EventPRReopened {

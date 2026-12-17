@@ -103,6 +103,9 @@ const (
 	// Phase 12, overlap.
 	CodeOverlap = "CAT1200" // two RuleSets select the same rule for overlapping scope and providers (warning)
 	CodeUngated = "CAT1201" // a repo in a RuleSet's scope that no RuleSet selecting a gate covers
+	// Two RuleSets with overlapping scope and providers and the same order have different
+	// rules at the same priority on an event type: their RuleSet names order them (warning).
+	CodeOrderTie = "CAT1202"
 )
 
 // ObjectKey identifies a catalog object. Inline rules are named "<ruleset>/<rule>".

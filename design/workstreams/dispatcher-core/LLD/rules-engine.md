@@ -57,7 +57,9 @@ The engine **never** performs I/O: applying decisions (creating Tasks, writing s
        keep if ev.Type ∈ r.On and ev.Source ∈ r.Providers (or factory)
    if none: no candidates (a wildcard rule alone never makes an event worth evaluating)
    else add the wildcard rules (on: ["*"]) whose except doesn't hold ev.Type, same providers test
-   merge all candidates across sets → order by (priority desc, ruleset name, rule name)
+   merge all candidates across sets → order by (priority desc, ruleset order asc, ruleset name, rule name)
+   (a rule's priority is its spec.priority or, with a phase and no priority, the phase's default:
+    gate 1000, record 100, act 0, notify -100; a RuleSet's order is spec.order, default 0)
 3. state := copy(wi.State); stop := false
    for r in candidates:
        if stop: record Match{suppressed-by-final}; continue
@@ -86,7 +88,7 @@ The engine **never** performs I/O: applying decisions (creating Tasks, writing s
 
 Notes:
 
-- **Dedupe on firing:** each RuleSet that selects a rule evaluates its `where` with that RuleSet's merged params; the rule **fires** at most once per (event, rule), through the first RuleSet (by name, within the priority order) whose `where` passes. A RuleSet whose `where` fails or errors doesn't consume the dedupe. The Decisions carry the RuleSet the rule fired through; the later RuleSets' Matches record `duplicate{firedVia}`. A rule whose `where` passed but whose actions then fail to materialise still counts as fired (`action-error`), so another RuleSet's params can't fire it as a fallback.
+- **Dedupe on firing:** each RuleSet that selects a rule evaluates its `where` with that RuleSet's merged params; the rule **fires** at most once per (event, rule), through the first RuleSet (by order, then name, within the priority order) whose `where` passes. A RuleSet whose `where` fails or errors doesn't consume the dedupe. The Decisions carry the RuleSet the rule fired through; the later RuleSets' Matches record `duplicate{firedVia}`. A rule whose `where` passed but whose actions then fail to materialise still counts as fired (`action-error`), so another RuleSet's params can't fire it as a fallback.
 - **Atomicity:** a rule's actions are all-or-nothing at evaluation time: if any action fails to materialise, none of that rule's decisions are emitted (matching the CEL error contract). Rail verdicts are per action at commit time; a suppressed `set` is not applied to `StateAfter`, but later actions in the same rule were already materialised against the staged overlay (documented; fixtures cover it).
 - **Counters** (`item.count`) come from `wi.RunsBySpec`, so a dispatch in the same evaluation does **not** increment them (it's not a run yet).
 - **Debounce:** a rule with `debounce{window, key}` yields one `Debounce{Key: "<rule>/" + eval(key), Until: now+window, Then: <all the rule's staged actions>}`; the controller holds one pending intent per key and fires at `Until` (subsequent matches extend nothing — first wins, documented).
@@ -170,13 +172,14 @@ factory rules test [--catalog catalog] [--fixtures <catalog>/testdata] [--update
 |---|---|
 | [04 cascade](../../../04-flows.md#how-rules-cascade) (4 events) | exact decisions per step |
 | `final` + priority (`autoimplement` vs `request-implement-approval`) | lower rule suppressed |
-| same rule via two RuleSets, both `where`s pass | decisions through the first RuleSet by name only; one `duplicate{firedVia}` match |
+| same rule via two RuleSets, both `where`s pass | decisions through the first RuleSet (by order, then name) only; one `duplicate{firedVia}` match |
+| same, with the later RuleSet's `order: -1` | decisions through that RuleSet: order comes before the name |
 | same rule via two RuleSets, the first's `where` fails (dev/prod params, e.g. `dev-release-docs` and `poc-release-docs` on a prod train) | `not-matched` for the first, decisions through the second |
 | factory event scoping via links | rules from the docs RuleSet fire for a run linked to `docs#57` |
 | `where` runtime error | not matched + error recorded; the dedupe isn't consumed (a second RuleSet whose `where` passes fires it) |
 | action materialise error after a valid `set` | **no** decisions from that rule; state unchanged; `action-error` match recorded |
 | `set` then `dispatch` reading new state (`build-stack-next`) | dispatch input uses incremented index |
-| `record-review-outcome` priority 100 before `merge-whole-stack` | merge sees `review == approved` |
+| `record-review-outcome` (`phase: record`) before `merge-whole-stack` | merge sees `review == approved` |
 | rails suppress / defer | verdicts recorded, state not updated on suppressed `set` |
 | debounce | one `Debounce` decision with computed key |
 | `redispatch` on `issue.unlabeled` (`engine/redispatch-on-unlabeled`) | one `Redispatch` decision: the task from `item.state`, the guidance the event's `comments` list |

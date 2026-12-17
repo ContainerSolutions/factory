@@ -43,6 +43,11 @@ func TestCatalogDescribe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, row := range []string{"| gate | 1000 |", "| record | 100 |", "| act | 0 |"} {
+		if !strings.Contains(string(md), row) {
+			t.Errorf("the rule tables have no %q (phase and priority)", row)
+		}
+	}
 	blocks := regexp.MustCompile("(?s)```mermaid\n(.*?)```").FindAllStringSubmatch(string(md), -1)
 	if len(blocks) == 0 {
 		t.Fatal("no mermaid block")
