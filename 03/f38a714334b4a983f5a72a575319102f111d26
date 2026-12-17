@@ -1,0 +1,6 @@
+lisa-design:
+- Closed-gate contract: on: ["*"] (v1alpha1.AnyEvent) plus spec.except, decided by RuleSpec.ListensOn. A wildcard rule is a candidate only alongside a rule that names the event type: it keeps rules.CouldFire/intake unchanged (a gate never makes an event worth observing) and reproduces exactly the old hand-kept list's meaning ("every type some rule listens on").
+- The schema widens on items with anyOf [EventType, const "*"] via RuleSpec.JSONSchemaExtend instead of changing On's Go type (no ripple through the engine/controllers in a contracts PR); api/spec_test accepts an anyOf whose first member is the field type's component.
+- stateValues is a separate map[string][]string next to stateKeys (backward compatible, reads as a lookup table in YAML); values are strings only (no stateValues for non-string keys like announced).
+- Object source: getCatalog's object refs gain file/line and getCatalogFile serves object YAML files (kind object) with comments, rather than widening the oneOf CatalogObject (x-go-type aliases can't carry extra fields).
+- validateCatalog: reader access like the other catalog reads; drafts are YAML object files only, 1..32, <= 256 KiB each; pipelines returned only when the result has no errors.
