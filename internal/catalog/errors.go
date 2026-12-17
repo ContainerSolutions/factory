@@ -39,6 +39,7 @@ const (
 	CodeMissingPrompt   = "CAT207" // TaskSpec instructions.template isn't a file under prompts/
 	CodeMissingSchema   = "CAT208" // TaskSpec output.schema isn't a file under schemas/
 	CodeMissingFile     = "CAT209" // another referenced file (a Template's Block Kit file) doesn't exist
+	CodeUnknownEnv      = "CAT210" // a TaskSpec's workspace.environmentRef names an Environment that doesn't exist
 
 	// Phase 3, selection.
 	CodeNoProviders      = "CAT300" // a RuleSet's providerSelector matches no Provider

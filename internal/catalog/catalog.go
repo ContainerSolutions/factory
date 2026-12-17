@@ -32,8 +32,11 @@ type Catalog struct {
 	Rules     map[string]*v1alpha1.Rule
 	RuleSets  map[string]*CompiledRuleSet
 	TaskSpecs map[string]*CompiledTaskSpec
-	Queues    map[string]*v1alpha1.Queue
-	Pools     map[string]*v1alpha1.Pool
+	// Environments are the shared workspace environments TaskSpecs name with
+	// workspace.environmentRef; a CompiledTaskSpec holds its Environment's spec already.
+	Environments map[string]*v1alpha1.Environment
+	Queues       map[string]*v1alpha1.Queue
+	Pools        map[string]*v1alpha1.Pool
 	// Programs holds every compiled "=" value of the catalog (rule actions after params
 	// substitution, TaskSpec fields), keyed by CEL source, for cel.EvalTree. Where
 	// expressions are on EffectiveRule.Where.
@@ -149,6 +152,9 @@ func matchAny(ps []patterns.Pattern, s string, empty bool) bool {
 
 // CompiledTaskSpec is a TaskSpec with its assets, expressions and harness policy compiled.
 type CompiledTaskSpec struct {
+	// Spec is the TaskSpec with its workspace.environmentRef resolved: workspace.environment
+	// holds the Environment's spec and the ref is cleared, so it (and Digest, and the Tasks
+	// compiled from it) is the same as with the environment written inline.
 	Spec *v1alpha1.TaskSpec
 	// Digest is "sha256:<hex>" of the spec's canonical JSON (Task.spec.taskSpec.digest).
 	Digest string

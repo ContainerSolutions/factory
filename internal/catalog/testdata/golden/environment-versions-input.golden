@@ -1,0 +1,1 @@
+taskspecs/work.yaml:11: CAT100 spec.workspace.environmentRef: with Environment stack: spec.workspace.environment.versions.input: "versions" is not one of spec.inputs
