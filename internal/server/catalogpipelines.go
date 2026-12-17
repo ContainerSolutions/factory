@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path"
 
 	"github.com/ContainerSolutions/factory/internal/apiserver/gen"
 	"github.com/ContainerSolutions/factory/internal/catalog"
@@ -33,7 +34,8 @@ const (
 // ValidateCatalog implements gen.StrictServerInterface: the drafts laid over the loaded
 // snapshot's files (catalog.Overlay), validated as factory validate does, with the pipelines
 // of the result when it has no errors. Nothing is stored: the catalog only changes in git.
-// A draft's path must be a YAML object file (objectFilePath), each path once.
+// A draft's path must be a YAML object file (objectFilePath, the loader's catalog.IsObjectFile),
+// each path once, and not under a file of the catalog or another draft.
 func (s *Server) ValidateCatalog(_ context.Context, req gen.ValidateCatalogRequestObject) (gen.ValidateCatalogResponseObject, error) {
 	cat, err := s.catalog()
 	if err != nil {
@@ -57,6 +59,21 @@ func (s *Server) ValidateCatalog(_ context.Context, req gen.ValidateCatalogReque
 			fields = append(fields, gen.FieldError{Field: field, Message: "the same path twice"})
 		default:
 			drafts[d.Path] = []byte(d.Yaml)
+		}
+	}
+	// A file can't be a directory too: the overlay would hold a draft under a file (or under
+	// another draft) that the loader never reads.
+	for i, d := range docs {
+		if _, ok := drafts[d.Path]; !ok {
+			continue
+		}
+		for dir := path.Dir(d.Path); dir != "."; dir = path.Dir(dir) {
+			_, isFile := cat.Files[dir]
+			_, isDraft := drafts[dir]
+			if isFile || isDraft {
+				fields = append(fields, gen.FieldError{Field: fmt.Sprintf("documents[%d].path", i), Message: fmt.Sprintf("under %s, which is a file", dir)})
+				break
+			}
 		}
 	}
 	if len(fields) > 0 {

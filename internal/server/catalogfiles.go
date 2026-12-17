@@ -72,26 +72,10 @@ func catalogFilePath(p string) bool {
 		(strings.HasPrefix(p, schemasDir) && len(p) > len(schemasDir))
 }
 
-// objectFilePath reports whether p is a clean, relative path to a YAML file the catalog
-// loads objects from: .yaml or .yml, outside prompts/, schemas/ and testdata/, no hidden
-// segment (the loader skips those), at most 512 bytes.
+// objectFilePath reports whether p is a path the catalog loads objects from
+// (catalog.IsObjectFile, the loader's own rule) of at most 512 bytes, as the contract allows.
 func objectFilePath(p string) bool {
-	if len(p) > 512 || path.Clean(p) != p || strings.Contains(p, `\`) || strings.HasPrefix(p, "/") {
-		return false
-	}
-	if ext := path.Ext(p); ext != ".yaml" && ext != ".yml" {
-		return false
-	}
-	segs := strings.Split(p, "/")
-	if segs[0] == "prompts" || segs[0] == "schemas" {
-		return false
-	}
-	for _, s := range segs {
-		if s == "testdata" || s == ".." || strings.HasPrefix(s, ".") {
-			return false
-		}
-	}
-	return true
+	return len(p) <= 512 && catalog.IsObjectFile(p)
 }
 
 // catalogFile is the catalog's file at p, which catalogFilePath or objectFilePath accepted.
