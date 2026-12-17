@@ -194,7 +194,7 @@ var codeDocs = []CodeDoc{
 	{CodeGitOp, errorOnly, "effects", "push-branch or stack.* ops in a TaskSpec without a writable workspace.",
 		"Mount a rw repo (or a writable checkout), or drop the git ops."},
 	{CodeUnsupportedOp, warningOnly, "effects", "requestApproval is accepted but not supported yet.",
-		"Remove the action, or expect it to be recorded as Unsupported."},
+		"Remove the action: until approvals are supported, the rule's evaluation reports it as unsupported and does nothing."},
 	{CodeStateKey, errorOnly, "state", "A set key outside the RuleSet's stateKeys.",
 		"Add the key to the RuleSet's stateKeys, or fix its name."},
 	{CodeStateRead, warningOnly, "state", "A where reads an item.state key outside the RuleSet's stateKeys.",
