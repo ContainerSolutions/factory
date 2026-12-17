@@ -116,6 +116,17 @@ type PipelineStateRead struct {
 	Values []string `json:"values,omitzero"`
 }
 
+// CompareEvaluation orders two (RuleSet, rule) candidates as the rule engine evaluates them:
+// priority (highest first), then RuleSet name, then rule name. The engine (rules.Evaluate) and
+// the pipelines sort with it, so a pipeline lists its rules in the order they run.
+func CompareEvaluation(aSet string, a *EffectiveRule, bSet string, b *EffectiveRule) int {
+	return cmp.Or(
+		cmp.Compare(b.Rule.Spec.Priority, a.Rule.Spec.Priority),
+		cmp.Compare(aSet, bSet),
+		cmp.Compare(a.Name, b.Name),
+	)
+}
+
 // Node ids.
 func eventNode(t string) string    { return "event:" + t }
 func ruleNode(n string) string     { return "rule:" + n }
@@ -151,7 +162,7 @@ type pipelineRule struct {
 // pipelineRules are the RuleSet's rules and those of the other RuleSets whose providers and
 // scope overlap its own (scopesOverlap, as CAT1200 reads them), each rule once (its own, else
 // through the first RuleSet by name, as the engine fires a rule through one RuleSet), in the
-// engine's order: priority (highest first), RuleSet name, rule name.
+// engine's order (CompareEvaluation).
 func pipelineRules(c *Catalog, name string, rs *CompiledRuleSet) []pipelineRule {
 	type entry struct {
 		pipelineRule
@@ -175,9 +186,7 @@ func pipelineRules(c *Catalog, name string, rs *CompiledRuleSet) []pipelineRule 
 			}
 		}
 	}
-	slices.SortStableFunc(all, func(a, b entry) int {
-		return cmp.Or(cmp.Compare(b.r.Rule.Spec.Priority, a.r.Rule.Spec.Priority), cmp.Compare(a.set, b.set), cmp.Compare(a.r.Name, b.r.Name))
-	})
+	slices.SortStableFunc(all, func(a, b entry) int { return CompareEvaluation(a.set, a.r, b.set, b.r) })
 	out := make([]pipelineRule, len(all))
 	for i, e := range all {
 		out[i] = e.pipelineRule

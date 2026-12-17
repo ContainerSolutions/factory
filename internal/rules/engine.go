@@ -8,7 +8,6 @@
 package rules
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -174,13 +173,7 @@ func candidates(c *catalog.Catalog, ev v1alpha1.Event, wi WorkItemView) []candid
 		return nil
 	}
 	out = append(out, wild...)
-	slices.SortStableFunc(out, func(a, b candidate) int {
-		return cmp.Or(
-			cmp.Compare(b.priority(), a.priority()),
-			cmp.Compare(a.set, b.set),
-			cmp.Compare(a.rule.Name, b.rule.Name),
-		)
-	})
+	slices.SortStableFunc(out, func(a, b candidate) int { return catalog.CompareEvaluation(a.set, a.rule, b.set, b.rule) })
 	return out
 }
 
