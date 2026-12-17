@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
-import { layout, NODE_H, type Pipeline, type PlacedNode } from './pipeline';
+import {
+  layout,
+  NODE_H,
+  type Pipeline,
+  type PlacedEdge,
+  type PlacedNode,
+} from './pipeline';
 
 /**
  * A pipeline's flow as an SVG drawing: events (pills) → rules (boxes; final rules amber) →
- * TaskSpecs (double boxes) → outcomes on the edges → the next rules. Loops curve below. A rule
- * is a button: clicking it emits `select` with its name.
+ * TaskSpecs (double boxes) → outcomes on the edges → the next rules. Loops curve below. Another
+ * RuleSet's rules (`from`) and their edges are grey and dotted, the RuleSet on hover. A legend
+ * sits under the drawing. A rule is a button: clicking it emits `select` with its name.
  */
 const props = defineProps<{ pipeline: Pipeline }>();
 const emit = defineEmits<{ select: [rule: string] }>();
@@ -21,16 +28,93 @@ function nodeClass(n: PlacedNode): string {
     case 'taskspec':
       return 'fill-sky-50 stroke-sky-500 dark:fill-sky-950 dark:stroke-sky-400';
     default:
+      if (n.from)
+        return 'fill-ccf-50 stroke-ccf-300 dark:fill-ccf-950 dark:stroke-ccf-600';
       return n.final
         ? 'fill-amber-50 stroke-amber-500 dark:fill-amber-950 dark:stroke-amber-400'
         : 'fill-white stroke-ccf-500 dark:fill-ccf-900 dark:stroke-ccf-400';
   }
 }
 
+function edgeClass(e: PlacedEdge): string {
+  if (e.back) return 'stroke-amber-500 dark:stroke-amber-400';
+  if (e.applied) return 'stroke-ccf-300 dark:stroke-ccf-600';
+  return 'stroke-ccf-400 dark:stroke-ccf-500';
+}
+
+function edgeDash(e: PlacedEdge): string {
+  if (e.back) return '5 3';
+  return e.applied ? '2 3' : '';
+}
+
+function nodeTitle(n: PlacedNode): string {
+  if (n.kind === 'taskspec') return `TaskSpec ${n.label}`;
+  if (n.kind === 'event') return `Event ${n.label}`;
+  const what = `Rule ${n.label}${n.final ? ' (final)' : ''}`;
+  return n.from ? `${what}, from RuleSet ${n.from}` : what;
+}
+
 /** A label cut to fit its box. */
 function fit(text: string, max = 24): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
+
+/** The legend: what each shape, colour and line of the drawing means. */
+const legend: {
+  text: string;
+  rect?: { rx: number; cls: string; dash?: string };
+  inner?: boolean;
+  line?: { cls: string; dash?: string };
+}[] = [
+  {
+    text: 'event',
+    rect: {
+      rx: 6,
+      cls: 'fill-ccf-100 stroke-ccf-400 dark:fill-ccf-800 dark:stroke-ccf-500',
+    },
+  },
+  {
+    text: 'rule',
+    rect: {
+      rx: 3,
+      cls: 'fill-white stroke-ccf-500 dark:fill-ccf-900 dark:stroke-ccf-400',
+    },
+  },
+  {
+    text: 'final rule (gate)',
+    rect: {
+      rx: 3,
+      cls: 'fill-amber-50 stroke-amber-500 dark:fill-amber-950 dark:stroke-amber-400',
+    },
+  },
+  {
+    text: 'TaskSpec',
+    rect: {
+      rx: 3,
+      cls: 'fill-sky-50 stroke-sky-500 dark:fill-sky-950 dark:stroke-sky-400',
+    },
+    inner: true,
+  },
+  {
+    text: 'dispatch, trigger or outcome',
+    line: { cls: 'stroke-ccf-400 dark:stroke-ccf-500' },
+  },
+  {
+    text: 'loop back to an earlier rule',
+    line: { cls: 'stroke-amber-500 dark:stroke-amber-400', dash: '5 3' },
+  },
+  {
+    text: '(while x < N): a loop cap, the rule fires while x has run under N times',
+  },
+  {
+    text: 'applied from another RuleSet (hover: which)',
+    rect: {
+      rx: 3,
+      cls: 'fill-ccf-50 stroke-ccf-300 dark:fill-ccf-950 dark:stroke-ccf-600',
+      dash: '3 2',
+    },
+  },
+];
 
 function select(n: PlacedNode): void {
   if (n.kind === 'rule') emit('select', n.label);
@@ -69,12 +153,8 @@ function select(n: PlacedNode): void {
           v-for="(e, i) in drawn.edges"
           :key="`e${i}`"
           :d="e.path"
-          :class="
-            e.back
-              ? 'stroke-amber-500 dark:stroke-amber-400'
-              : 'stroke-ccf-400 dark:stroke-ccf-500'
-          "
-          :stroke-dasharray="e.kind === 'dispatch' ? '' : e.back ? '5 3' : ''"
+          :class="edgeClass(e)"
+          :stroke-dasharray="edgeDash(e)"
           stroke-width="1.4"
           :marker-end="`url(#${id}-arrow)`"
           :data-edge="`${e.from} -> ${e.to}`"
@@ -85,7 +165,11 @@ function select(n: PlacedNode): void {
         :key="n.id"
         :transform="`translate(${n.x},${n.y})`"
         :data-node="n.id"
-        :class="n.kind === 'rule' ? 'cursor-pointer' : ''"
+        :data-from="n.from"
+        :class="[
+          n.kind === 'rule' ? 'cursor-pointer' : '',
+          n.from ? 'text-ccf-400 dark:text-ccf-500' : '',
+        ]"
         :role="n.kind === 'rule' ? 'button' : undefined"
         :tabindex="n.kind === 'rule' ? 0 : undefined"
         :aria-label="n.kind === 'rule' ? `Rule ${n.label}` : undefined"
@@ -93,20 +177,13 @@ function select(n: PlacedNode): void {
         @keydown.enter.prevent="select(n)"
         @keydown.space.prevent="select(n)"
       >
-        <title>
-          {{
-            n.kind === 'taskspec'
-              ? `TaskSpec ${n.label}`
-              : n.kind === 'event'
-                ? `Event ${n.label}`
-                : `Rule ${n.label}${n.final ? ' (final)' : ''}`
-          }}
-        </title>
+        <title>{{ nodeTitle(n) }}</title>
         <rect
           :width="n.w"
           :height="n.h"
           :rx="n.kind === 'event' ? NODE_H / 2 : 6"
           :class="nodeClass(n)"
+          :stroke-dasharray="n.from ? '3 2' : undefined"
           stroke-width="1.4"
         />
         <rect
@@ -154,5 +231,56 @@ function select(n: PlacedNode): void {
         </text>
       </g>
     </svg>
+    <ul
+      class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ccf-200 px-3 py-2 text-[11px] text-ccf-600 dark:border-ccf-800 dark:text-ccf-400"
+      data-testid="pipeline-legend"
+    >
+      <li
+        v-for="item in legend"
+        :key="item.text"
+        class="flex items-center gap-1"
+      >
+        <svg
+          v-if="item.rect || item.line"
+          width="26"
+          height="14"
+          aria-hidden="true"
+          class="shrink-0"
+        >
+          <rect
+            v-if="item.rect"
+            x="1"
+            y="1"
+            width="24"
+            height="12"
+            :rx="item.rect.rx"
+            :class="item.rect.cls"
+            :stroke-dasharray="item.rect.dash"
+            stroke-width="1.2"
+          />
+          <rect
+            v-if="item.inner"
+            x="4"
+            y="4"
+            width="18"
+            height="6"
+            rx="1"
+            fill="none"
+            class="stroke-sky-400 dark:stroke-sky-500"
+          />
+          <line
+            v-if="item.line"
+            x1="1"
+            y1="7"
+            x2="25"
+            y2="7"
+            :class="item.line.cls"
+            :stroke-dasharray="item.line.dash"
+            stroke-width="1.4"
+          />
+        </svg>
+        {{ item.text }}
+      </li>
+    </ul>
   </div>
 </template>

@@ -85,3 +85,61 @@ describe('PipelineView', () => {
     ]);
   });
 });
+
+describe('PipelineView, rules from another RuleSet', () => {
+  // The docs-epic pipeline with closed-gate applied from a base RuleSet that selects it.
+  const withBase: typeof docsEpic = {
+    ...docsEpic,
+    rules: docsEpic.rules.map((r) =>
+      r.name === 'closed-gate' ? { ...r, from: 'ccf-base' } : r,
+    ),
+  };
+
+  it('draws them grey, with their RuleSet on hover and in the table', () => {
+    const wrapper = mount(PipelineView, { props: { pipeline: withBase } });
+    const edge = (id: string) =>
+      wrapper
+        .findAll('[data-edge]')
+        .find((e) => e.attributes('data-edge') === id)!;
+    const gate = wrapper.get('[data-node="rule:closed-gate"]');
+    expect(gate.attributes('data-from')).toBe('ccf-base');
+    expect(gate.get('title').text()).toBe(
+      'Rule closed-gate (final), from RuleSet ccf-base',
+    );
+    expect(gate.get('rect').attributes('stroke-dasharray')).toBe('3 2');
+    const own = wrapper.get('[data-node="rule:plan-maintainer-epics"]');
+    expect(own.attributes('data-from')).toBeUndefined();
+    expect(own.get('rect').attributes('stroke-dasharray')).toBeUndefined();
+    // The gate's trigger edge is grey and dotted; the pipeline's own edges aren't.
+    expect(
+      edge('event:* -> rule:closed-gate').attributes('stroke-dasharray'),
+    ).toBe('2 3');
+    expect(
+      edge('rule:plan-maintainer-epics -> taskspec:plan-epic').attributes(
+        'stroke-dasharray',
+      ),
+    ).toBe('');
+    const rows = wrapper.findAll('[data-testid="pipeline-rules"] tbody tr');
+    expect(rows[0]!.attributes('data-from')).toBe('ccf-base');
+    expect(rows[0]!.findAll('td').at(-1)!.text()).toBe('from ccf-base');
+    expect(rows[1]!.findAll('td').at(-1)!.text()).toBe('');
+  });
+
+  it('has a legend under the drawing', () => {
+    const wrapper = mount(PipelineView, { props: { pipeline: docsEpic } });
+    expect(
+      wrapper
+        .findAll('[data-testid="pipeline-legend"] li')
+        .map((l) => l.text()),
+    ).toEqual([
+      'event',
+      'rule',
+      'final rule (gate)',
+      'TaskSpec',
+      'dispatch, trigger or outcome',
+      'loop back to an earlier rule',
+      '(while x < N): a loop cap, the rule fires while x has run under N times',
+      'applied from another RuleSet (hover: which)',
+    ]);
+  });
+});
