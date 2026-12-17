@@ -11,6 +11,7 @@ export const DETAIL_KINDS = [
   'RuleSet',
   'Rule',
   'TaskSpec',
+  'Environment',
   'Queue',
   'Pool',
   'Group',
@@ -51,7 +52,7 @@ export type DryRunOutcome =
 
 /**
  * The loaded catalog (`GET /catalog`), its providers with their health (`GET /providers`), the
- * RuleSets, Rules, TaskSpecs, Queues, Pools, Groups and Templates it lists, each fetched in full,
+ * RuleSets, Rules, TaskSpecs, Environments, Queues, Pools, Groups and Templates it lists, each fetched in full,
  * and its prompt and schema files (`GET /catalog/files`; each file's content on demand). The
  * contract has no bulk read of catalog objects, so that is one request per object.
  */
@@ -87,6 +88,7 @@ export const useCatalogStore = defineStore('catalog', () => {
   const ruleSets = of('RuleSet');
   const rules = of('Rule');
   const taskSpecs = of('TaskSpec');
+  const environments = of('Environment');
   const queues = of('Queue');
   const pools = of('Pool');
   const groups = of('Group');
@@ -318,6 +320,7 @@ export const useCatalogStore = defineStore('catalog', () => {
     ruleSets,
     rules,
     taskSpecs,
+    environments,
     queues,
     pools,
     groups,

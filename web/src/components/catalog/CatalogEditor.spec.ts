@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import { http, HttpResponse } from 'msw';
+import Select from 'primevue/select';
 import { mountWithApp } from '@/__tests__/mount';
 import { server } from '@/mocks/node';
 import CatalogEditor from './CatalogEditor.vue';
@@ -64,6 +65,23 @@ describe('CatalogEditor', () => {
     );
     await w.get('[data-testid="field-final"]').setValue(true);
     expect(yaml(w)).toContain('  final: true\n');
+  });
+
+  it("picks a rule's phase from gate, record, act and notify; none deletes it", async () => {
+    const w = await mountEditor();
+    const phase = w
+      .findAllComponents(Select)
+      .find((c) => c.props('options') !== undefined)!;
+    expect(
+      (phase.props('options') as { value: string }[]).map((o) => o.value),
+    ).toEqual(['', 'gate', 'record', 'act', 'notify']);
+    expect(phase.props('modelValue')).toBe('');
+    phase.vm.$emit('update:modelValue', 'notify');
+    await flushPromises();
+    expect(yaml(w)).toContain('  phase: notify\n');
+    phase.vm.$emit('update:modelValue', '');
+    await flushPromises();
+    expect(yaml(w)).toBe(RULE);
   });
 
   it('reads a YAML edit back into the form, and pauses the form while the YAML is broken', async () => {

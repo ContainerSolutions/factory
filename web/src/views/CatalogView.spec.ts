@@ -59,6 +59,7 @@ describe('CatalogView', () => {
       'Pipelines1',
       'Task Specs3',
       'Prompts2',
+      'Environments1',
       'Rules5',
       'RuleSets2',
       'Templates1',
@@ -226,6 +227,15 @@ describe('CatalogView', () => {
       ).value,
     ).toBe('rules/merge/new-rule.yaml');
     expect(yaml()).toContain('labels: { pack: merge }');
+  });
+
+  it('shows a shared Environment, read-only', async () => {
+    const wrapper = await mountCatalog(maintainer, '/catalog?tab=environments');
+    const env = wrapper.get('[data-testid="environment"]');
+    expect(env.get('h3').text()).toBe('local-dev-slate');
+    expect(env.text()).toContain('environmentRef: local-dev-slate');
+    expect(env.text()).toContain('make demo-up-slate');
+    expect(wrapper.find('[data-testid="edit-object"]').exists()).toBe(false);
   });
 
   it("opens a TaskSpec's prompt from its card, highlighted", async () => {

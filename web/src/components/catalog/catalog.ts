@@ -418,6 +418,7 @@ export function providerHealthTone(
 /** The entries of every list + detail catalog tab, from the loaded catalog. */
 export interface CatalogLists {
   taskspecs: ListItem[];
+  environments: ListItem[];
   rules: ListItem[];
   rulesets: ListItem[];
   templates: ListItem[];
@@ -438,6 +439,7 @@ export function queuePoolId(o: Schemas['Queue'] | Schemas['Pool']): string {
  */
 export function catalogLists(c: {
   taskSpecs: readonly Schemas['TaskSpec'][];
+  environments: readonly Schemas['Environment'][];
   rules: readonly Rule[];
   ruleSets: readonly RuleSet[];
   templates: readonly Schemas['Template'][];
@@ -452,6 +454,14 @@ export function catalogLists(c: {
       id: t.metadata.name,
       label: t.metadata.name,
       secondary: harnessText(t.spec.harness?.default) || 'the agent picks',
+    })),
+    environments: c.environments.map((e) => ({
+      id: e.metadata.name,
+      label: e.metadata.name,
+      secondary:
+        Object.keys(e.spec.exposes ?? {})
+          .sort()
+          .join(', ') || 'exposes nothing',
     })),
     rules: c.rules.map((r) => ({
       id: r.metadata.name,

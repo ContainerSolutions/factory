@@ -6,6 +6,7 @@ import Button from '@/volt/Button.vue';
 import InputText from '@/volt/InputText.vue';
 import Message from '@/volt/Message.vue';
 import SecondaryButton from '@/volt/SecondaryButton.vue';
+import Select from '@/volt/Select.vue';
 import Textarea from '@/volt/Textarea.vue';
 import PipelineView from './PipelineView.vue';
 import {
@@ -92,6 +93,14 @@ watch(
       );
   },
 );
+
+/** A choice field's options, none first (it deletes the field). */
+function choices(f: Field): { label: string; value: string }[] {
+  return [
+    { label: '—', value: '' },
+    ...(f.options ?? []).map((o) => ({ label: o, value: o })),
+  ];
+}
 
 function setField(f: Field, raw: string | boolean): void {
   const r = writeField(text.value, props.kind, objName.value, f, raw);
@@ -198,6 +207,18 @@ function diagText(d: Schemas['CatalogDiagnostic']): string {
             :disabled="!!yamlError"
             :data-testid="`field-${f.key}`"
             @change="setField(f, ($event.target as HTMLInputElement).checked)"
+          />
+          <Select
+            v-else-if="f.type === 'choice'"
+            :input-id="`editor-${f.key}`"
+            :model-value="String(form[f.key] ?? '')"
+            :options="choices(f)"
+            option-label="label"
+            option-value="value"
+            class="min-w-48 self-start font-mono text-xs"
+            :disabled="!!yamlError"
+            :data-testid="`field-${f.key}`"
+            @update:model-value="setField(f, String($event ?? ''))"
           />
           <Textarea
             v-else-if="f.type === 'yaml' || f.type === 'cel'"

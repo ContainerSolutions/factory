@@ -21,8 +21,18 @@ import type { Schemas } from '@/api/client';
 
 export type EditKind = 'Rule' | 'RuleSet' | 'TaskSpec';
 
-/** How a field is edited: a line, a comma-separated list, a number, a checkbox, CEL, or a YAML block. */
-export type FieldType = 'text' | 'list' | 'number' | 'bool' | 'cel' | 'yaml';
+/**
+ * How a field is edited: a line, a comma-separated list, a number, a checkbox, one of its
+ * `options` (none deletes it), CEL, or a YAML block.
+ */
+export type FieldType =
+  | 'text'
+  | 'list'
+  | 'number'
+  | 'bool'
+  | 'choice'
+  | 'cel'
+  | 'yaml';
 
 export interface Field {
   key: string;
@@ -30,6 +40,8 @@ export interface Field {
   path: string[];
   type: FieldType;
   hint?: string;
+  /** A choice field's values. */
+  options?: string[];
 }
 
 const name: Field = {
@@ -72,11 +84,19 @@ export const FIELDS: Record<EditKind, Field[]> = {
       hint: "e.g. run.spec == 'implement' && run.outcome == 'pr-opened'",
     },
     {
+      key: 'phase',
+      label: 'Phase',
+      path: ['spec', 'phase'],
+      type: 'choice',
+      options: ['gate', 'record', 'act', 'notify'],
+      hint: 'gate, then record, act and notify; none is read from the priority',
+    },
+    {
       key: 'priority',
       label: 'Priority',
       path: ['spec', 'priority'],
       type: 'number',
-      hint: 'higher runs first',
+      hint: "higher runs first; empty is the phase's default",
     },
     {
       key: 'final',
