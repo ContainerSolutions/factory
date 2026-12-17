@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/invopop/jsonschema"
@@ -258,7 +259,15 @@ type RuleSpec struct {
 	// ProviderSelector names the provider types or families the rule is written for
 	// (validation only; RuleSets bind instances). Not needed for factory.*-only rules.
 	ProviderSelector *LabelSelector `json:"providerSelector,omitzero"`
-	On               []EventType    `json:"on"`
+	// On are the event types the rule listens on. ["*"] (AnyEvent, alone) is every event type
+	// some other rule of the catalog listens on, minus Except: a gate such as closed-gate
+	// covers new event types without a hand-kept list. A wildcard rule is a candidate only
+	// alongside a rule that names the event type, so it never makes an event worth
+	// evaluating on its own.
+	On []EventType `json:"on"`
+	// Except are the event types a wildcard rule (on: ["*"]) does not listen on; only with
+	// on: ["*"].
+	Except []EventType `json:"except,omitzero"`
 	// Where is CEL over event, actor, item, run, approval, provider, params, now.
 	Where    string         `json:"where,omitzero"`
 	Params   map[string]any `json:"params,omitzero"`
@@ -268,6 +277,33 @@ type RuleSpec struct {
 	Debounce *Debounce      `json:"debounce,omitzero"`
 	// Schedule is a cron expression, only with on: [factory.schedule.tick].
 	Schedule string `json:"schedule,omitzero"`
+}
+
+// AnyEvent is the wildcard of a rule's on: every event type, minus the rule's except.
+const AnyEvent EventType = "*"
+
+// Wildcard reports whether the rule listens on every event type (on: ["*"]).
+func (s *RuleSpec) Wildcard() bool { return slices.Contains(s.On, AnyEvent) }
+
+// ListensOn reports whether the rule listens on t: t is in on, or on is ["*"] and t is not in
+// except.
+func (s *RuleSpec) ListensOn(t EventType) bool {
+	if t == AnyEvent {
+		return false
+	}
+	return slices.Contains(s.On, t) || (s.Wildcard() && !slices.Contains(s.Except, t))
+}
+
+// JSONSchemaExtend lets on hold the wildcard "*" besides the event vocabulary.
+func (RuleSpec) JSONSchemaExtend(s *jsonschema.Schema) {
+	on, ok := s.Properties.Get("on")
+	if !ok || on.Items == nil {
+		return
+	}
+	on.Items = &jsonschema.Schema{AnyOf: []*jsonschema.Schema{
+		on.Items,
+		{Type: "string", Const: string(AnyEvent), Description: "every event type, minus except"},
+	}}
 }
 
 func (s *RuleSpec) validate(path string) error {
@@ -596,6 +632,11 @@ type RuleSetSpec struct {
 	Budget   *Budget        `json:"budget,omitzero"`
 	// StateKeys, when declared, are the only keys `set` may write.
 	StateKeys []string `json:"stateKeys,omitzero"`
+	// StateValues are the values a state key may hold, by key: `set` literals and where
+	// comparisons (item.state.<key> == '<value>') must use one of them. A key without
+	// declared values is unconstrained. With stateKeys declared, every key here is one of
+	// them.
+	StateValues map[string][]string `json:"stateValues,omitzero"`
 	// InlineRules are rules defined in the RuleSet itself, selected implicitly.
 	InlineRules []InlineRule `json:"inlineRules,omitzero"`
 }

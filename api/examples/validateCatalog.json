@@ -1,0 +1,21 @@
+{
+  "sha": "9f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+  "valid": false,
+  "errors": 1,
+  "warnings": 0,
+  "diagnostics": [
+    {
+      "code": "CAT1002",
+      "severity": "error",
+      "message": "spec.actions[0].set.review: value \"aproved\" is not one of RuleSet poc-docs-epic's stateValues for review (running, approved, changes-requested, commented, needs-human)",
+      "file": "rules/docs-epic/record-review-outcome.yaml",
+      "line": 7,
+      "field": "spec.actions[0].set.review",
+      "object": {
+        "kind": "Rule",
+        "name": "record-review-outcome"
+      }
+    }
+  ],
+  "pipelines": []
+}

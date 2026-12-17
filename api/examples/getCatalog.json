@@ -17,34 +17,48 @@
       "labels": {
         "family": "github",
         "network": "public"
-      }
+      },
+      "file": "providers/github-public.yaml",
+      "line": 1
     },
     {
       "kind": "Group",
-      "name": "maintainers"
+      "name": "maintainers",
+      "file": "groups/maintainers.yaml",
+      "line": 1
     },
     {
       "kind": "RuleSet",
-      "name": "docs"
+      "name": "docs",
+      "file": "rulesets/docs.yaml",
+      "line": 1
     },
     {
       "kind": "Rule",
       "name": "triage-outside-issues",
       "labels": {
         "pack": "intake"
-      }
+      },
+      "file": "rules/triage-outside-issues.yaml",
+      "line": 1
     },
     {
       "kind": "TaskSpec",
-      "name": "triage"
+      "name": "triage",
+      "file": "taskspecs/triage.yaml",
+      "line": 1
     },
     {
       "kind": "Queue",
-      "name": "triage"
+      "name": "triage",
+      "file": "queues/triage.yaml",
+      "line": 1
     },
     {
       "kind": "Pool",
-      "name": "maintainer-agents"
+      "name": "maintainer-agents",
+      "file": "pools/maintainer-agents.yaml",
+      "line": 1
     }
   ]
 }

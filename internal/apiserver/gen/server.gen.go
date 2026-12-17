@@ -87,8 +87,27 @@ func (e ActionIntentType) Valid() bool {
 	}
 }
 
+// Defines values for CatalogDiagnosticSeverity.
+const (
+	CatalogDiagnosticSeverityError   CatalogDiagnosticSeverity = "error"
+	CatalogDiagnosticSeverityWarning CatalogDiagnosticSeverity = "warning"
+)
+
+// Valid indicates whether the value is a known member of the CatalogDiagnosticSeverity enum.
+func (e CatalogDiagnosticSeverity) Valid() bool {
+	switch e {
+	case CatalogDiagnosticSeverityError:
+		return true
+	case CatalogDiagnosticSeverityWarning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CatalogFileKind.
 const (
+	CatalogFileKindObject CatalogFileKind = "object"
 	CatalogFileKindPrompt CatalogFileKind = "prompt"
 	CatalogFileKindSchema CatalogFileKind = "schema"
 )
@@ -96,6 +115,8 @@ const (
 // Valid indicates whether the value is a known member of the CatalogFileKind enum.
 func (e CatalogFileKind) Valid() bool {
 	switch e {
+	case CatalogFileKindObject:
+		return true
 	case CatalogFileKindPrompt:
 		return true
 	case CatalogFileKindSchema:
@@ -252,6 +273,54 @@ func (e EvaluationRailVerdict) Valid() bool {
 	case EvaluationRailVerdictDeferred:
 		return true
 	case EvaluationRailVerdictSuppressed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PipelineEdgeKind.
+const (
+	PipelineEdgeKindDispatch PipelineEdgeKind = "dispatch"
+	PipelineEdgeKindOutcome  PipelineEdgeKind = "outcome"
+	PipelineEdgeKindTrigger  PipelineEdgeKind = "trigger"
+)
+
+// Valid indicates whether the value is a known member of the PipelineEdgeKind enum.
+func (e PipelineEdgeKind) Valid() bool {
+	switch e {
+	case PipelineEdgeKindDispatch:
+		return true
+	case PipelineEdgeKindOutcome:
+		return true
+	case PipelineEdgeKindTrigger:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PipelineStateReadOp.
+const (
+	PipelineStateReadOpEmpty      PipelineStateReadOp = "!="
+	PipelineStateReadOpEqualEqual PipelineStateReadOp = "=="
+	PipelineStateReadOpHas        PipelineStateReadOp = "has"
+	PipelineStateReadOpHas1       PipelineStateReadOp = "!has"
+	PipelineStateReadOpIn         PipelineStateReadOp = "in"
+)
+
+// Valid indicates whether the value is a known member of the PipelineStateReadOp enum.
+func (e PipelineStateReadOp) Valid() bool {
+	switch e {
+	case PipelineStateReadOpEmpty:
+		return true
+	case PipelineStateReadOpEqualEqual:
+		return true
+	case PipelineStateReadOpHas:
+		return true
+	case PipelineStateReadOpHas1:
+		return true
+	case PipelineStateReadOpIn:
 		return true
 	default:
 		return false
@@ -418,6 +487,42 @@ type BudgetLimit = v1alpha1.BudgetLimit
 // CancelAction CancelAction cancels the active tasks of a task spec for the work item.
 type CancelAction = v1alpha1.CancelAction
 
+// CatalogDiagnostic One validation diagnostic, as `factory validate` reports it.
+type CatalogDiagnostic struct {
+	// Code The stable code, e.g. `CAT1002`.
+	Code string `json:"code"`
+
+	// Field The field path within the object, e.g. `spec.actions[0].set.review`.
+	Field *string `json:"field,omitempty"`
+	File  *string `json:"file,omitempty"`
+	Line  *int    `json:"line,omitempty"`
+
+	// Message The message, starting with the field path when there is one.
+	Message string `json:"message"`
+
+	// Object The object a diagnostic is about.
+	Object   *CatalogDiagnosticObject  `json:"object,omitempty"`
+	Severity CatalogDiagnosticSeverity `json:"severity"`
+}
+
+// CatalogDiagnosticSeverity defines model for CatalogDiagnostic.Severity.
+type CatalogDiagnosticSeverity string
+
+// CatalogDiagnosticObject The object a diagnostic is about.
+type CatalogDiagnosticObject struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
+// CatalogDraft A draft of one catalog file.
+type CatalogDraft struct {
+	// Path The file's catalog-relative path, e.g. `rules/docs-epic/build-single.yaml`.
+	Path string `json:"path"`
+
+	// Yaml The whole file's text.
+	Yaml string `json:"yaml"`
+}
+
 // CatalogError One catalog load error.
 type CatalogError struct {
 	Code    *string `json:"code,omitempty"`
@@ -426,7 +531,7 @@ type CatalogError struct {
 	Message string  `json:"message"`
 }
 
-// CatalogFile One prompt or schema file, as the catalog holds it.
+// CatalogFile One prompt, schema or object file, as the catalog holds it.
 type CatalogFile struct {
 	// Content The file's text, unrendered.
 	Content string `json:"content"`
@@ -434,12 +539,12 @@ type CatalogFile struct {
 	// Digest `sha256:<hex>` of the content (a prompt's is its `spec.prompt.digest`).
 	Digest string `json:"digest"`
 
-	// Kind `prompt` is a template under `prompts/`; `schema` a JSON Schema under `schemas/`.
+	// Kind `prompt` is a template under `prompts/`; `schema` a JSON Schema under `schemas/`; `object` a YAML file of catalog objects.
 	Kind CatalogFileKind `json:"kind"`
 	Path string          `json:"path"`
 }
 
-// CatalogFileKind `prompt` is a template under `prompts/`; `schema` a JSON Schema under `schemas/`.
+// CatalogFileKind `prompt` is a template under `prompts/`; `schema` a JSON Schema under `schemas/`; `object` a YAML file of catalog objects.
 type CatalogFileKind string
 
 // CatalogFileList The catalog's prompt and schema files.
@@ -449,7 +554,7 @@ type CatalogFileList struct {
 
 // CatalogFileRef One prompt or schema file of the catalog.
 type CatalogFileRef struct {
-	// Kind `prompt` is a template under `prompts/`; `schema` a JSON Schema under `schemas/`.
+	// Kind `prompt` is a template under `prompts/`; `schema` a JSON Schema under `schemas/`; `object` a YAML file of catalog objects.
 	Kind CatalogFileKind `json:"kind"`
 
 	// Path The catalog-relative path, as TaskSpecs reference it.
@@ -466,10 +571,46 @@ type CatalogObject struct {
 
 // CatalogObjectRef One object in the catalog.
 type CatalogObjectRef struct {
+	// File The catalog-relative YAML file the object is written in (`getCatalogFile` serves it); an inline rule's is its RuleSet's.
+	File *string `json:"file,omitempty"`
+
 	// Kind A config kind.
 	Kind   CatalogKind       `json:"kind"`
 	Labels map[string]string `json:"labels,omitempty"`
-	Name   string            `json:"name"`
+
+	// Line The 1-based line the object starts on in `file`.
+	Line *int   `json:"line,omitempty"`
+	Name string `json:"name"`
+}
+
+// CatalogPipeline One RuleSet as a pipeline. Node ids in `edges` are `event:<type>` (`event:*` for a
+// wildcard rule's events), `rule:<name>` and `taskspec:<name>`.
+type CatalogPipeline struct {
+	Edges []PipelineEdge `json:"edges"`
+
+	// Events The event types the rules listen on, `*` for a wildcard rule, in vocabulary order.
+	Events []string `json:"events"`
+
+	// File The RuleSet's catalog-relative file.
+	File    *string `json:"file,omitempty"`
+	RuleSet string  `json:"ruleSet"`
+
+	// Rules The effective rules in evaluation order (priority, highest first, then name).
+	Rules []PipelineRule `json:"rules"`
+
+	// State The state machine, by key.
+	State []PipelineStateKey `json:"state"`
+
+	// TaskSpecs The TaskSpecs the rules dispatch or read the runs of, by name.
+	TaskSpecs []PipelineTaskSpec `json:"taskSpecs"`
+}
+
+// CatalogPipelineList The loaded catalog's pipelines.
+type CatalogPipelineList struct {
+	Items []CatalogPipeline `json:"items"`
+
+	// Sha The catalog snapshot the pipelines were read from.
+	Sha string `json:"sha"`
 }
 
 // CatalogSummary The loaded catalog.
@@ -494,6 +635,27 @@ type CatalogSummary struct {
 
 // CatalogSummaryStatus `error` keeps serving the last good catalog.
 type CatalogSummaryStatus string
+
+// CatalogValidateRequest Draft files to validate against the loaded catalog.
+type CatalogValidateRequest struct {
+	Documents []CatalogDraft `json:"documents"`
+}
+
+// CatalogValidation The validation of the loaded catalog with the drafts overlaid.
+type CatalogValidation struct {
+	Diagnostics []CatalogDiagnostic `json:"diagnostics"`
+	Errors      int                 `json:"errors"`
+
+	// Pipelines The resulting catalog's pipelines; empty when it has errors.
+	Pipelines []CatalogPipeline `json:"pipelines"`
+
+	// Sha The loaded snapshot the drafts were overlaid on.
+	Sha string `json:"sha"`
+
+	// Valid No errors (warnings allowed).
+	Valid    bool `json:"valid"`
+	Warnings int  `json:"warnings"`
+}
 
 // ChannelRef ChannelRef is a channel on a provider.
 type ChannelRef = v1alpha1.ChannelRef
@@ -957,6 +1119,114 @@ type PendingTask struct {
 	Reason *string    `json:"reason,omitempty"`
 	Since  *time.Time `json:"since,omitempty"`
 	Task   string     `json:"task"`
+}
+
+// PipelineAction One action of a rule, with the fields a reader needs.
+type PipelineAction struct {
+	Inputs map[string]interface{} `json:"inputs,omitempty"`
+	Op     *string                `json:"op,omitempty"`
+	Queue  *string                `json:"queue,omitempty"`
+
+	// Set The keys a set action writes and their values (`=CEL` strings as written).
+	Set map[string]interface{} `json:"set,omitempty"`
+
+	// Summary The action in one line, e.g. `dispatch implement (mode new, target pr)`.
+	Summary  string  `json:"summary"`
+	TaskSpec *string `json:"taskSpec,omitempty"`
+	Template *string `json:"template,omitempty"`
+
+	// Type The action's member (dispatch, set, notify, cancel, effect, …).
+	Type string `json:"type"`
+}
+
+// PipelineEdge One edge: `trigger` (event → rule), `dispatch` (rule → TaskSpec) or `outcome`
+// (TaskSpec → a rule whose where reads that TaskSpec's runs).
+type PipelineEdge struct {
+	From string           `json:"from"`
+	Kind PipelineEdgeKind `json:"kind"`
+
+	// Label The edge in words, e.g. `changes-requested (while docs-review < 3)` or `any run`.
+	Label string `json:"label"`
+
+	// Outcomes An outcome edge's outcomes; empty means any outcome of the TaskSpec.
+	Outcomes []string `json:"outcomes,omitempty"`
+	To       string   `json:"to"`
+}
+
+// PipelineEdgeKind defines model for PipelineEdge.Kind.
+type PipelineEdgeKind string
+
+// PipelineLoopCap The rule fires only while the work item has fewer than `max` runs of `taskSpec`.
+type PipelineLoopCap struct {
+	Max      int    `json:"max"`
+	TaskSpec string `json:"taskSpec"`
+}
+
+// PipelineRule One effective rule of a pipeline, after params merge and substitution.
+type PipelineRule struct {
+	Actions []PipelineAction `json:"actions"`
+
+	// Caps Loop caps read from the where (`item.count('<taskSpec>') < max`).
+	Caps   []PipelineLoopCap `json:"caps,omitempty"`
+	Except []string          `json:"except,omitempty"`
+	File   *string           `json:"file,omitempty"`
+	Final  bool              `json:"final"`
+
+	// Gate A final rule with no actions, which only stops the rules after it (closed-gate).
+	Gate bool     `json:"gate"`
+	Line *int     `json:"line,omitempty"`
+	Name string   `json:"name"`
+	On   []string `json:"on"`
+
+	// Pack The rule's `pack` label.
+	Pack *string `json:"pack,omitempty"`
+
+	// Params The params after the RuleSet's defaults and overrides.
+	Params   map[string]interface{} `json:"params,omitempty"`
+	Priority int                    `json:"priority"`
+
+	// Where The where as written.
+	Where *string `json:"where,omitempty"`
+}
+
+// PipelineStateKey One state key of a pipeline's work items.
+type PipelineStateKey struct {
+	// Declared The key is in the RuleSet's `stateKeys`.
+	Declared bool                `json:"declared"`
+	Key      string              `json:"key"`
+	Reads    []PipelineStateRead `json:"reads"`
+
+	// Values The RuleSet's `stateValues` for the key; empty when unconstrained.
+	Values []string             `json:"values"`
+	Writes []PipelineStateWrite `json:"writes"`
+}
+
+// PipelineStateRead A comparison of the key in a rule's where.
+type PipelineStateRead struct {
+	Op     PipelineStateReadOp `json:"op"`
+	Rule   string              `json:"rule"`
+	Values []string            `json:"values,omitempty"`
+}
+
+// PipelineStateReadOp defines model for PipelineStateRead.Op.
+type PipelineStateReadOp string
+
+// PipelineStateWrite A rule's set of the key.
+type PipelineStateWrite struct {
+	Rule string `json:"rule"`
+
+	// Value The value as written (a literal, or `=CEL`).
+	Value string `json:"value"`
+
+	// Values The values the write can produce, when the reading knows them (a literal, or the outcomes of the run it records).
+	Values []string `json:"values,omitempty"`
+}
+
+// PipelineTaskSpec A TaskSpec of a pipeline and its declared outcomes.
+type PipelineTaskSpec struct {
+	File     *string  `json:"file,omitempty"`
+	Name     string   `json:"name"`
+	Outcomes []string `json:"outcomes"`
 }
 
 // PlanShare PlanShare is the factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt moved later).
@@ -1465,7 +1735,7 @@ type LoginParams struct {
 
 // GetCatalogFileParams defines parameters for GetCatalogFile.
 type GetCatalogFileParams struct {
-	// Path The file's catalog-relative path, e.g. `prompts/implement.md.tmpl`.
+	// Path The file's catalog-relative path, e.g. `prompts/implement.md.tmpl` or `rules/shared/closed-gate.yaml`.
 	Path string `form:"path" json:"path"`
 }
 
@@ -1564,6 +1834,9 @@ type UpdateAgentJSONRequestBody = AgentUpdate
 
 // DryRunCatalogJSONRequestBody defines body for DryRunCatalog for application/json ContentType.
 type DryRunCatalogJSONRequestBody = DryRunRequest
+
+// ValidateCatalogJSONRequestBody defines body for ValidateCatalog for application/json ContentType.
+type ValidateCatalogJSONRequestBody = CatalogValidateRequest
 
 // PostCommandJSONRequestBody defines body for PostCommand for application/json ContentType.
 type PostCommandJSONRequestBody = Command
@@ -1959,12 +2232,18 @@ type ServerInterface interface {
 	// Evaluate an event against the catalog
 	// (POST /catalog/dry-run)
 	DryRunCatalog(ctx echo.Context) error
-	// Get one prompt or schema file of the catalog
+	// Get one prompt, schema or object file of the catalog
 	// (GET /catalog/file)
 	GetCatalogFile(ctx echo.Context, params GetCatalogFileParams) error
 	// List the catalog's prompt and schema files
 	// (GET /catalog/files)
 	ListCatalogFiles(ctx echo.Context) error
+	// The loaded catalog's pipelines, one per RuleSet
+	// (GET /catalog/pipelines)
+	ListCatalogPipelines(ctx echo.Context) error
+	// Validate draft catalog files against the loaded catalog
+	// (POST /catalog/validate)
+	ValidateCatalog(ctx echo.Context) error
 	// Get one catalog object
 	// (GET /catalog/{kind}/{name})
 	GetCatalogObject(ctx echo.Context, kind CatalogKind, name string) error
@@ -2293,6 +2572,32 @@ func (w *ServerInterfaceWrapper) ListCatalogFiles(ctx echo.Context) error {
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.ListCatalogFiles(ctx)
+	return err
+}
+
+// ListCatalogPipelines converts echo context to params.
+func (w *ServerInterfaceWrapper) ListCatalogPipelines(ctx echo.Context) error {
+	var err error
+
+	ctx.Set(string(UiSessionScopes), []string{})
+
+	ctx.Set(string(CliTokenScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ListCatalogPipelines(ctx)
+	return err
+}
+
+// ValidateCatalog converts echo context to params.
+func (w *ServerInterfaceWrapper) ValidateCatalog(ctx echo.Context) error {
+	var err error
+
+	ctx.Set(string(UiSessionScopes), []string{})
+
+	ctx.Set(string(CliTokenScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ValidateCatalog(ctx)
 	return err
 }
 
@@ -3037,6 +3342,8 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.POST(options.BaseURL+"/catalog/dry-run", wrapper.DryRunCatalog, options.OperationMiddlewares["dryRunCatalog"]...)
 	router.GET(options.BaseURL+"/catalog/file", wrapper.GetCatalogFile, options.OperationMiddlewares["getCatalogFile"]...)
 	router.GET(options.BaseURL+"/catalog/files", wrapper.ListCatalogFiles, options.OperationMiddlewares["listCatalogFiles"]...)
+	router.GET(options.BaseURL+"/catalog/pipelines", wrapper.ListCatalogPipelines, options.OperationMiddlewares["listCatalogPipelines"]...)
+	router.POST(options.BaseURL+"/catalog/validate", wrapper.ValidateCatalog, options.OperationMiddlewares["validateCatalog"]...)
 	router.GET(options.BaseURL+"/catalog/:kind/:name", wrapper.GetCatalogObject, options.OperationMiddlewares["getCatalogObject"]...)
 	router.POST(options.BaseURL+"/commands", wrapper.PostCommand, options.OperationMiddlewares["postCommand"]...)
 	router.GET(options.BaseURL+"/enrollments", wrapper.ListEnrollments, options.OperationMiddlewares["listEnrollments"]...)
@@ -4152,6 +4459,185 @@ type ListCatalogFilesdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListCatalogFilesdefaultApplicationProblemPlusJSONResponse) VisitListCatalogFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCatalogPipelinesRequestObject struct {
+}
+
+type ListCatalogPipelinesResponseObject interface {
+	VisitListCatalogPipelinesResponse(w http.ResponseWriter) error
+}
+
+type ListCatalogPipelines200JSONResponse CatalogPipelineList
+
+func (response ListCatalogPipelines200JSONResponse) VisitListCatalogPipelinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCatalogPipelines401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListCatalogPipelines401ApplicationProblemPlusJSONResponse) VisitListCatalogPipelinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCatalogPipelines503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response ListCatalogPipelines503ApplicationProblemPlusJSONResponse) VisitListCatalogPipelinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCatalogPipelinesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListCatalogPipelinesdefaultApplicationProblemPlusJSONResponse) VisitListCatalogPipelinesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateCatalogRequestObject struct {
+	Body *ValidateCatalogJSONRequestBody
+}
+
+type ValidateCatalogResponseObject interface {
+	VisitValidateCatalogResponse(w http.ResponseWriter) error
+}
+
+type ValidateCatalog200JSONResponse CatalogValidation
+
+func (response ValidateCatalog200JSONResponse) VisitValidateCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateCatalog400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ValidateCatalog400ApplicationProblemPlusJSONResponse) VisitValidateCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateCatalog401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ValidateCatalog401ApplicationProblemPlusJSONResponse) VisitValidateCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateCatalog413ApplicationProblemPlusJSONResponse struct {
+	PayloadTooLargeApplicationProblemPlusJSONResponse
+}
+
+func (response ValidateCatalog413ApplicationProblemPlusJSONResponse) VisitValidateCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateCatalog503ApplicationProblemPlusJSONResponse struct {
+	ServiceUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response ValidateCatalog503ApplicationProblemPlusJSONResponse) VisitValidateCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateCatalogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ValidateCatalogdefaultApplicationProblemPlusJSONResponse) VisitValidateCatalogResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -7019,12 +7505,18 @@ type StrictServerInterface interface {
 	// Evaluate an event against the catalog
 	// (POST /catalog/dry-run)
 	DryRunCatalog(ctx context.Context, request DryRunCatalogRequestObject) (DryRunCatalogResponseObject, error)
-	// Get one prompt or schema file of the catalog
+	// Get one prompt, schema or object file of the catalog
 	// (GET /catalog/file)
 	GetCatalogFile(ctx context.Context, request GetCatalogFileRequestObject) (GetCatalogFileResponseObject, error)
 	// List the catalog's prompt and schema files
 	// (GET /catalog/files)
 	ListCatalogFiles(ctx context.Context, request ListCatalogFilesRequestObject) (ListCatalogFilesResponseObject, error)
+	// The loaded catalog's pipelines, one per RuleSet
+	// (GET /catalog/pipelines)
+	ListCatalogPipelines(ctx context.Context, request ListCatalogPipelinesRequestObject) (ListCatalogPipelinesResponseObject, error)
+	// Validate draft catalog files against the loaded catalog
+	// (POST /catalog/validate)
+	ValidateCatalog(ctx context.Context, request ValidateCatalogRequestObject) (ValidateCatalogResponseObject, error)
 	// Get one catalog object
 	// (GET /catalog/{kind}/{name})
 	GetCatalogObject(ctx context.Context, request GetCatalogObjectRequestObject) (GetCatalogObjectResponseObject, error)
@@ -7449,6 +7941,58 @@ func (sh *strictHandler) ListCatalogFiles(ctx echo.Context) error {
 		return err
 	} else if validResponse, ok := response.(ListCatalogFilesResponseObject); ok {
 		return validResponse.VisitListCatalogFilesResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ListCatalogPipelines operation middleware
+func (sh *strictHandler) ListCatalogPipelines(ctx echo.Context) error {
+	var request ListCatalogPipelinesRequestObject
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListCatalogPipelines(ctx.Request().Context(), request.(ListCatalogPipelinesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCatalogPipelines")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ListCatalogPipelinesResponseObject); ok {
+		return validResponse.VisitListCatalogPipelinesResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ValidateCatalog operation middleware
+func (sh *strictHandler) ValidateCatalog(ctx echo.Context) error {
+	var request ValidateCatalogRequestObject
+
+	var body ValidateCatalogJSONRequestBody
+	if err := ctx.Bind(&body); err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ValidateCatalog(ctx.Request().Context(), request.(ValidateCatalogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ValidateCatalog")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ValidateCatalogResponseObject); ok {
+		return validResponse.VisitValidateCatalogResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}

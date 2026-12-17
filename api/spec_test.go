@@ -481,6 +481,11 @@ func checkType(doc *openapi3.T, t reflect.Type, ref *openapi3.SchemaRef, at stri
 	if target == "" && ref.Value.Nullable && len(ref.Value.AllOf) == 1 {
 		target = ref.Value.AllOf[0].Ref
 	}
+	// A field may widen its type's schema with anyOf, the type's component first: a rule's
+	// on items are an EventType or the wildcard "*".
+	if target == "" && len(ref.Value.AnyOf) > 1 {
+		target = ref.Value.AnyOf[0].Ref
+	}
 	if want := goExpr(t); goTypes[want] != nil {
 		name, ok := strings.CutPrefix(target, "#/components/schemas/")
 		if !ok {

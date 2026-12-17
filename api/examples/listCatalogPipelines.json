@@ -1,0 +1,218 @@
+{
+  "sha": "9f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+  "items": [
+    {
+      "ruleSet": "poc-docs-epic",
+      "file": "rulesets/poc-docs-epic.yaml",
+      "events": [
+        "issue.opened",
+        "factory.run.completed",
+        "*"
+      ],
+      "rules": [
+        {
+          "name": "closed-gate",
+          "pack": "shared",
+          "file": "rules/shared/closed-gate.yaml",
+          "line": 8,
+          "on": [
+            "*"
+          ],
+          "except": [
+            "issue.reopened",
+            "pr.reopened"
+          ],
+          "where": "has(item.state.lifecycle) && item.state.lifecycle == 'closed'",
+          "priority": 1000,
+          "final": true,
+          "gate": true,
+          "actions": []
+        },
+        {
+          "name": "plan-maintainer-epics",
+          "pack": "docs-epic",
+          "file": "rules/docs-epic/plan-maintainer-epics.yaml",
+          "line": 4,
+          "on": [
+            "issue.opened"
+          ],
+          "where": "actor.tier == 'maintainer' && event.repo == params.docsRepo",
+          "priority": 0,
+          "final": false,
+          "gate": false,
+          "params": {
+            "docsRepo": "compliance-framework/docs"
+          },
+          "actions": [
+            {
+              "type": "dispatch",
+              "summary": "dispatch plan-epic on poc",
+              "taskSpec": "plan-epic",
+              "queue": "poc"
+            },
+            {
+              "type": "set",
+              "summary": "set plan = planning",
+              "set": {
+                "plan": "planning"
+              }
+            }
+          ]
+        },
+        {
+          "name": "fix-stack-review",
+          "pack": "docs-epic",
+          "file": "rules/docs-epic/fix-stack-review.yaml",
+          "line": 1,
+          "on": [
+            "factory.run.completed"
+          ],
+          "where": "run.spec == 'docs-review' && run.inputs.target == 'stack' && run.outcome == 'changes-requested' && item.count('docs-review') < 3",
+          "priority": 0,
+          "final": false,
+          "gate": false,
+          "actions": [
+            {
+              "type": "dispatch",
+              "summary": "dispatch implement on poc (mode address-review, target stack)",
+              "taskSpec": "implement",
+              "queue": "poc",
+              "inputs": {
+                "mode": "address-review",
+                "target": "stack"
+              }
+            }
+          ],
+          "caps": [
+            {
+              "taskSpec": "docs-review",
+              "max": 3
+            }
+          ]
+        }
+      ],
+      "taskSpecs": [
+        {
+          "name": "docs-review",
+          "file": "taskspecs/docs-review.yaml",
+          "outcomes": [
+            "approved",
+            "changes-requested",
+            "commented",
+            "needs-human"
+          ]
+        },
+        {
+          "name": "implement",
+          "file": "taskspecs/implement.yaml",
+          "outcomes": [
+            "pr-opened",
+            "pr-updated",
+            "blocked",
+            "needs-info"
+          ]
+        },
+        {
+          "name": "plan-epic",
+          "file": "taskspecs/plan-epic.yaml",
+          "outcomes": [
+            "decomposed",
+            "single",
+            "needs-info"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "from": "event:*",
+          "to": "rule:closed-gate",
+          "kind": "trigger",
+          "label": "every event except issue.reopened, pr.reopened"
+        },
+        {
+          "from": "event:issue.opened",
+          "to": "rule:plan-maintainer-epics",
+          "kind": "trigger",
+          "label": "issue.opened"
+        },
+        {
+          "from": "rule:plan-maintainer-epics",
+          "to": "taskspec:plan-epic",
+          "kind": "dispatch",
+          "label": "dispatch"
+        },
+        {
+          "from": "taskspec:docs-review",
+          "to": "rule:fix-stack-review",
+          "kind": "outcome",
+          "outcomes": [
+            "changes-requested"
+          ],
+          "label": "changes-requested (while docs-review < 3)"
+        },
+        {
+          "from": "rule:fix-stack-review",
+          "to": "taskspec:implement",
+          "kind": "dispatch",
+          "label": "dispatch"
+        }
+      ],
+      "state": [
+        {
+          "key": "lifecycle",
+          "declared": true,
+          "values": [
+            "open",
+            "closed"
+          ],
+          "writes": [
+            {
+              "rule": "close-on-primary-closed",
+              "value": "closed",
+              "values": [
+                "closed"
+              ]
+            }
+          ],
+          "reads": [
+            {
+              "rule": "closed-gate",
+              "op": "has"
+            },
+            {
+              "rule": "closed-gate",
+              "op": "==",
+              "values": [
+                "closed"
+              ]
+            }
+          ]
+        },
+        {
+          "key": "review",
+          "declared": true,
+          "values": [
+            "running",
+            "approved",
+            "changes-requested",
+            "commented",
+            "needs-human"
+          ],
+          "writes": [
+            {
+              "rule": "record-review-outcome",
+              "value": "=run.outcome",
+              "values": [
+                "approved",
+                "changes-requested",
+                "commented",
+                "needs-human"
+              ]
+            }
+          ],
+          "reads": []
+        }
+      ]
+    }
+  ]
+}

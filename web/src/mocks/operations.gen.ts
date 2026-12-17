@@ -106,6 +106,20 @@ export const operations: readonly MockOperation[] = [
     contentType: 'application/json',
   },
   {
+    id: 'listCatalogPipelines',
+    method: 'get',
+    path: '/api/v1/catalog/pipelines',
+    status: 200,
+    contentType: 'application/json',
+  },
+  {
+    id: 'validateCatalog',
+    method: 'post',
+    path: '/api/v1/catalog/validate',
+    status: 200,
+    contentType: 'application/json',
+  },
+  {
     id: 'getCatalogObject',
     method: 'get',
     path: '/api/v1/catalog/{kind}/{name}',
