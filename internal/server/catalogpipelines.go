@@ -34,50 +34,14 @@ const (
 // ValidateCatalog implements gen.StrictServerInterface: the drafts laid over the loaded
 // snapshot's files (catalog.Overlay), validated as factory validate does, with the pipelines
 // of the result when it has no errors. Nothing is stored: the catalog only changes in git.
-// A draft's path must be a YAML object file (objectFilePath, the loader's catalog.IsObjectFile),
-// each path once, and not under a file of the catalog or another draft.
 func (s *Server) ValidateCatalog(_ context.Context, req gen.ValidateCatalogRequestObject) (gen.ValidateCatalogResponseObject, error) {
 	cat, err := s.catalog()
 	if err != nil {
 		return nil, err
 	}
-	docs := req.Body.Documents
-	if len(docs) == 0 || len(docs) > maxDrafts {
-		return nil, &apiError{status: http.StatusBadRequest, code: CodeInvalid, detail: "invalid drafts",
-			fields: []gen.FieldError{{Field: "documents", Message: fmt.Sprintf("1 to %d drafts", maxDrafts)}}}
-	}
-	drafts := make(map[string][]byte, len(docs))
-	var fields []gen.FieldError
-	for i, d := range docs {
-		field := fmt.Sprintf("documents[%d].path", i)
-		switch _, dup := drafts[d.Path]; {
-		case len(d.Yaml) > maxDraftBytes:
-			fields = append(fields, gen.FieldError{Field: fmt.Sprintf("documents[%d].yaml", i), Message: fmt.Sprintf("over %d bytes", maxDraftBytes)})
-		case !objectFilePath(d.Path):
-			fields = append(fields, gen.FieldError{Field: field, Message: "not a YAML file of catalog objects (.yaml or .yml, not under prompts/, schemas/ or testdata/)"})
-		case dup:
-			fields = append(fields, gen.FieldError{Field: field, Message: "the same path twice"})
-		default:
-			drafts[d.Path] = []byte(d.Yaml)
-		}
-	}
-	// A file can't be a directory too: the overlay would hold a draft under a file (or under
-	// another draft) that the loader never reads.
-	for i, d := range docs {
-		if _, ok := drafts[d.Path]; !ok {
-			continue
-		}
-		for dir := path.Dir(d.Path); dir != "."; dir = path.Dir(dir) {
-			_, isFile := cat.Files[dir]
-			_, isDraft := drafts[dir]
-			if isFile || isDraft {
-				fields = append(fields, gen.FieldError{Field: fmt.Sprintf("documents[%d].path", i), Message: fmt.Sprintf("under %s, which is a file", dir)})
-				break
-			}
-		}
-	}
-	if len(fields) > 0 {
-		return nil, &apiError{status: http.StatusBadRequest, code: CodeInvalid, detail: "invalid drafts", fields: fields}
+	drafts, err := draftFiles(cat, req.Body.Documents, "documents")
+	if err != nil {
+		return nil, err
 	}
 	// The options factory serve loads its catalog with (the defaults), so a draft validates
 	// as the dispatcher would load it.
@@ -97,6 +61,75 @@ func (s *Server) ValidateCatalog(_ context.Context, req gen.ValidateCatalogReque
 		}
 	}
 	return gen.ValidateCatalog200JSONResponse(out), nil
+}
+
+// draftFiles checks a request's drafts (field names them in errors) and returns them by path:
+// 1 to maxDrafts, each a YAML object file (objectFilePath, the loader's catalog.IsObjectFile)
+// of at most maxDraftBytes, each path once, and none under a file of the catalog or another
+// draft. validateCatalog and dryRunCatalog take the same drafts.
+func draftFiles(cat *catalog.Catalog, docs []gen.CatalogDraft, field string) (map[string][]byte, error) {
+	if len(docs) == 0 || len(docs) > maxDrafts {
+		return nil, &apiError{status: http.StatusBadRequest, code: CodeInvalid, detail: "invalid drafts",
+			fields: []gen.FieldError{{Field: field, Message: fmt.Sprintf("1 to %d drafts", maxDrafts)}}}
+	}
+	drafts := make(map[string][]byte, len(docs))
+	var fields []gen.FieldError
+	for i, d := range docs {
+		at := fmt.Sprintf("%s[%d].path", field, i)
+		switch _, dup := drafts[d.Path]; {
+		case len(d.Yaml) > maxDraftBytes:
+			fields = append(fields, gen.FieldError{Field: fmt.Sprintf("%s[%d].yaml", field, i), Message: fmt.Sprintf("over %d bytes", maxDraftBytes)})
+		case !objectFilePath(d.Path):
+			fields = append(fields, gen.FieldError{Field: at, Message: "not a YAML file of catalog objects (.yaml or .yml, not under prompts/, schemas/ or testdata/)"})
+		case dup:
+			fields = append(fields, gen.FieldError{Field: at, Message: "the same path twice"})
+		default:
+			drafts[d.Path] = []byte(d.Yaml)
+		}
+	}
+	// A file can't be a directory too: the overlay would hold a draft under a file (or under
+	// another draft) that the loader never reads.
+	for i, d := range docs {
+		if _, ok := drafts[d.Path]; !ok {
+			continue
+		}
+		for dir := path.Dir(d.Path); dir != "."; dir = path.Dir(dir) {
+			_, isFile := cat.Files[dir]
+			_, isDraft := drafts[dir]
+			if isFile || isDraft {
+				fields = append(fields, gen.FieldError{Field: fmt.Sprintf("%s[%d].path", field, i), Message: fmt.Sprintf("under %s, which is a file", dir)})
+				break
+			}
+		}
+	}
+	if len(fields) > 0 {
+		return nil, &apiError{status: http.StatusBadRequest, code: CodeInvalid, detail: "invalid drafts", fields: fields}
+	}
+	return drafts, nil
+}
+
+// maxDraftErrors bounds the errors a dry run with failing drafts names.
+const maxDraftErrors = 20
+
+// draftCatalog loads the catalog with drafts overlaid, as validateCatalog does; drafts that
+// leave it with errors are a 400 naming them (at most maxDraftErrors).
+func draftCatalog(cat *catalog.Catalog, drafts map[string][]byte) (*catalog.Catalog, error) {
+	next, errs := catalog.LoadDir(catalog.Overlay(cat.Files, drafts), catalog.Options{})
+	if next != nil {
+		return next, nil
+	}
+	var fields []gen.FieldError
+	for _, e := range errs {
+		if e.Severity != catalog.SeverityError {
+			continue
+		}
+		if len(fields) == maxDraftErrors {
+			fields = append(fields, gen.FieldError{Field: "drafts", Message: "more errors: validate the drafts to see them all"})
+			break
+		}
+		fields = append(fields, gen.FieldError{Field: "drafts", Message: e.Error()})
+	}
+	return nil, &apiError{status: http.StatusBadRequest, code: CodeInvalid, detail: "the drafts leave the catalog with errors", fields: fields}
 }
 
 // pipelines maps catalog.Pipelines to the API's: the catalog types carry the API's JSON shape,

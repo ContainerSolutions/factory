@@ -61,7 +61,7 @@ func TestRulesReadKillSwitches(t *testing.T) {
 	e.seed(provider.KindIssue, "compliance-framework/docs#1", nil)
 	evs := e.deliver(issueOpened("compliance-framework/docs#1", maintainer))
 
-	eval, err := e.rule.DryRun(e.ctx, evs[0], "")
+	eval, err := e.rule.DryRun(e.ctx, evs[0], "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestRulesReadKillSwitches(t *testing.T) {
 	if _, err := e.st.List(e.ctx, v1alpha1.KindWorkItem, store.ListOptions{}, &wis); err != nil || len(wis) != 0 {
 		t.Fatalf("the dry run wrote %d work items (%v)", len(wis), err)
 	}
-	if _, err := e.rule.DryRun(e.ctx, evs[0], "wi_missing"); !errors.Is(err, store.ErrNotFound) {
+	if _, err := e.rule.DryRun(e.ctx, evs[0], "wi_missing", nil); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a missing work item: %v", err)
 	}
 

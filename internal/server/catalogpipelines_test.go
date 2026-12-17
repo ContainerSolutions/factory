@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/ContainerSolutions/factory/internal/apiclient"
+	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
 	"github.com/ContainerSolutions/factory/internal/apiserver/gen"
 	"github.com/ContainerSolutions/factory/internal/catalog"
 )
@@ -176,5 +177,65 @@ func zeroFields(v reflect.Value, name string) []string {
 			return []string{name}
 		}
 		return nil
+	}
+}
+
+// TestDryRunDrafts: with drafts the event is evaluated against the catalog they make (here
+// the plan rule no longer matches maintainers), without them against the loaded one; drafts
+// that don't load are a 400 naming the error, and bad drafts are refused as validate refuses
+// them. Nothing is stored either way.
+func TestDryRunDrafts(t *testing.T) {
+	e := newEnv(t)
+	cli := bearer(cliToken)
+	const rule = "rules/docs-epic/plan-maintainer-epics.yaml"
+	orig := string(e.cat.Files[rule])
+	if orig == "" {
+		t.Fatalf("no %s in the test catalog", rule)
+	}
+	ev := v1alpha1.Event{
+		Source: ghProvider, Type: "issue.opened", Time: t0,
+		Data: v1alpha1.EventData{
+			Provider: ghProvider, Repo: docsRepo,
+			Actor:  &v1alpha1.Actor{ID: "github-public:gus", Tier: "maintainer"},
+			Object: &v1alpha1.ObjectRef{Provider: ghProvider, Kind: "issue", Ref: "compliance-framework/docs#77"},
+		},
+	}
+	plans := func(r *apiclient.DryRunCatalogResponse) bool {
+		return slices.ContainsFunc(r.JSON200.Decisions, func(d apiclient.EvaluationDecision) bool { return d.Rule == "plan-maintainer-epics" })
+	}
+	draft := func(y string) []apiclient.CatalogDraft { return []apiclient.CatalogDraft{{Path: rule, Yaml: y}} }
+	tests := []struct {
+		name   string
+		drafts []apiclient.CatalogDraft
+		status int
+		plans  bool
+		msg    string // in a field error of a 400
+	}{
+		{name: "no drafts", status: http.StatusOK, plans: true},
+		{name: "an empty list", drafts: []apiclient.CatalogDraft{}, status: http.StatusOK, plans: true},
+		{name: "the file unchanged", drafts: draft(orig), status: http.StatusOK, plans: true},
+		{name: "a where that drops maintainers", drafts: draft(strings.Replace(orig, "actor.tier == 'maintainer'", "actor.tier == 'nobody'", 1)), status: http.StatusOK},
+		{name: "a TaskSpec typo", drafts: draft(strings.Replace(orig, "taskSpec: plan-epic", "taskSpec: plan-epik", 1)), status: http.StatusBadRequest, msg: "CAT200"},
+		{name: "a fixture path", drafts: []apiclient.CatalogDraft{{Path: "testdata/x/rule.yaml", Yaml: orig}}, status: http.StatusBadRequest, msg: "not a YAML file of catalog objects"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r, err := e.c.DryRunCatalogWithResponse(e.ctx, apiclient.DryRunRequest{Event: ev, Drafts: tt.drafts}, cli)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.StatusCode() != tt.status {
+				t.Fatalf("status %d, want %d: %s", r.StatusCode(), tt.status, r.Body)
+			}
+			if tt.status == http.StatusOK && plans(r) != tt.plans {
+				t.Errorf("plan decision %v, want %v: %s", plans(r), tt.plans, r.Body)
+			}
+			if tt.msg != "" && !bytes.Contains(r.Body, []byte(tt.msg)) {
+				t.Errorf("want %q in %s", tt.msg, r.Body)
+			}
+		})
+	}
+	if got := string(e.cat.Files[rule]); got != orig {
+		t.Error("the loaded catalog changed")
 	}
 }

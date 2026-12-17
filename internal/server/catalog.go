@@ -224,13 +224,12 @@ func (s *Server) GetCatalogObject(_ context.Context, req gen.GetCatalogObjectReq
 }
 
 // DryRunCatalog implements gen.StrictServerInterface: the rule controller's evaluation of the
-// event, with nothing stored or applied.
+// event, with nothing stored or applied, against the loaded catalog or, with drafts, the
+// catalog they make overlaid on it (draftFiles, draftCatalog: validateCatalog's overlay).
 func (s *Server) DryRunCatalog(ctx context.Context, req gen.DryRunCatalogRequestObject) (gen.DryRunCatalogResponseObject, error) {
-	if _, err := s.catalog(); err != nil {
+	cat, err := s.catalog()
+	if err != nil {
 		return nil, err
-	}
-	if len(req.Body.Drafts) > 0 {
-		return nil, problemf(http.StatusNotImplemented, CodeNotImplemented, "a dry run with drafts is not served yet")
 	}
 	ev := req.Body.Event
 	if err := checkEvent(ev, false); err != nil {
@@ -247,7 +246,19 @@ func (s *Server) DryRunCatalog(ctx context.Context, req gen.DryRunCatalogRequest
 	if req.Body.WorkItem != nil {
 		wi = *req.Body.WorkItem
 	}
-	eval, err := s.d.Evaluator.DryRun(ctx, ev, wi)
+	// With drafts, the event is evaluated against the catalog they make; without, the loaded
+	// one (nil).
+	var with *catalog.Catalog
+	if len(req.Body.Drafts) > 0 {
+		drafts, err := draftFiles(cat, req.Body.Drafts, "drafts")
+		if err != nil {
+			return nil, err
+		}
+		if with, err = draftCatalog(cat, drafts); err != nil {
+			return nil, err
+		}
+	}
+	eval, err := s.d.Evaluator.DryRun(ctx, ev, wi, with)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, problemf(http.StatusNotFound, CodeNotFound, "no work item %q", wi)
 	}

@@ -646,9 +646,12 @@ var ErrNoCatalog = errors.New("no catalog loaded yet")
 // the store (the API's dry-run): against the work item wiID as it is now (state, runs,
 // observations and the real rails, kill switches included), or, when wiID is empty, against
 // the work item the event would create (its object observed, no state). A missing work item
-// is store.ErrNotFound.
-func (r *RuleController) DryRun(ctx context.Context, ev v1alpha1.Event, wiID string) (rules.Evaluation, error) {
-	cat := r.cat.Current()
+// is store.ErrNotFound. cat is the catalog to evaluate with (a draft overlaid on the loaded
+// one); nil is the loaded catalog.
+func (r *RuleController) DryRun(ctx context.Context, ev v1alpha1.Event, wiID string, cat *catalog.Catalog) (rules.Evaluation, error) {
+	if cat == nil {
+		cat = r.cat.Current()
+	}
 	if cat == nil {
 		return rules.Evaluation{}, errors.New("no catalog loaded yet")
 	}
