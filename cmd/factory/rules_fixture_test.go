@@ -104,4 +104,16 @@ func TestRulesFixture(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cat, "testdata", "new")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("testdata/new is left behind: %v", err)
 	}
+	// Under a directory that was there: only the case goes, its parent and siblings stay.
+	if code, _, errOut := run("--event", "gh-119/0", "--name", "recorded/failed"); code == 0 || !strings.Contains(errOut, "removed ") {
+		t.Errorf("a failing rules test: exit %d: %s", code, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(cat, "testdata", "recorded", "failed")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("testdata/recorded/failed is left behind: %v", err)
+	}
+	for _, kept := range []string{"testdata", "testdata/recorded", "testdata/recorded/epic-opened/expected.json", "testdata/epic-1-opened-maintainer/event.json"} {
+		if _, err := os.Stat(filepath.Join(cat, filepath.FromSlash(kept))); err != nil {
+			t.Errorf("the cleanup removed %s: %v", kept, err)
+		}
+	}
 }
