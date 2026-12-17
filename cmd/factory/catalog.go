@@ -231,6 +231,8 @@ func mermaid(p catalog.Pipeline) string {
 	}
 	for _, e := range p.Edges {
 		from, to := id(e.From), id(e.To)
+		// A trigger edge's label is dropped only when it is just the event's name: one with
+		// a loop cap ("pr.review.submitted (while implement < 3)") keeps it.
 		label := e.Label
 		if e.Kind == catalog.EdgeDispatch || (e.Kind == catalog.EdgeTrigger && strings.TrimPrefix(e.From, "event:") == e.Label) {
 			label = ""

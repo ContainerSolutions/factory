@@ -33,6 +33,14 @@ spec:
   actions: [{ notify: { template: hello, to: [{ item: primary }] } }]
 ---
 kind: Rule
+metadata: { name: capped-open, labels: { pack: p } }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  on: [issue.opened]
+  where: "item.count('work') < 3"
+  actions: [{ notify: { template: hello, to: [{ item: primary }] } }]
+---
+kind: Rule
 metadata: { name: gate, labels: { pack: p } }
 spec:
   providerSelector: { matchLabels: { family: github } }
@@ -56,7 +64,7 @@ spec:
 	for _, r := range p.Rules {
 		order = append(order, r.Name)
 	}
-	if want := []string{"gate", "again", "any-done", "every-run", "work-on-issue"}; !slices.Equal(order, want) {
+	if want := []string{"gate", "again", "any-done", "capped-open", "every-run", "work-on-issue"}; !slices.Equal(order, want) {
 		t.Errorf("rules %v, want %v (evaluation order)", order, want)
 	}
 	if g := p.Rules[0]; !g.Gate || !g.Final || !slices.Equal(g.Except, []string{"issue.reopened"}) {
@@ -74,6 +82,8 @@ spec:
 	for _, want := range []PipelineEdge{
 		{From: "event:*", To: "rule:gate", Kind: EdgeTrigger, Label: "every event except issue.reopened"},
 		{From: "event:issue.opened", To: "rule:work-on-issue", Kind: EdgeTrigger, Label: "issue.opened"},
+		// An event-triggered loop carries its cap too.
+		{From: "event:issue.opened", To: "rule:capped-open", Kind: EdgeTrigger, Label: "issue.opened (while work < 3)"},
 		{From: "rule:work-on-issue", To: "taskspec:work", Kind: EdgeDispatch, Label: "dispatch"},
 		// run.spec pinned: an outcome edge, with the cap and the pinned inputs.
 		{From: "taskspec:work", To: "rule:again", Kind: EdgeOutcome, Outcomes: []string{"done"}, Label: "done (while work < 3) [target=stack]"},

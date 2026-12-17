@@ -92,7 +92,7 @@ Notes:
 - **Debounce:** a rule with `debounce{window, key}` yields one `Debounce{Key: "<rule>/" + eval(key), Until: now+window, Then: <all the rule's staged actions>}`; the controller holds one pending intent per key and fires at `Until` (subsequent matches extend nothing — first wins, documented).
 - **requestApproval** in the PoC yields `Unsupported` decision (Q18) and a catalog warning.
 - **Cancel** before dispatch in the same rule lets `review-*` rules supersede stale reviews.
-- **Wildcard rules** (`on: ["*"]`, `except: [...]`, CAT-T1-2) cover every event type some other rule listens on, so `closed-gate` gates a Rule on a new type without a hand-kept list. They join the candidates only alongside a rule that names the type, so `CouldFire` and `ReadsItem` (and the provider controller's intake and `dropReason`, which test `on` the same way) are unchanged by them.
+- **Wildcard rules** (`on: ["*"]`, `except: [...]`, CAT-T1-2) cover every event type some other rule listens on, so `closed-gate` gates a Rule on a new type without a hand-kept list. They join the candidates only alongside a rule that names the type, so `CouldFire` and `ReadsItem` (and the provider controller's intake and `dropReason`, which test `on` the same way) never take an event in because of a wildcard. Intake does change where `closed-gate` was the only selected rule naming a type: in the reference catalog that is `pr.checks.completed` (the `merge-*` rules that also name it are not selected), so a `pr.checks.completed` event is now dropped (`DropNoRule`) unless its PR is linked to a work item. That is intended: a gate alone has nothing to stop.
 
 ### Decisions taken in CORE-S1-T04
 

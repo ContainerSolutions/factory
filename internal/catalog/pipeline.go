@@ -257,11 +257,11 @@ func (b *pipelineBuilder) rule(r *EffectiveRule) PipelineRule {
 			if len(s.Except) > 0 {
 				label += " except " + strings.Join(eventStrings(s.Except), ", ")
 			}
-			b.edge(PipelineEdge{From: eventNode(string(t)), To: ruleNode(r.Name), Kind: EdgeTrigger, Label: label})
+			b.edge(PipelineEdge{From: eventNode(string(t)), To: ruleNode(r.Name), Kind: EdgeTrigger, Label: label + capsSuffix(pr.Caps)})
 		case v1alpha1.EventFactoryRunCompleted:
 			b.runEdges(r.Name, clauses, pr.Caps)
 		default:
-			b.edge(PipelineEdge{From: eventNode(string(t)), To: ruleNode(r.Name), Kind: EdgeTrigger, Label: string(t)})
+			b.edge(PipelineEdge{From: eventNode(string(t)), To: ruleNode(r.Name), Kind: EdgeTrigger, Label: string(t) + capsSuffix(pr.Caps)})
 		}
 	}
 	for i, ca := range r.Actions {
@@ -308,7 +308,7 @@ func (b *pipelineBuilder) runEdges(rule string, clauses []cel.Clause, rc []LoopC
 				if outPinned {
 					label = "any run ending " + strings.Join(outs, ", ")
 				}
-				b.edge(PipelineEdge{From: anyRun, To: ruleNode(rule), Kind: EdgeTrigger, Label: label + suffix})
+				b.edge(PipelineEdge{From: anyRun, To: ruleNode(rule), Kind: EdgeTrigger, Label: label + capsSuffix(rc) + suffix})
 			}
 			continue
 		}
@@ -451,10 +451,16 @@ func outcomeLabel(outcomes []string, rc []LoopCap) string {
 	if len(outcomes) > 0 {
 		label = strings.Join(outcomes, ", ")
 	}
+	return label + capsSuffix(rc)
+}
+
+// capsSuffix is the caps of the rule an edge leads to: " (while work < 3)" for each.
+func capsSuffix(rc []LoopCap) string {
+	var b strings.Builder
 	for _, c := range rc {
-		label += fmt.Sprintf(" (while %s < %d)", c.TaskSpec, c.Max)
+		fmt.Fprintf(&b, " (while %s < %d)", c.TaskSpec, c.Max)
 	}
-	return label
+	return b.String()
 }
 
 func eventStrings(ts []v1alpha1.EventType) []string {

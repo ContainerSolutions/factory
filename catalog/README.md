@@ -8,6 +8,8 @@ Its prod RuleSets (`rulesets/poc-*.yaml`) name compliance-framework repositories
 
 A pipeline flows **event → rule → TaskSpec → outcome → rule**. An event (a GitHub webhook, or `factory.run.completed` when a task ends) starts every rule whose `on` lists it; a rule whose `where` passes runs its actions, and a `dispatch` starts a TaskSpec; when that task ends, its outcome is a `factory.run.completed` event, which the next rule picks up by checking `run.spec` and `run.outcome` in its `where`. Rules run in priority order (highest first); a `final` rule stops the ones after it, and `closed-gate` stops everything on a closed work item. Work-item state (`set:`) is what carries a pipeline from one step to the next.
 
+A rule with `on: ["*"]` listens on every event type, minus those in its `except` list; `closed-gate` uses it so a new event type is gated without editing it. The wildcard only joins event types some rule names explicitly in its `on`: it never makes the factory take in or evaluate an event on its own.
+
 - **See it:** [`PIPELINES.md`](PIPELINES.md) draws each RuleSet as a flowchart, with its rules in evaluation order and its state machine. The web UI's Catalog view shows the same pipelines, and edits a Rule, RuleSet or TaskSpec in a form next to its YAML, which you copy into this directory.
 - **Add or change a rule safely:**
   1. Name the RuleSet's state keys in `stateKeys` and their values in `stateValues`: `factory validate` then fails on a typo in a `set:` or a `where` (`CAT1002`), as it does on a `run.spec` that isn't a TaskSpec (`CAT605`) or a `run.outcome` the TaskSpec can't end in (`CAT606`).

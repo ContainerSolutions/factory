@@ -149,7 +149,7 @@ flowchart LR
   t_implement -->|"blocked"| r_escalate_needs_human
   t_merge -->|"needs-human, blocked"| r_escalate_needs_human
   t_release_docs -->|"blocked"| r_escalate_needs_human
-  e_pr_review_submitted --> r_fix_release_docs_review
+  e_pr_review_submitted -->|"pr.review.submitted (while implement #lt; 3)"| r_fix_release_docs_review
   r_fix_release_docs_review --> t_implement
   e_pr_merged --> r_record_release_docs_merged
   e_issue_reopened --> r_reopen_on_primary_reopened
@@ -379,7 +379,7 @@ flowchart LR
   t_implement -->|"blocked"| r_escalate_needs_human
   t_merge -->|"needs-human, blocked"| r_escalate_needs_human
   t_release_docs -->|"blocked"| r_escalate_needs_human
-  e_pr_review_submitted --> r_fix_release_docs_review
+  e_pr_review_submitted -->|"pr.review.submitted (while implement #lt; 3)"| r_fix_release_docs_review
   r_fix_release_docs_review --> t_implement
   e_pr_merged --> r_record_release_docs_merged
   e_issue_reopened --> r_reopen_on_primary_reopened
