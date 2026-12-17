@@ -317,8 +317,9 @@ func requestedHarness(t *v1alpha1.Task, ts *catalog.CompiledTaskSpec) string {
 	return ""
 }
 
-// unavailableHarnesses are the agent's offered harnesses it can't run now: throttled, or
-// over a quota (runs, tokens or USD today, or the plan share of this window).
+// unavailableHarnesses are the agent's offered harnesses it can't run now: throttled, at
+// their maxConcurrent, or over a quota (runs, tokens or USD today, or the plan share of this
+// window).
 func (sn *snapshot) unavailableHarnesses(a *v1alpha1.Agent) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, off := range a.Spec.Capabilities.Harnesses {
@@ -327,6 +328,10 @@ func (sn *snapshot) unavailableHarnesses(a *v1alpha1.Agent) (map[string]bool, er
 			continue
 		}
 		if off.Quota == nil {
+			continue
+		}
+		if m := off.Quota.MaxConcurrent; m > 0 && sn.activeOn(a.Metadata.Name, off.Name) >= m {
+			out[off.Name] = true
 			continue
 		}
 		c, err := sn.counter(harnessCounter(a.Metadata.Name, off.Name, sn.now))
@@ -338,6 +343,19 @@ func (sn *snapshot) unavailableHarnesses(a *v1alpha1.Agent) (map[string]bool, er
 		}
 	}
 	return out, nil
+}
+
+// activeOn counts the agent's active tasks (Leased, Running, Cancelling) resolved to harness
+// h. A commit's re-check runs under the sched lock on a snapshot loaded there, so every lease
+// committed before it, on any dispatcher, counts.
+func (sn *snapshot) activeOn(agent, h string) int {
+	n := 0
+	for _, t := range sn.runningByAgent[agent] {
+		if t.Spec.Harness != nil && t.Spec.Harness.Resolved != nil && t.Spec.Harness.Resolved.Name == h {
+			n++
+		}
+	}
+	return n
 }
 
 // resolveHarness is rows 7 and 8: patterns.Resolve(TaskSpec constraints, the task's request,

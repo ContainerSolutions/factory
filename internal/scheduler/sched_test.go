@@ -135,6 +135,51 @@ func TestSchedLockTwoInstancesConcurrencyOne(t *testing.T) {
 	}
 }
 
+// TestSchedLockHarnessMaxConcurrent: one agent, with room for two tasks, polls on two
+// dispatchers at once for two tasks pinned to a harness with maxConcurrent 1. Each pass
+// matches against its own stale snapshot, but the commit's re-check under the sched lock
+// counts the other's lease: one task is leased.
+func TestSchedLockHarnessMaxConcurrent(t *testing.T) {
+	ti := newTwoInstances(t)
+	a, b := ti.a, ti.b
+	roomFor(a, 2)
+	a.task("tsk_1", "docs-review", nil) // claude-code
+	a.task("tsk_2", "docs-review", nil)
+	ana, _ := a.register("ana", "ana-mbp", &v1alpha1.Lending{Unlimited: true, MaxConcurrent: 2},
+		codexOffer, withQuota(claudeOffer, v1alpha1.HarnessQuota{MaxConcurrent: 1}))
+	if err := ti.sb.Sync(b.ctx); err != nil { // b sees the agent and the tasks, then falls behind
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	grants := make([]*Grant, 2)
+	for i, e := range []*env{a, b} {
+		wg.Go(func() {
+			g, err := e.s.Lease(e.ctx, ana, 0)
+			if err != nil {
+				t.Errorf("lease: %v", err)
+			}
+			grants[i] = g
+		})
+	}
+	wg.Wait()
+	ti.clk.Advance(time.Second) // past the busy window: both poll again, still behind
+	for i, e := range []*env{a, b} {
+		if grants[i] == nil {
+			grants[i] = e.lease(ana)
+		}
+	}
+	leased := 0
+	for _, g := range grants {
+		if g != nil {
+			leased++
+		}
+	}
+	if leased != 1 {
+		t.Fatalf("leased %d tasks (%s, %s) on a harness with maxConcurrent 1", leased, grantTask(grants[0]), grantTask(grants[1]))
+	}
+}
+
 // TestSchedLockDeadHolder: another instance took the sched lock and died inside its section.
 // A pass mints once, waits for the lock once and ends without a grant; passes that start
 // within SchedWait of that neither wait nor mint; once the lock's lease ends, the next commit

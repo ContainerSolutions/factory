@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -110,6 +111,109 @@ func TestHarnessAvailability(t *testing.T) {
 				t.Fatalf("harness = %s, want %s", got, tt.harness)
 			}
 		})
+	}
+}
+
+// onHarness makes a task already held by agent, in phase, resolved to harness h.
+func onHarness(agent, h string, phase v1alpha1.TaskPhase) func(*v1alpha1.Task) {
+	return func(t *v1alpha1.Task) {
+		running(agent)(t)
+		t.Status.Phase = phase
+		t.Spec.Harness = &v1alpha1.TaskHarness{Resolved: &v1alpha1.HarnessResolved{Name: h}}
+	}
+}
+
+// roomFor lets the PoC pool's agents and its queue hold n tasks each.
+func roomFor(e *env, n int) {
+	e.cat.Pools[pocPool].Spec.Lease.MaxTasksPerAgent = n
+	e.cat.Queues[pocQueue].Spec.Concurrency = n
+}
+
+// TestHarnessMaxConcurrent: a harness with quota.maxConcurrent tasks active on the agent
+// (Leased, Running or Cancelling) is unavailable: an unpinned task takes the next offer, a
+// pinned one waits. 0 is no cap, and only the harness's own tasks count.
+func TestHarnessMaxConcurrent(t *testing.T) {
+	lending := &v1alpha1.Lending{Unlimited: true, MaxConcurrent: 4}
+	codexCap := func(n int) []v1alpha1.HarnessOffer {
+		return []v1alpha1.HarnessOffer{withQuota(codexOffer, v1alpha1.HarnessQuota{MaxConcurrent: n}), claudeOffer}
+	}
+	claudeCap := func(n int) []v1alpha1.HarnessOffer {
+		return []v1alpha1.HarnessOffer{codexOffer, withQuota(claudeOffer, v1alpha1.HarnessQuota{MaxConcurrent: n})}
+	}
+	tests := []struct {
+		name    string
+		spec    string
+		offers  []v1alpha1.HarnessOffer
+		active  map[string]v1alpha1.TaskPhase // task id -> phase, on the capped harness
+		on      string                        // the active tasks' harness
+		want    string                        // the reason; "" leases
+		harness string                        // the harness leased
+	}{
+		{"unpinned/cap reached falls back", "implement", codexCap(1), map[string]v1alpha1.TaskPhase{"tsk_r1": v1alpha1.TaskRunning}, "codex", "", "claude-code"},
+		{"unpinned/leased counts", "implement", codexCap(1), map[string]v1alpha1.TaskPhase{"tsk_r1": v1alpha1.TaskLeased}, "codex", "", "claude-code"},
+		{"unpinned/cancelling counts", "implement", codexCap(1), map[string]v1alpha1.TaskPhase{"tsk_r1": v1alpha1.TaskCancelling}, "codex", "", "claude-code"},
+		{"unpinned/under cap", "implement", codexCap(2), map[string]v1alpha1.TaskPhase{"tsk_r1": v1alpha1.TaskRunning}, "codex", "", "codex"},
+		{"unpinned/cap 0 is no cap", "implement", codexCap(0), map[string]v1alpha1.TaskPhase{"tsk_r1": v1alpha1.TaskRunning, "tsk_r2": v1alpha1.TaskRunning}, "codex", "", "codex"},
+		{"pinned/cap reached waits", "docs-review", claudeCap(1), map[string]v1alpha1.TaskPhase{"tsk_r1": v1alpha1.TaskRunning}, "claude-code", ReasonHarnessUnavailable, ""},
+		{"pinned/other harness's tasks don't count", "docs-review", claudeCap(1), map[string]v1alpha1.TaskPhase{"tsk_r1": v1alpha1.TaskRunning, "tsk_r2": v1alpha1.TaskRunning}, "codex", "", "claude-code"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t)
+			unpinned(e)
+			roomFor(e, 4)
+			a, _ := e.register("gus", "mbp", lending, tt.offers...)
+			for id, phase := range tt.active {
+				e.task(id, "implement", onHarness(a, tt.on, phase))
+			}
+			task := e.task("tsk_a", tt.spec, nil).Metadata.ID
+			if got := e.explain(task, a); got != tt.want {
+				t.Fatalf("Explain = %q, want %q", got, tt.want)
+			}
+			g := e.lease(a)
+			if tt.want != "" {
+				if g != nil {
+					t.Fatalf("leased %s, want nothing", grantTask(g))
+				}
+				return
+			}
+			if grantTask(g) != task {
+				t.Fatalf("leased %s, want %s", grantTask(g), task)
+			}
+			if got := g.Task.Spec.Harness.Resolved.Name; got != tt.harness {
+				t.Fatalf("harness = %s, want %s", got, tt.harness)
+			}
+		})
+	}
+}
+
+// TestHarnessMaxConcurrentLeasesInARow: each lease counts toward the cap of the next, so an
+// agent with room for three tasks takes one per harness and then waits.
+func TestHarnessMaxConcurrentLeasesInARow(t *testing.T) {
+	e := newEnv(t)
+	unpinned(e)
+	roomFor(e, 3)
+	a, _ := e.register("gus", "mbp", &v1alpha1.Lending{Unlimited: true, MaxConcurrent: 3},
+		withQuota(codexOffer, v1alpha1.HarnessQuota{MaxConcurrent: 1}), withQuota(claudeOffer, v1alpha1.HarnessQuota{MaxConcurrent: 1}))
+	for _, id := range []string{"tsk_1", "tsk_2", "tsk_3"} {
+		e.task(id, "implement", nil)
+	}
+	var got []string
+	for range 2 {
+		g := e.lease(a)
+		if g == nil {
+			t.Fatalf("leased nothing after %v", got)
+		}
+		got = append(got, g.Task.Spec.Harness.Resolved.Name)
+	}
+	if want := []string{"codex", "claude-code"}; !slices.Equal(got, want) {
+		t.Fatalf("harnesses = %v, want %v", got, want)
+	}
+	if g := e.lease(a); g != nil {
+		t.Fatalf("leased %s on %s past both harnesses' maxConcurrent", grantTask(g), g.Task.Spec.Harness.Resolved.Name)
+	}
+	if r := e.explain("tsk_3", a); r != ReasonHarnessUnavailable {
+		t.Fatalf("Explain = %q, want %q", r, ReasonHarnessUnavailable)
 	}
 }
 
