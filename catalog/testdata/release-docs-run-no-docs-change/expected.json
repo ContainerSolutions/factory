@@ -3,57 +3,6 @@
   "workItem": "wi-train-quiet",
   "matches": [
     {
-      "ruleSet": "dev-release-docs",
-      "rule": "closed-gate",
-      "priority": 1000,
-      "result": "not-matched",
-      "inputs": [
-        "item"
-      ]
-    },
-    {
-      "ruleSet": "poc-release-docs",
-      "rule": "closed-gate",
-      "priority": 1000,
-      "result": "not-matched",
-      "inputs": [
-        "item"
-      ]
-    },
-    {
-      "ruleSet": "dev-release-docs",
-      "rule": "record-release-docs-outcome",
-      "priority": 100,
-      "result": "not-matched",
-      "inputs": [
-        "item",
-        "params",
-        "run"
-      ]
-    },
-    {
-      "ruleSet": "dev-release-docs",
-      "rule": "record-release-docs-repos",
-      "priority": 100,
-      "result": "not-matched",
-      "inputs": [
-        "item",
-        "params",
-        "run"
-      ]
-    },
-    {
-      "ruleSet": "dev-release-docs",
-      "rule": "record-release-review-outcome",
-      "priority": 100,
-      "result": "not-matched",
-      "inputs": [
-        "item",
-        "params",
-        "run"
-      ]
-    },
-    {
       "ruleSet": "poc-release-docs",
       "rule": "record-release-docs-outcome",
       "priority": 100,
@@ -72,55 +21,6 @@
       "inputs": [
         "item",
         "params",
-        "run"
-      ]
-    },
-    {
-      "ruleSet": "poc-release-docs",
-      "rule": "record-release-review-outcome",
-      "priority": 100,
-      "result": "not-matched",
-      "inputs": [
-        "item",
-        "params",
-        "run"
-      ]
-    },
-    {
-      "ruleSet": "dev-release-docs",
-      "rule": "announce-release-docs",
-      "result": "not-matched",
-      "inputs": [
-        "item",
-        "params",
-        "run"
-      ]
-    },
-    {
-      "ruleSet": "dev-release-docs",
-      "rule": "escalate-needs-human",
-      "result": "not-matched",
-      "inputs": [
-        "item",
-        "run"
-      ]
-    },
-    {
-      "ruleSet": "poc-release-docs",
-      "rule": "announce-release-docs",
-      "result": "not-matched",
-      "inputs": [
-        "item",
-        "params",
-        "run"
-      ]
-    },
-    {
-      "ruleSet": "poc-release-docs",
-      "rule": "escalate-needs-human",
-      "result": "not-matched",
-      "inputs": [
-        "item",
         "run"
       ]
     }
