@@ -128,6 +128,9 @@ func catalogRefs(c *catalog.Catalog) []gen.CatalogObjectRef {
 	for n, o := range c.TaskSpecs {
 		add(v1alpha1.KindTaskSpec, n, o.Spec.Metadata.Labels)
 	}
+	for n, o := range c.Environments {
+		add(v1alpha1.KindEnvironment, n, o.Metadata.Labels)
+	}
 	for n, o := range c.Queues {
 		add(v1alpha1.KindQueue, n, o.Metadata.Labels)
 	}
@@ -191,6 +194,12 @@ func (s *Server) GetCatalogObject(_ context.Context, req gen.GetCatalogObjectReq
 			v := *o.Spec
 			v.Kind = v1alpha1.KindTaskSpec
 			found, err = true, obj.FromTaskSpec(v)
+		}
+	case gen.CatalogKindEnvironment:
+		if o := cat.Environments[req.Name]; o != nil {
+			v := *o
+			v.Kind = v1alpha1.KindEnvironment
+			found, err = true, obj.FromEnvironment(v)
 		}
 	case gen.CatalogKindQueue:
 		if o := cat.Queues[req.Name]; o != nil {

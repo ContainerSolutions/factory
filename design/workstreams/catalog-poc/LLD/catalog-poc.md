@@ -12,6 +12,7 @@ catalog/
 ├── queues/poc.yaml
 ├── pools/local.yaml
 ├── taskspecs/{release-docs,plan-epic,implement,docs-review,merge}.yaml
+├── environments/local-dev-slate.yaml           # local-dev's clean slate: release-docs and docs-review-verify name it (workspace.environmentRef)
 ├── prompts/{release-docs,plan-epic,implement,docs-review,merge}.md.tmpl
 ├── schemas/results/{release-docs,plan-epic,implement,review,merge}.json
 ├── templates/{release-docs-published,epic-plan,ptbr-live,needs-human}.yaml

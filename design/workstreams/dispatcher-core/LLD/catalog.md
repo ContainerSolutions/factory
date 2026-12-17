@@ -12,7 +12,8 @@ type Catalog struct {
     Templates  map[string]*v1alpha1.Template
     Rules      map[string]*v1alpha1.Rule      // standalone + inline (name-qualified "ruleset/rule" for inline)
     RuleSets   map[string]*CompiledRuleSet    // effective rules after selection/exclude/overrides/defaults
-    TaskSpecs  map[string]*CompiledTaskSpec   // with digest, compiled "=" fields, input schema
+    TaskSpecs  map[string]*CompiledTaskSpec   // with digest, compiled "=" fields, input schema; workspace.environmentRef resolved
+    Environments map[string]*v1alpha1.Environment // shared workspace environments (CAT-D-4)
     Queues     map[string]*v1alpha1.Queue
     Pools      map[string]*v1alpha1.Pool
     Programs   cel.ProgramIndex               // compiled where/"=" programs
@@ -63,7 +64,7 @@ type Options struct { Capabilities []v1alpha1.AdapterCapabilities; KnownModels m
 | # | Phase | Checks | Code |
 |---|---|---|---|
 | 1 | Schema | JSON Schema validation of each document (from `schemas/`), and the types' own rules (a rule's `priority` inside its `phase`'s band) | `CAT100` |
-| 2 | References | Rule→TaskSpec/Queue/Template/Group; Queue→Pool; RuleSet refs/exclude/overrides name existing rules; Trust/Group→Provider; TaskSpec→prompt/output schema files exist | `CAT200`–`CAT209` |
+| 2 | References | Rule→TaskSpec/Queue/Template/Group; Queue→Pool; RuleSet refs/exclude/overrides name existing rules; Trust/Group→Provider; TaskSpec→prompt/output schema files exist; TaskSpec `workspace.environmentRef`→Environment (`CAT210`), resolved first: the compiled TaskSpec gets a copy of the Environment's spec as `workspace.environment`, the ref cleared, so it, its digest and its Tasks are what the inline environment gives, and it is validated again (`versions.input` must name one of its inputs, `CAT100`) | `CAT200`–`CAT210` |
 | 3 | Selection | RuleSet providerSelector matches ≥1 Provider; rule selector matches ≥1 rule; a rule's `providerSelector` intersects the RuleSet's providers unless `on` is all `factory.*` | `CAT300`–`CAT303` |
 | 4 | Event vocabulary | every `on` type is emittable by the effective providers' types (`v1alpha1` map); `factory.*` only from the built-in provider; `schedule` only with `factory.schedule.tick`; `"*"` stands alone in `on`, and `except` comes only with it | `CAT400`–`CAT403` |
 | 5 | Params | overrides/defaults keys are declared `params` of the rule (defaults ignored when undeclared); `{{ params.x }}` references declared params | `CAT500`–`CAT502` |

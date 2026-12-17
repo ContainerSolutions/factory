@@ -74,6 +74,7 @@ type validator struct {
 	queues    map[string]*document
 	pools     map[string]*document
 	taskSpecs map[string]*taskSpecEntry
+	envs      map[string]*document
 	rules     map[string]*ruleEntry // standalone by name, inline by "<ruleset>/<rule>"
 	ruleSets  map[string]*ruleSetEntry
 	programs  cel.ProgramIndex
@@ -95,6 +96,7 @@ func (l *loader) validate() *Catalog {
 		queues:    map[string]*document{},
 		pools:     map[string]*document{},
 		taskSpecs: map[string]*taskSpecEntry{},
+		envs:      map[string]*document{},
 		rules:     map[string]*ruleEntry{},
 		ruleSets:  map[string]*ruleSetEntry{},
 		programs:  cel.ProgramIndex{},
@@ -106,6 +108,7 @@ func (l *loader) validate() *Catalog {
 	}
 	v.env = env
 	v.index()
+	v.resolveEnvironments()   // phase 2, before anything reads a TaskSpec's workspace
 	v.checkFormats()          // phase 1 (formats the schema can't express)
 	v.checkReferences()       // phase 2
 	v.resolveSelection()      // phase 3
@@ -150,6 +153,8 @@ func (v *validator) index() {
 			v.taskSpecs[o.GetName()] = &taskSpecEntry{ts: o, doc: d, constraintsOK: true, compiled: &CompiledTaskSpec{
 				Spec: o, Digest: digest(o.Spec), Expressions: map[string]*cel.Program{},
 			}}
+		case *v1alpha1.Environment:
+			v.envs[o.GetName()] = d
 		case *v1alpha1.Rule:
 			v.rules[o.GetName()] = &ruleEntry{name: o.GetName(), bare: o.GetName(), rule: o, doc: d}
 		case *v1alpha1.RuleSet:
@@ -174,6 +179,58 @@ func (v *validator) index() {
 	}
 	v.ruleNames = sortedKeys(v.rules)
 	v.ruleSetNames = sortedKeys(v.ruleSets)
+}
+
+// resolveEnvironments replaces each TaskSpec's workspace.environmentRef with a copy of the
+// Environment's spec (CAT210 when there is none), so every later phase, the digest and the
+// Tasks see the TaskSpec as if the environment were written inline. The resolved TaskSpec is
+// validated again for what only it can check: versions.input names one of its inputs.
+func (v *validator) resolveEnvironments() {
+	for _, name := range sortedKeys(v.taskSpecs) {
+		e := v.taskSpecs[name]
+		ws := e.ts.Spec.Workspace
+		if ws == nil || ws.EnvironmentRef == "" {
+			continue
+		}
+		p := fieldPath{"spec", "workspace", "environmentRef"}
+		d := v.envs[ws.EnvironmentRef]
+		if d == nil {
+			known := names(v.envs)
+			if known == "" {
+				known = "none"
+			}
+			v.errorf(e.doc, p, CodeUnknownEnv, "Environment %q does not exist (environments: %s)", ws.EnvironmentRef, known)
+			continue
+		}
+		env, err := deepCopy(d.obj.(*v1alpha1.Environment).Spec)
+		if err != nil {
+			v.errorf(e.doc, p, CodeSchema, "%v", err)
+			continue
+		}
+		ts := *e.ts
+		w := *ws
+		w.Environment, w.EnvironmentRef = &env, ""
+		ts.Spec.Workspace = &w
+		if err := ts.Validate(); err != nil {
+			v.errorf(e.doc, p, CodeSchema, "with Environment %s: %v", ws.EnvironmentRef, err)
+			continue
+		}
+		e.ts = &ts
+		e.compiled.Spec, e.compiled.Digest = &ts, digest(ts.Spec)
+	}
+}
+
+// deepCopy copies v through JSON, so the copy shares no maps or slices with it.
+func deepCopy[T any](v T) (T, error) {
+	var out T
+	b, err := json.Marshal(v)
+	if err != nil {
+		return out, fmt.Errorf("copy: %w", err)
+	}
+	if err := json.Unmarshal(b, &out); err != nil {
+		return out, fmt.Errorf("copy: %w", err)
+	}
+	return out, nil
 }
 
 // checkFormats checks the durations (phase 1: JSON Schema can't express their format).
@@ -330,18 +387,19 @@ func (v *validator) checkTemplate(d *document) {
 // assemble builds the snapshot from the validated entries.
 func (v *validator) assemble() *Catalog {
 	c := &Catalog{
-		Providers: map[string]*v1alpha1.Provider{},
-		Groups:    map[string]*v1alpha1.Group{},
-		Templates: map[string]*v1alpha1.Template{},
-		Rules:     map[string]*v1alpha1.Rule{},
-		RuleSets:  map[string]*CompiledRuleSet{},
-		TaskSpecs: map[string]*CompiledTaskSpec{},
-		Queues:    map[string]*v1alpha1.Queue{},
-		Pools:     map[string]*v1alpha1.Pool{},
-		Programs:  v.programs,
-		Sources:   map[ObjectKey]SourcePos{},
-		Assets:    Assets{Prompts: v.prompts, Schemas: v.schemas, SchemaSources: v.schemaRaw},
-		Files:     v.raw,
+		Providers:    map[string]*v1alpha1.Provider{},
+		Groups:       map[string]*v1alpha1.Group{},
+		Templates:    map[string]*v1alpha1.Template{},
+		Rules:        map[string]*v1alpha1.Rule{},
+		RuleSets:     map[string]*CompiledRuleSet{},
+		TaskSpecs:    map[string]*CompiledTaskSpec{},
+		Environments: map[string]*v1alpha1.Environment{},
+		Queues:       map[string]*v1alpha1.Queue{},
+		Pools:        map[string]*v1alpha1.Pool{},
+		Programs:     v.programs,
+		Sources:      map[ObjectKey]SourcePos{},
+		Assets:       Assets{Prompts: v.prompts, Schemas: v.schemas, SchemaSources: v.schemaRaw},
+		Files:        v.raw,
 	}
 	for n, d := range v.providers {
 		c.Providers[n] = d.obj.(*v1alpha1.Provider)
@@ -354,6 +412,9 @@ func (v *validator) assemble() *Catalog {
 	}
 	for n, d := range v.queues {
 		c.Queues[n] = d.obj.(*v1alpha1.Queue)
+	}
+	for n, d := range v.envs {
+		c.Environments[n] = d.obj.(*v1alpha1.Environment)
 	}
 	for n, d := range v.pools {
 		c.Pools[n] = d.obj.(*v1alpha1.Pool)

@@ -185,6 +185,11 @@ func TestPhases(t *testing.T) {
 		{"unknown-provider", CodeUnknownProvider, map[string]string{"providers/gh.yaml": strings.Replace(base["providers/gh.yaml"], "[{ provider: gh,", "[{ provider: gitlab,", 1)}},
 		{"missing-prompt", CodeMissingPrompt, map[string]string{"prompts/work.md.tmpl": ""}},
 		{"missing-schema", CodeMissingSchema, map[string]string{"schemas/work.json": ""}},
+		{"unknown-environment", CodeUnknownEnv, map[string]string{"taskspecs/work.yaml": strings.Replace(base["taskspecs/work.yaml"], "mode: rw }] }", "mode: rw }], environmentRef: stack }", 1)}},
+		{"environment-versions-input", CodeSchema, map[string]string{
+			"environments/stack.yaml": "kind: Environment\nmetadata: { name: stack }\nspec: { versions: { from: inputs, input: versions }, up: \"make up\\n\" }\n",
+			"taskspecs/work.yaml":     strings.Replace(base["taskspecs/work.yaml"], "mode: rw }] }", "mode: rw }], environmentRef: stack }", 1),
+		}},
 		{"missing-blocks-file", CodeMissingFile, map[string]string{"templates/hello.yaml": "kind: Template\nmetadata: { name: hello }\nspec:\n  bodies:\n    github: hi\n    slack: { blocks: templates/hello.slack.json }\n"}},
 
 		// Phase 3.
@@ -331,7 +336,7 @@ var allCodes = []string{
 	CodeDuplicate, CodeNotAnObject, CodeSyntax, CodeInvalidAsset,
 	CodeSchema,
 	CodeUnknownTaskSpec, CodeUnknownQueue, CodeUnknownTemplate, CodeUnknownGroup, CodeUnknownPool,
-	CodeUnknownRule, CodeUnknownProvider, CodeMissingPrompt, CodeMissingSchema, CodeMissingFile,
+	CodeUnknownRule, CodeUnknownProvider, CodeMissingPrompt, CodeMissingSchema, CodeMissingFile, CodeUnknownEnv,
 	CodeNoProviders, CodeNoRules, CodeProviderMismatch, CodeBadSelector,
 	CodeNotEmittable, CodeFactoryReserved, CodeSchedule,
 	CodeUnknownOverride, CodeUnusedDefault, CodePlaceholder,
