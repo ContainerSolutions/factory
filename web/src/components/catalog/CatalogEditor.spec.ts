@@ -116,6 +116,23 @@ describe('CatalogEditor', () => {
     expect(w.get('[data-testid="pipeline"] h3').text()).toBe('poc-docs-epic');
   });
 
+  it('clears the verdict when the YAML or the path changes after validating', async () => {
+    const w = await mountEditor({ isNew: true });
+    await w.get('[data-testid="editor-validate"]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-testid="editor-verdict"]').exists()).toBe(true);
+    await w.get('[data-testid="field-priority"]').setValue('5');
+    await w.get('[data-testid="field-priority"]').trigger('change');
+    expect(w.find('[data-testid="editor-validation"]').exists()).toBe(false);
+    await w.get('[data-testid="editor-validate"]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-testid="editor-verdict"]').exists()).toBe(true);
+    await w
+      .get('[data-testid="editor-path"]')
+      .setValue('rules/docs-epic/other.yaml');
+    expect(w.find('[data-testid="editor-validation"]').exists()).toBe(false);
+  });
+
   it("shows the server's refusal", async () => {
     server.use(
       http.post('/api/v1/catalog/validate', () =>

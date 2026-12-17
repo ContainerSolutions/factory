@@ -1,10 +1,14 @@
 import {
   isCollection,
+  isMap,
+  isNode,
   isScalar,
-  parse,
   parseAllDocuments,
+  parseDocument,
   stringify,
   type Document,
+  type Node,
+  type Pair,
 } from 'yaml';
 import type { Schemas } from '@/api/client';
 
@@ -184,8 +188,6 @@ function render(docs: Document.Parsed[]): string {
   return docs.map((d) => d.toString(OUT)).join('');
 }
 
-const MAX_CELLS = 4_000_000;
-
 /** `[ a, b ]` → `[a, b]` outside quotes: the catalog writes flow sequences unpadded, flow maps padded. */
 export function unpadSeqs(line: string): string {
   let out = '';
@@ -208,49 +210,6 @@ export function unpadSeqs(line: string): string {
     out += c;
   }
   return out;
-}
-
-/**
- * The edited file with only the lines the edit changed: `before` and `after` are the file
- * re-serialized without and with the edit, so the lines they share are taken from the original
- * text, as written. When the serializer moved lines about, the serialized file is the answer.
- */
-export function mergeLines(
-  original: string,
-  before: string,
-  after: string,
-): string {
-  const o = original.split('\n');
-  const b = before.split('\n');
-  const a = after.split('\n');
-  const n = b.length;
-  const m = a.length;
-  // A table past MAX_CELLS (a file of thousands of lines) costs more than the styling saves.
-  if (o.length !== n || n * m > MAX_CELLS) return after;
-  // Longest common subsequence of b and a, by suffix lengths.
-  const lcs = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--)
-    for (let j = m - 1; j >= 0; j--)
-      lcs[i]![j] =
-        b[i] === a[j]
-          ? lcs[i + 1]![j + 1]! + 1
-          : Math.max(lcs[i + 1]![j]!, lcs[i]![j + 1]!);
-  const out: string[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && b[i] === a[j]) {
-      out.push(o[i]!);
-      i++;
-      j++;
-    } else if (j < m && (i >= n || lcs[i]![j + 1]! >= lcs[i + 1]![j]!)) {
-      out.push(unpadSeqs(a[j]!));
-      j++;
-    } else {
-      i++;
-    }
-  }
-  return out.join('\n');
 }
 
 /**
@@ -286,8 +245,55 @@ export function parseFile(
   return { ok: true, docs, index: Math.max(index, 0) };
 }
 
-/** The form's values for the edited object. */
-export function readFields(doc: Document.Parsed, kind: EditKind): FormValues {
+/** The column of offset i in text. */
+function column(text: string, i: number): number {
+  return i - (text.lastIndexOf('\n', i - 1) + 1);
+}
+
+/** Moves every line of s but the first by delta columns (a negative delta drops spaces). */
+function reindent(s: string, delta: number): string {
+  if (delta === 0) return s;
+  return s
+    .split('\n')
+    .map((l, i) => {
+      if (i === 0 || l === '') return l;
+      if (delta > 0) return ' '.repeat(delta) + l;
+      const lead = l.length - l.trimStart().length;
+      return l.slice(Math.min(lead, -delta));
+    })
+    .join('\n');
+}
+
+/**
+ * A YAML-block field's text as the file writes it, comments included: the node's source
+ * outdented to column 0, when it reads back as the same value; else the value re-serialized.
+ */
+function sourceText(
+  node: unknown,
+  value: unknown,
+  text: string | undefined,
+): string {
+  if (text !== undefined && isCollection(node) && node.range) {
+    const [start, end] = node.range;
+    const src = reindent(
+      text.slice(start, end),
+      -column(text, start),
+    ).trimEnd();
+    const d = parseDocument(src);
+    if (!d.errors.length && sameJS(d.toJS(), value)) return src;
+  }
+  return stringify(value, OUT).trimEnd();
+}
+
+/**
+ * The form's values for the edited object. With the file's text, a YAML-block field shows the
+ * block as written, its comments included.
+ */
+export function readFields(
+  doc: Document.Parsed,
+  kind: EditKind,
+  text?: string,
+): FormValues {
   const out: FormValues = {};
   const js: unknown = doc.toJS();
   for (const f of FIELDS[kind]) {
@@ -304,7 +310,8 @@ export function readFields(doc: Document.Parsed, kind: EditKind): FormValues {
             : String(v);
         break;
       case 'yaml':
-        out[f.key] = v === undefined ? '' : stringify(v, OUT).trimEnd();
+        out[f.key] =
+          v === undefined ? '' : sourceText(doc.getIn(f.path, true), v, text);
         break;
       default:
         out[f.key] = v === undefined || v === null ? '' : String(v);
@@ -322,7 +329,10 @@ function getIn(v: unknown, path: string[]): unknown {
   return cur;
 }
 
-/** A form value as the field's YAML value; undefined deletes the field; a string is an error. */
+/**
+ * A form value as the field's YAML value (a YAML-block field's as the parsed node, with its
+ * comments); undefined deletes the field; a string is an error.
+ */
 function fieldValue(
   f: Field,
   raw: string | boolean,
@@ -344,23 +354,186 @@ function fieldValue(
         ? { value: n }
         : { error: `${f.label}: not a number` };
     }
-    case 'yaml':
-      try {
-        return { value: parse(s) };
-      } catch (e) {
-        return {
-          error: `${f.label}: ${e instanceof Error ? e.message.split('\n')[0] : String(e)}`,
-        };
-      }
+    case 'yaml': {
+      const d = parseDocument(s);
+      const e = d.errors[0];
+      if (e) return { error: `${f.label}: ${e.message.split('\n')[0]}` };
+      return { value: d.contents };
+    }
     default:
       return { value: s };
   }
 }
 
+/** Deep equality of two lists of plain values (toJS), map key order aside. */
+function sameJS(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== typeof b || a === null || b === null) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length)
+      return false;
+    return a.every((x, i) => sameJS(x, b[i]));
+  }
+  if (a instanceof Map || b instanceof Map) return false;
+  if (typeof a === 'object') {
+    const ka = Object.keys(a as object);
+    const kb = Object.keys(b as object);
+    if (ka.length !== kb.length) return false;
+    return ka.every(
+      (k) =>
+        Object.prototype.hasOwnProperty.call(b, k) &&
+        sameJS(
+          (a as Record<string, unknown>)[k],
+          (b as Record<string, unknown>)[k],
+        ),
+    );
+  }
+  return Number.isNaN(a) && Number.isNaN(b);
+}
+
+/** Whether text parses with no error into documents equal to want. */
+function reads(text: string, want: unknown[]): boolean {
+  const docs = parseAllDocuments(text);
+  if (!Array.isArray(docs) || docs.some((d) => d.errors.length)) return false;
+  return sameJS(
+    docs.map((d) => d.toJS()),
+    want,
+  );
+}
+
+const isBlock = (n: unknown) => isCollection(n) && !n.flow;
+
+/** The end of the line holding offset i (after its newline), or undefined past text's end. */
+function lineEnd(text: string, i: number): number {
+  const nl = text.indexOf('\n', i);
+  return nl < 0 ? text.length : nl + 1;
+}
+
+/** The pair of map at key k. */
+function pairOf(map: unknown, k: string): Pair<Node, Node> | undefined {
+  if (!isMap(map)) return undefined;
+  return map.items.find(
+    (p): p is Pair<Node, Node> =>
+      isScalar(p.key) && String(p.key.value) === k && isNode(p.value),
+  );
+}
+
 /**
- * Sets one field of the edited object in the file and returns the whole file. The rest of the
- * file keeps its comments; a changed scalar keeps its style and comments, a changed list or map
- * its flow style and the comments on it.
+ * The splices that make the edit in the original text: each replaces only the edited value
+ * (or adds or removes its key), taking the new value's text from after (the file
+ * re-serialized with the edit) or, for a YAML-block field, from what was typed. The caller
+ * keeps the first that reads back as the edited file.
+ */
+function splices(
+  text: string,
+  orig: Document.Parsed,
+  after: string,
+  edited: Document.Parsed,
+  path: string[],
+  typed: string | undefined,
+): string[] {
+  const out: string[] = [];
+  const replace = (from: number, to: number, frag: string) => {
+    out.push(text.slice(0, from) + frag + text.slice(to));
+  };
+  const was = orig.getIn(path, true);
+  const now = edited.getIn(path, true);
+  const last = path[path.length - 1]!;
+  if (!isNode(now)) {
+    // Removed: drop the key and its value.
+    if (!isNode(was)) return [text];
+    const map = orig.getIn(path.slice(0, -1), true);
+    const pair = pairOf(map, last);
+    if (!isMap(map) || !pair?.key.range || !pair.value?.range) return out;
+    const i = map.items.indexOf(pair);
+    if (!map.flow) {
+      const from = pair.key.range[0] - column(text, pair.key.range[0]);
+      replace(from, lineEnd(text, pair.value.range[1] - 1), '');
+    } else if (i > 0) {
+      const prev = map.items[i - 1] as Pair<Node, Node>;
+      if (prev.value?.range)
+        replace(prev.value.range[1], pair.value.range[1], '');
+    } else {
+      const next = map.items[i + 1] as Pair<Node, Node> | undefined;
+      if (next?.key.range) replace(pair.key.range[0], next.key.range[0], '');
+    }
+    return out;
+  }
+  if (!now.range) return out;
+  const frags = (frag: string): string[] => [
+    ...new Set([frag.split('\n').map(unpadSeqs).join('\n'), frag]),
+  ];
+  if (isNode(was) && was.range) {
+    // Changed: replace the value's text, or from the key's end when it moves between a block
+    // and the key's line.
+    let from = was.range[0];
+    let to = was.range[1];
+    let frag = after.slice(now.range[0], now.range[1]);
+    let delta = column(text, from) - column(after, now.range[0]);
+    const typedFrags: string[] = [];
+    if (isBlock(was) !== isBlock(now)) {
+      const op = pairOf(orig.getIn(path.slice(0, -1), true), last);
+      const np = pairOf(edited.getIn(path.slice(0, -1), true), last);
+      if (!op?.key.range || !np?.key.range) return out;
+      from = op.key.range[1];
+      frag = after.slice(np.key.range[1], now.range[1]);
+      delta = column(text, op.key.range[0]) - column(after, np.key.range[0]);
+    } else if (typed !== undefined && isBlock(was)) {
+      typedFrags.push(
+        reindent(typed.trimEnd(), column(text, from)).trimStart() + '\n',
+      );
+    } else if (typed !== undefined && !typed.trim().includes('\n')) {
+      typedFrags.push(typed.trim());
+    }
+    if (frag.endsWith('\n') && !text.slice(from, to).endsWith('\n')) {
+      const end = lineEnd(text, to);
+      if (text.slice(to, end).trim() !== '') return out;
+      to = end;
+    } else if (!frag.endsWith('\n') && text.slice(from, to).endsWith('\n')) {
+      frag += '\n';
+    }
+    for (const f of typedFrags) replace(from, to, f);
+    for (const f of frags(reindent(frag, delta))) replace(from, to, f);
+    return out;
+  }
+  // Added: a new key in the deepest map of the path the file has.
+  for (let i = path.length - 1; i >= 1; i--) {
+    const map = orig.getIn(path.slice(0, i), true);
+    if (map === undefined) continue;
+    const pair = pairOf(edited.getIn(path.slice(0, i), true), path[i]!);
+    const lastPair = isMap(map)
+      ? (map.items[map.items.length - 1] as Pair<Node, Node>)
+      : undefined;
+    if (!pair?.key.range || !pair.value?.range || !lastPair?.key.range)
+      return out;
+    if (!lastPair.value?.range || !isMap(map)) return out;
+    let frag = after.slice(pair.key.range[0], pair.value.range[1]);
+    if (map.flow) {
+      if (frag.includes('\n')) return out;
+      for (const f of frags(frag))
+        replace(lastPair.value.range[1], lastPair.value.range[1], `, ${f}`);
+      return out;
+    }
+    const col = column(text, lastPair.key.range[0]);
+    frag = reindent(frag, col - column(after, pair.key.range[0])).replace(
+      /\n+$/,
+      '',
+    );
+    let at = lastPair.value.range[2];
+    if (text[at - 1] !== '\n') at = lineEnd(text, at);
+    const nl = at > 0 && text[at - 1] !== '\n' ? '\n' : '';
+    for (const f of frags(frag))
+      replace(at, at, `${nl}${' '.repeat(col)}${f}\n`);
+    return out;
+  }
+  return out;
+}
+
+/**
+ * Sets one field of the edited object in the file and returns the whole file. Only the edited
+ * value's text changes (or its key is added or removed): the rest of the file stays as written,
+ * byte for byte. A YAML-block field is written as typed, its comments included. When no splice
+ * reads back as the edited file, the file comes back re-serialized (comments kept, layout not).
  */
 export function writeField(
   text: string,
@@ -376,6 +549,8 @@ export function writeField(
   const doc = parsed.docs[parsed.index]!;
   if (v.value === undefined) {
     doc.deleteIn(f.path);
+  } else if (isNode(v.value)) {
+    doc.setIn(f.path, v.value);
   } else {
     const prev = doc.getIn(f.path, true);
     if (isScalar(prev) && !(v.value !== null && typeof v.value === 'object')) {
@@ -386,13 +561,31 @@ export function writeField(
         node.flow = prev.flow;
         node.comment = prev.comment;
         node.commentBefore = prev.commentBefore;
+      } else if (isCollection(node)) {
+        // A new list is written as the catalog writes them: [a, b].
+        node.flow = true;
       }
       doc.setIn(f.path, node);
     }
   }
-  const baseline = parseFile(text, kind, objName);
-  const before = baseline.ok ? render(baseline.docs) : '';
-  return { text: mergeLines(text, before, render(parsed.docs)) };
+  const after = render(parsed.docs);
+  const want = parsed.docs.map((d) => d.toJS());
+  const orig = parseFile(text, kind, objName);
+  const edited = parseAllDocuments(after);
+  if (orig.ok && Array.isArray(edited) && edited[parsed.index]) {
+    const typed =
+      f.type === 'yaml' && typeof raw === 'string' ? raw : undefined;
+    for (const t of splices(
+      text,
+      orig.docs[orig.index]!,
+      after,
+      edited[parsed.index]!,
+      f.path,
+      typed,
+    ))
+      if (reads(t, want)) return { text: t };
+  }
+  return { text: after };
 }
 
 /** The diagnostics about a draft file, by the form field they are about ('' for none). */

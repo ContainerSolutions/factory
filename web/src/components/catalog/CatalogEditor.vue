@@ -65,13 +65,21 @@ function readBack(): void {
     return;
   }
   yamlError.value = '';
-  form.value = readFields(parsed.docs[parsed.index]!, props.kind);
+  form.value = readFields(parsed.docs[parsed.index]!, props.kind, text.value);
   const n = form.value.name;
   if (typeof n === 'string' && n) objName.value = n;
 }
 readBack();
 
 watch(text, readBack);
+
+// A verdict is about the text it validated: any edit to the YAML or the path clears it, so
+// Copy YAML never sits next to a verdict on other text.
+watch([text, path], () => {
+  validation.value = null;
+  failure.value = null;
+  copied.value = '';
+});
 
 // A new rule's path follows its pack and name until it is edited.
 watch(
@@ -119,10 +127,11 @@ const shownPipelines = computed(() =>
 async function validate(): Promise<void> {
   validating.value = true;
   failure.value = null;
-  const r = await store.validateDrafts([
-    { path: path.value, yaml: text.value },
-  ]);
+  const sent = { path: path.value, yaml: text.value };
+  const r = await store.validateDrafts([sent]);
   validating.value = false;
+  // Edited while it ran: the verdict would be about other text.
+  if (sent.path !== path.value || sent.yaml !== text.value) return;
   if (r.ok) validation.value = r.validation;
   else {
     validation.value = null;

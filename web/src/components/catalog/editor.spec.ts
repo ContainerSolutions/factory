@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   diagnosticsByField,
   FIELDS,
-  mergeLines,
   newRulePath,
   newRuleText,
   parseFile,
@@ -11,6 +10,9 @@ import {
   writeField,
   type EditKind,
 } from './editor';
+import RULE_WHERE from './testdata/docs-on-release-train.yaml?raw';
+import RULESET from './testdata/poc-release-docs.yaml?raw';
+import TASKSPEC from './testdata/release-docs.yaml?raw';
 
 const RULE = `# Fixes a stack's review, at most three rounds.
 kind: Rule
@@ -30,7 +32,7 @@ const field = (kind: EditKind, key: string) =>
 function form(text: string, kind: EditKind = 'Rule', name?: string) {
   const p = parseFile(text, kind, name);
   if (!p.ok) throw new Error(p.error);
-  return readFields(p.docs[p.index]!, kind);
+  return readFields(p.docs[p.index]!, kind, text);
 }
 
 function write(
@@ -55,7 +57,7 @@ describe('the editor model', () => {
       priority: '10',
       final: false,
       params: '',
-      actions: '- dispatch:\n    taskSpec: implement\n    queue: poc',
+      actions: '- dispatch: { taskSpec: implement, queue: poc } # the fix',
     });
   });
 
@@ -80,15 +82,107 @@ describe('the editor model', () => {
     expect(unpadSeqs("x: [ a, '[ b ]' ] # [ c ]")).toBe(
       "x: [a, '[ b ]'] # [ c ]",
     );
-    expect(mergeLines('a\nb', 'a', 'z')).toBe('z');
-    const big = Array.from({ length: 2001 }, (_, i) => `k${i}: v`).join('\n');
-    // Past the table's bound the serialized file comes back, its styling and all.
-    expect(
-      mergeLines(big.replace('k0: v', 'k0:  v'), big, `${big}\nx: y`),
-    ).toBe(`${big}\nx: y`);
-    expect(mergeLines('k0:  v\nk1: v', 'k0: v\nk1: v', 'k0: v\nk1: w')).toBe(
-      'k0:  v\nk1: w',
+  });
+
+  it('never moves lines about when the serializer would (a comment split off, a where joined)', () => {
+    const tricky = `kind: Rule
+metadata: { name: tricky, labels: { pack: p } }
+spec:
+  params:   # note
+    a: 1
+  on: [pr.opened]
+  priority: 10
+  where: >
+    run.spec == 'x' &&
+    run.outcome == 'y'
+  actions: []
+`;
+    expect(write(tricky, 'priority', '5')).toBe(
+      tricky.replace('priority: 10', 'priority: 5'),
     );
+    expect(write(tricky, 'on', 'pr.opened, pr.updated')).toBe(
+      tricky.replace('on: [pr.opened]', 'on: [pr.opened, pr.updated]'),
+    );
+    expect(write(tricky, 'final', true)).toBe(
+      tricky.replace('  actions: []\n', '  actions: []\n  final: true\n'),
+    );
+    expect(write(tricky, 'params', '')).toBe(
+      tricky.replace('  params:   # note\n    a: 1\n', ''),
+    );
+  });
+
+  it('changes only the edited line of real catalog files', () => {
+    const changed = (a: string, b: string) => {
+      const x = a.split('\n');
+      const y = b.split('\n');
+      expect(y.length).toBe(x.length);
+      return y.filter((l, i) => l !== x[i]);
+    };
+    expect(
+      changed(
+        RULE_WHERE,
+        write(RULE_WHERE, 'on', 'issue.closed, issue.reopened'),
+      ),
+    ).toEqual(['  on: [issue.closed, issue.reopened]']);
+    expect(
+      changed(RULE_WHERE, write(RULE_WHERE, 'name', 'docs-on-train')),
+    ).toEqual([
+      'metadata: { name: docs-on-train, labels: { pack: release-docs } }',
+    ]);
+    expect(
+      changed(
+        RULESET,
+        write(
+          RULESET,
+          'stateKeys',
+          'release, train, manifest, repos, versions, review, merge, lifecycle, extra',
+          'RuleSet',
+        ),
+      ),
+    ).toEqual([
+      '  stateKeys: [release, train, manifest, repos, versions, review, merge, lifecycle, extra]',
+    ]);
+    expect(
+      changed(
+        RULESET,
+        write(RULESET, 'exclude', 'merge-release-docs, other', 'RuleSet'),
+      ),
+    ).toEqual([
+      '    exclude: [merge-release-docs, other]          # remove this line once everything else is trusted (Q10)',
+    ]);
+    expect(
+      changed(
+        TASKSPEC,
+        write(
+          TASKSPEC,
+          'outcomes',
+          'pr-opened, no-docs-change, blocked, failed',
+          'TaskSpec',
+        ),
+      ),
+    ).toEqual(['    outcomes: [pr-opened, no-docs-change, blocked, failed]']);
+    expect(
+      changed(
+        TASKSPEC,
+        write(TASKSPEC, 'description', 'Document a release train.', 'TaskSpec'),
+      ),
+    ).toEqual(['  description: Document a release train.']);
+  });
+
+  it('keeps the comments inside a YAML-block field it shows and writes back', () => {
+    const actions = form(RULE_WHERE).actions as string;
+    expect(actions).toContain("# binds the item to this RuleSet's trains");
+    const out = write(
+      RULE_WHERE,
+      'actions',
+      actions.replace('release: drafting', 'release: started'),
+    );
+    expect(out).toBe(
+      RULE_WHERE.replace('release: drafting', 'release: started'),
+    );
+    expect(out).toContain("# for review-release-docs' docs-review-verify");
+    const values = form(RULESET, 'RuleSet').stateValues as string;
+    expect(values).toContain('# running, then the review outcomes');
   });
 
   it('adds and removes optional fields', () => {
@@ -136,7 +230,7 @@ describe('the editor model', () => {
     );
     expect(rs.repos).toBe('a/b');
     expect(rs.stateKeys).toBe('review');
-    expect(rs.stateValues).toBe('review:\n  - running\n  - approved');
+    expect(rs.stateValues).toBe('{ review: [running, approved] }');
     const ts = form(
       'kind: TaskSpec\nmetadata: { name: triage }\nspec:\n  output: { outcomes: [triaged, promote] }\n',
       'TaskSpec',
