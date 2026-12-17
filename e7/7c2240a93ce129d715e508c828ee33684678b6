@@ -1,0 +1,7 @@
+lisa-design:
+- maxConcurrent lives on HarnessQuota (agent-owned, per harness), not on the pool or lending: it is a per-harness cap inside the agent-wide lending.maxConcurrent / lease.maxTasksPerAgent.
+- Counted states are Leased, Running, Cancelling (the scheduler's `active`); 0 / unset is no cap.
+
+lisa-selfreview:
+pass 1 (contract): verdict approve; no fixable findings.
+- Question (store schema): the new Agent field joins the pending store.ReadableSchema 2, which TestStoredSchema accepts; but v0.8.0/v0.8.1 already shipped ReadableSchema 2, so store.md says 2 is frozen and a strict reading wants this field to wait for SchemaVersion 2 to ship and open 3. Impact is small (an older dispatcher rewriting an Agent drops quota.maxConcurrent until the agent re-registers). Left to reviewers.
