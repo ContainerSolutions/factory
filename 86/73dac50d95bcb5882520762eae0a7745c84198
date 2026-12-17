@@ -1,0 +1,3 @@
+lisa-selfreview:
+pass 1 (strict): one finding fixed: mergeLines' LCS table grows n*m; a pasted 256 KiB draft could allocate hundreds of MB. Bounded at 4M cells, falling back to the serialized file. No other findings.
+pass 2: no findings.
