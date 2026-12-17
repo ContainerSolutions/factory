@@ -175,10 +175,26 @@ func (v *validator) writtenOutcomes(where *cel.Program) ([]string, []string, boo
 	return specs, outs, true
 }
 
+// dispatched are the TaskSpecs the RuleSet's rules dispatch, sorted.
+func dispatched(rse *ruleSetEntry) []string {
+	var out []string
+	for _, vw := range rse.views {
+		for _, ca := range vw.actions {
+			if d := ca.Action.Dispatch; d != nil && !slices.Contains(out, d.TaskSpec) {
+				out = append(out, d.TaskSpec)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // checkStateValues is part of phase 10: a RuleSet's stateValues keys are among its stateKeys
 // (CAT1003), and set literals and where comparisons of a key with declared values use one of
-// them (CAT1002, an error); a set of "=run.outcome" whose TaskSpec can end in an undeclared
-// value is a warning.
+// them (CAT1002, an error). A set expression is read through its conditionals (cel.Results):
+// each string literal it can write is declared (an error), and when it can write run.outcome,
+// each outcome of the TaskSpecs its where pins run.spec to (or else of every TaskSpec the
+// RuleSet dispatches) is declared (a warning).
 func (v *validator) checkStateValues() {
 	for _, name := range v.ruleSetNames {
 		rse := v.ruleSets[name]
@@ -209,18 +225,33 @@ func (v *validator) checkStateValues() {
 					switch val := ca.Action.Set[k].(type) {
 					case string:
 						src, isExpr := cel.CELSource(val)
-						switch {
-						case !isExpr && !slices.Contains(vals, cel.Unescape(val)):
-							v.viewErr(vw, p, CodeStateValue, "%q is not one of RuleSet %s's stateValues for %s (%s)", cel.Unescape(val), name, k, list)
-						case isExpr && strings.TrimSpace(src) == pathRunOutcome && vw.entry.where != nil:
-							specs, outs, ok := v.writtenOutcomes(vw.entry.where)
-							if !ok {
+						if !isExpr {
+							if !slices.Contains(vals, cel.Unescape(val)) {
+								v.viewErr(vw, p, CodeStateValue, "%q is not one of RuleSet %s's stateValues for %s (%s)", cel.Unescape(val), name, k, list)
+							}
+							continue
+						}
+						// An expression: each string it can result in (through ?:) is declared,
+						// and so is each outcome a run.outcome result can be.
+						res := v.programs[src].Results()
+						for _, lit := range res.Strings {
+							if !slices.Contains(vals, lit) {
+								v.viewErr(vw, p, CodeStateValue, "can write %q, which is not one of RuleSet %s's stateValues for %s (%s)", lit, name, k, list)
+							}
+						}
+						if !slices.Contains(res.Paths, pathRunOutcome) {
+							continue
+						}
+						specs, outs, ok := v.writtenOutcomes(vw.entry.where)
+						if !ok {
+							specs = dispatched(rse)
+							if outs, ok = v.outcomesOf(specs); !ok {
 								continue
 							}
-							for _, o := range outs {
-								if !slices.Contains(vals, o) {
-									v.viewWarn(vw, p, CodeStateValue, "writes run.outcome, and %s can end in %q, which is not one of RuleSet %s's stateValues for %s (%s)", strings.Join(specs, " or "), o, name, k, list)
-								}
+						}
+						for _, o := range outs {
+							if !slices.Contains(vals, o) {
+								v.viewWarn(vw, p, CodeStateValue, "writes run.outcome, and %s can end in %q, which is not one of RuleSet %s's stateValues for %s (%s)", strings.Join(specs, " or "), o, name, k, list)
 							}
 						}
 					default:
