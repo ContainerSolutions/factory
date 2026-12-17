@@ -1,0 +1,2 @@
+lisa-addressed:
+- web/src/mocks/catalog.ts: Environment dir and a phase on draft pipeline rows, so the web build type-checks against the regenerated client (found running npm run reviewable before pushing the stack).

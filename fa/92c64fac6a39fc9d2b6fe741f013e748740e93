@@ -1,0 +1,8 @@
+lisa-design:
+- Phase bands are absolute priorities and cover every int (gate >=1000 def 1000; record 100..999 def 100; act -99..99 def 0; notify <=-100 def -100), so a priority-only rule still has a derived phase for display, and the reference catalog's priorities (1000/100/50/0) map onto phases with the same effective priority: fixtures and goldens don't move.
+- priority 0 with a phase means unset (Priority stays an int, not *int, to keep the contract and the engine's Match.Priority unchanged).
+- The environment shape type is renamed EnvironmentSpec so the new catalog kind can be called Environment (componentsgen names components and kind consts after the Go type); JSON shapes are unchanged.
+- catalog.PipelineRule gets Phase (EffectivePhase) in this PR only so served pipelines satisfy the contract's required phase; ordering by phase lands in CAT-D-2.
+
+lisa-selfreview:
+- pass 1: no blocker/must-fix. nit (deferred to CAT-D-3): RuleSpec.Where's doc comment should mention vars once vars are wired.
