@@ -94,7 +94,7 @@ factory serve (--catalog-repo URL [--catalog-ref main] [--catalog-path catalog] 
 | `--catalog-timeout` | `2m` | how long startup waits for the first valid catalog |
 | `--retention` | `2160h` (90 days) | store retention and closed work items' retention |
 | `--shutdown-timeout` | `30s` | how long shutdown waits for in-flight requests (and the store's final compaction) |
-| `--run-cap` | `$FACTORY_RUN_CAP`, else `20` | the per-item run cap: the most tasks a work item may ever have (every task, not only active ones); a dispatch past it is `Suppressed{run-cap}`. Zero, negative or a non-integer `FACTORY_RUN_CAP` is a startup error; the effective cap is in the `factory serve starting` log line |
+| `--run-cap` | `$FACTORY_RUN_CAP`, else `20` | the per-item run cap: the most tasks a work item may ever have (every task, not only active ones); a dispatch past it is `Suppressed{run-cap}`. The same on every dispatcher of a `--state-url`: they evaluate the same work items, so different caps would make the verdict depend on which one evaluates the event. Zero, negative or a non-integer `FACTORY_RUN_CAP` is a startup error; the effective cap is in the `factory serve starting` log line |
 | `--state-dir` | — | keep the store in files there ([store.md §Serving](store.md#serving-factory-serve---state-dir)), so the state survives restarts; one dispatcher; the run kit sets it |
 | `--state-url` | — | keep the store in object storage that every dispatcher on it shares: `gs://bucket/prefix`, `s3://bucket/prefix` or `file:///dir` ([store.md §Serving (`--state-url`)](store.md#serving-factory-serve---state-url)); never logged; needs `FACTORY_SESSION_KEY`; exclusive with `--state-dir` |
 | `--state-memory` | off | keep the store in memory: every work item starts fresh on a restart (tests, quick local runs). Without it, `--state-dir` or `--state-url` is required, unless `--dev-fake-providers` |
@@ -112,7 +112,7 @@ Environment (names only; values from the secret store — see [rollout](../../po
 | `FACTORY_SECRET_<NAME>_<KEY>` | resolves a catalog `secretRef{name, key}`: name and key upper-cased, every character but `A-Z0-9` as `_` (e.g. `FACTORY_SECRET_CCF_FACTORY_APP_PRIVATE_KEY`, `FACTORY_SECRET_LOCAL_POOL_JOIN_TOKEN`). |
 | `FACTORY_OAUTH_CLIENT_ID`, `FACTORY_OAUTH_CLIENT_SECRET` | UI login (required) |
 | `FACTORY_PUBLIC_URL` | the public base URL (the tunnel), the default of `--public-url`; **not a secret** |
-| `FACTORY_RUN_CAP` | the per-item run cap, the default of `--run-cap` (a positive integer); **not a secret** |
+| `FACTORY_RUN_CAP` | the per-item run cap, the default of `--run-cap` (a positive integer); the same on every dispatcher of a `--state-url`; **not a secret** |
 | `FACTORY_SESSION_KEY` | session cookie and OAuth state signing (required, ≥ 32 bytes; `openssl rand -hex 32`); the same on every dispatcher of a `--state-url` |
 | `FACTORY_SESSION_KEY_PREVIOUS` | optional, ≥ 32 bytes: the key before a rotation, still accepted when verifying sessions and states; drop it after the session lifetime (12 h) |
 | `FACTORY_CLI_TOKEN` | CLI admin token (required, ≥ 32 characters) |
