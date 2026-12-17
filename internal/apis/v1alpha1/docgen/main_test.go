@@ -27,7 +27,8 @@ func TestCommittedDocsAreFresh(t *testing.T) {
 }
 
 // TestCollect takes a type's, its fields' and the constants' first comment paragraphs, lines
-// joined, and skips unexported names and undocumented fields.
+// joined and without the Go name they start with, and skips unexported names and
+// undocumented fields.
 func TestCollect(t *testing.T) {
 	dir := t.TempDir()
 	src := `package x
@@ -59,7 +60,7 @@ const (
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"Kind": "Kind is a kind.", "Kind.Name": "Name is the name.", "Kind.Tail": "Tail is trailing.", "One": "One is one."}
+	want := map[string]string{"Kind": "A kind.", "Kind.Name": "The name.", "Kind.Tail": "Trailing.", "One": "One."}
 	if len(docs) != len(want) {
 		t.Errorf("got %v, want %v", docs, want)
 	}
@@ -68,7 +69,26 @@ const (
 			t.Errorf("%s: got %q, want %q", k, docs[k], v)
 		}
 	}
-	if b, _ := render(docs); !strings.Contains(string(b), `"Kind.Name": "Name is the name.",`) {
+	if b, _ := render(docs); !strings.Contains(string(b), `"Kind.Name": "The name.",`) {
 		t.Errorf("render: %s", b)
+	}
+}
+
+// TestForReader drops the leading Go name, and the is or are after it, only when the comment
+// starts with it.
+func TestForReader(t *testing.T) {
+	for _, c := range []struct{ name, in, want string }{
+		{"Queue", "Queue names the Queue the task waits in.", "Names the Queue the task waits in."},
+		{"Labels", "Labels are key/value pairs.", "Key/value pairs."},
+		{"PhaseGate", "PhaseGate rules stop or allow the rest.", "Rules stop or allow the rest."},
+		{"Where", "CEL over event and item.", "CEL over event and item."},
+		{"On", "Once a day.", "Once a day."},
+		{"Name", "Name", "Name"},
+		{"APIVersion", "APIVersion is factory.ccf.dev/v1alpha1; omit it.", "factory.ccf.dev/v1alpha1; omit it."},
+		{"ID", "ID is provider:login.", "provider:login."},
+	} {
+		if got := forReader(c.name, c.in); got != c.want {
+			t.Errorf("forReader(%q, %q) = %q, want %q", c.name, c.in, got, c.want)
+		}
 	}
 }

@@ -1,8 +1,8 @@
 // Command docgen writes docs_generated.go: the doc comments of the v1alpha1 package's exported
 // types, their exported fields and its exported constants, as a map the schema reflector reads
 // (NewReflector) and Doc serves, so the JSON Schemas, the OpenAPI components and the catalog
-// reference describe each kind, field and phase with its Go comment. The comments are the only
-// copy. `make schemas` runs it first.
+// reference describe each kind, field and phase with its Go comment, less the Go name it starts
+// with (forReader). The comments are the only copy. `make schemas` runs it first.
 package main
 
 import (
@@ -109,15 +109,41 @@ func collectConsts(docs map[string]string, gd *ast.GenDecl) {
 	}
 }
 
-// add records the comment's first paragraph, its lines joined, when there is one.
+// add records the comment's first paragraph, its lines joined, when there is one, as a reader
+// of the YAML sees it (forReader).
 func add(docs map[string]string, key string, c *ast.CommentGroup) {
 	if c == nil {
 		return
 	}
 	para, _, _ := strings.Cut(strings.TrimSpace(c.Text()), "\n\n")
 	if text := strings.Join(strings.Fields(para), " "); text != "" {
-		docs[key] = text
+		docs[key] = forReader(key[strings.LastIndex(key, ".")+1:], text)
 	}
+}
+
+// forReader drops the Go name a doc comment starts with, by convention, and the "is" or "are"
+// after it: someone editing YAML reads "The provider adapter: github or slack.", not
+// "Type is the provider adapter…", and "Rules stop or allow the rest", not "PhaseGate rules…".
+func forReader(name, text string) string {
+	rest, ok := strings.CutPrefix(text, name+" ")
+	if !ok {
+		return text
+	}
+	for _, verb := range []string{"is ", "are "} {
+		if r, ok := strings.CutPrefix(rest, verb); ok {
+			rest = r
+			break
+		}
+	}
+	if rest == "" {
+		return text
+	}
+	// A sentence starts with a capital, unless it starts with a value as written:
+	// factory.ccf.dev/v1alpha1, provider-instance:login.
+	if word, _, _ := strings.Cut(rest, " "); strings.ContainsAny(strings.TrimRight(word, ".,;:"), ".:@=*{}[]") {
+		return rest
+	}
+	return strings.ToUpper(rest[:1]) + rest[1:]
 }
 
 func render(docs map[string]string) ([]byte, error) {

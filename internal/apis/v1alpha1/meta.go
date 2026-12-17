@@ -17,8 +17,8 @@ type TypeMeta struct {
 // GetTypeMeta gives access to the kind and apiVersion of any Object.
 func (t *TypeMeta) GetTypeMeta() *TypeMeta { return t }
 
-// ObjectMeta is the metadata of every kind except Task (TaskMeta) and Event (CloudEvents
-// attributes).
+// ObjectMeta is the metadata of every catalog object: its name and labels. (Tasks and
+// events have their own.)
 type ObjectMeta struct {
 	// Name is unique within its kind; references to the object use it.
 	Name string `json:"name"`
@@ -131,7 +131,8 @@ func New(kind string) (Object, error) {
 // LabelSelector selects objects by their labels, as in Kubernetes.
 type LabelSelector struct {
 	// MatchLabels are labels an object must have, all of them.
-	MatchLabels      map[string]string          `json:"matchLabels,omitzero"`
+	MatchLabels map[string]string `json:"matchLabels,omitzero"`
+	// MatchExpressions are label conditions an object must meet, all of them.
 	MatchExpressions []LabelSelectorRequirement `json:"matchExpressions,omitzero"`
 }
 

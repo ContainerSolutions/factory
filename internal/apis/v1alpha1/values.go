@@ -15,8 +15,9 @@ import (
 	"github.com/invopop/jsonschema"
 )
 
-// Duration is a duration as written in the catalog ("30s", "10m", "7d"). The original string
-// is kept so documents round-trip exactly; Parse gives the time.Duration.
+// Duration is a duration as written in the catalog ("30s", "10m", "7d").
+//
+// The original string is kept so documents round-trip exactly; Parse gives the time.Duration.
 type Duration string
 
 // Parse returns the duration. On top of time.ParseDuration it accepts a leading whole number
@@ -61,7 +62,7 @@ func (d Duration) String() string { return string(d) }
 func (Duration) JSONSchema() *jsonschema.Schema {
 	return &jsonschema.Schema{
 		Type:        "string",
-		Description: `A Go duration ("90s", "15m", "1h30m"), optionally prefixed by whole days ("7d", "1d12h").`,
+		Description: `A duration such as "90s", "15m" or "1h30m", optionally with whole days in front ("7d", "1d12h").`,
 	}
 }
 
