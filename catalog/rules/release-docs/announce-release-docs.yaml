@@ -5,6 +5,7 @@ kind: Rule
 metadata: { name: announce-release-docs, labels: { pack: release-docs } }
 spec:
   on: [factory.run.completed]
+  phase: notify
   params: { trainManifest: repos.yaml }   # the dev RuleSet's defaults set repos.mock.yaml, as for docs-on-release-train
   where: >
     run.spec == 'merge' && run.outcome == 'merged' && has(item.state.release) &&

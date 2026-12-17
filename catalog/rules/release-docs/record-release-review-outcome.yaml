@@ -7,7 +7,7 @@ kind: Rule
 metadata: { name: record-release-review-outcome, labels: { pack: release-docs } }
 spec:
   on: [factory.run.completed]
-  priority: 100                                            # runs first, so later rules see the new state
+  phase: record
   params: { trainManifest: repos.yaml }
   where: >
     run.spec in ['docs-review', 'docs-review-verify'] && has(item.state.release) &&

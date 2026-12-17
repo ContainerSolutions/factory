@@ -14,6 +14,7 @@
     {
       "ruleSet": "poc-docs-epic",
       "rule": "announce-ptbr-live",
+      "priority": -100,
       "result": "matched",
       "inputs": [
         "item"

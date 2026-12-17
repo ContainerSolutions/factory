@@ -8,7 +8,7 @@ kind: Rule
 metadata: { name: record-release-docs-outcome, labels: { pack: release-docs } }
 spec:
   on: [factory.run.completed]
-  priority: 100                                            # before the other rules of the event
+  phase: record
   params: { trainManifest: repos.yaml }
   where: >
     run.spec == 'release-docs' && run.outcome in ['pr-opened', 'no-docs-change'] &&

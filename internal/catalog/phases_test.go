@@ -172,6 +172,7 @@ func TestPhases(t *testing.T) {
 		{"schema-enum", CodeSchema, map[string]string{"pools/local.yaml": "kind: Pool\nmetadata: { name: local }\nspec: { mode: lent }\n"}},
 		{"schema-duration", CodeSchema, map[string]string{"pools/local.yaml": "kind: Pool\nmetadata: { name: local }\nspec: { mode: registered, lease: { ttl: 5 minutes } }\n"}},
 		{"redispatch-no-task", CodeSchema, map[string]string{"rules/work.yaml": rule(ruleHead + "  actions: [{ redispatch: { guidance: \"=event.text\" } }]\n")}},
+		{"priority-outside-phase", CodeSchema, map[string]string{"rules/work.yaml": strings.Replace(base["rules/work.yaml"], "  on: [issue.opened]\n", "  on: [issue.opened]\n  phase: gate\n  priority: 50\n", 1)}},
 		{"schema-second-document", CodeSchema, map[string]string{"queues/q.yaml": base["queues/q.yaml"] + "---\nkind: Queue\nmetadata: { name: q2 }\nspec: { pool: local, concurrency: lots }\n"}},
 
 		// Phase 2.
@@ -290,6 +291,10 @@ spec:
 			"rulesets/base.yaml": strings.NewReplacer("name: rs }", "name: base }", `["org/*"]`, `["org/a"]`).Replace(base["rulesets/rs.yaml"]),
 			"rulesets/rs.yaml":   strings.Replace(base["rulesets/rs.yaml"], "pack: p", "pack: w", 1),
 		}},
+		{"order-tie", CodeOrderTie, map[string]string{
+			"rulesets/rs2.yaml": strings.NewReplacer("name: rs }", "name: rs2 }", "pack: p", "pack: q").Replace(base["rulesets/rs.yaml"]),
+			"rules/check.yaml":  "kind: Rule\nmetadata: { name: check-work, labels: { pack: q } }\nspec:\n" + ruleHead + "  where: \"!has(item.state.work)\"\n  actions: [{ set: { work: checked } }]\n",
+		}},
 	}
 	seen := map[string]bool{}
 	for _, tt := range tests {
@@ -333,7 +338,7 @@ var allCodes = []string{
 	CodeUnknownOp, CodeEffectAction, CodeReviewOp, CodeGitOp, CodeUnsupportedOp,
 	CodeStateKey, CodeStateRead,
 	CodeWorkspaceRW, CodeWorkspaceExpr,
-	CodeOverlap, CodeUngated,
+	CodeOverlap, CodeUngated, CodeOrderTie,
 }
 
 func TestStrictTurnsWarningsIntoErrors(t *testing.T) {

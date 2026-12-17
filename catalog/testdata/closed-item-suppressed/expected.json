@@ -69,12 +69,6 @@
     },
     {
       "ruleSet": "poc-docs-epic",
-      "rule": "announce-ptbr-live",
-      "result": "suppressed-by-final",
-      "inputs": []
-    },
-    {
-      "ruleSet": "poc-docs-epic",
       "rule": "build-single",
       "result": "suppressed-by-final",
       "inputs": []
@@ -111,13 +105,21 @@
     },
     {
       "ruleSet": "poc-release-docs",
-      "rule": "announce-release-docs",
+      "rule": "escalate-needs-human",
+      "result": "suppressed-by-final",
+      "inputs": []
+    },
+    {
+      "ruleSet": "poc-docs-epic",
+      "rule": "announce-ptbr-live",
+      "priority": -100,
       "result": "suppressed-by-final",
       "inputs": []
     },
     {
       "ruleSet": "poc-release-docs",
-      "rule": "escalate-needs-human",
+      "rule": "announce-release-docs",
+      "priority": -100,
       "result": "suppressed-by-final",
       "inputs": []
     }

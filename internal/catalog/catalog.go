@@ -77,6 +77,9 @@ type CompiledRuleSet struct {
 	// Rules are the effective rules after selection, exclude, defaults and overrides,
 	// ordered by priority (highest first), then name.
 	Rules []*EffectiveRule
+	// Order is spec.order: between RuleSets, rules of equal priority are evaluated lowest
+	// order first, then by RuleSet name.
+	Order int
 }
 
 // EffectiveRule is a rule as one RuleSet runs it.
@@ -85,6 +88,11 @@ type EffectiveRule struct {
 	Name string
 	// Rule is the rule after {{ params }} substitution with this RuleSet's params.
 	Rule *v1alpha1.Rule
+	// Phase is the rule's phase, or the one whose band holds its priority; Priority is the
+	// priority the engine orders it by: spec.priority, or the phase's default
+	// (RuleSpec.EffectivePhase, EffectivePriority).
+	Phase    v1alpha1.Phase
+	Priority int
 	// Params are the rule's params ← the RuleSet's defaults ← the RuleSet's overrides[rule].
 	Params map[string]any
 	// Where is the compiled where; an empty where compiles to a program that is always true.

@@ -1,0 +1,2 @@
+rules/work.yaml:1: CAT100 spec.priority: 50 is outside phase gate's band (1000 and above)
+rulesets/rs.yaml:6: CAT301 spec.rules.selector: matches no Rule

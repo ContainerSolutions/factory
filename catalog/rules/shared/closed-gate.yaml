@@ -1,5 +1,5 @@
-# A closed work item (close-on-primary-closed) runs no more rules: final, and above every other
-# rule's priority, so it suppresses all of them (suppressed-by-final). It listens on every event
+# A closed work item (close-on-primary-closed) runs no more rules: a final gate, so it
+# suppresses all of them (suppressed-by-final). It listens on every event
 # type the catalog's rules listen on (on: ["*"]), so a Rule on a new type is gated without a
 # change here. The exceptions: issue.reopened and pr.reopened, so reopen-on-primary-reopened
 # can reopen a closed item.
@@ -9,7 +9,7 @@ spec:
   providerSelector: { matchLabels: { family: github } }
   on: ["*"]
   except: [issue.reopened, pr.reopened]
-  priority: 1000
+  phase: gate
   final: true
   where: "has(item.state.lifecycle) && item.state.lifecycle == 'closed'"
   actions: []

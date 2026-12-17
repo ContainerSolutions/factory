@@ -14,6 +14,7 @@
     {
       "ruleSet": "dev-release-docs",
       "rule": "announce-release-docs",
+      "priority": -100,
       "result": "matched",
       "inputs": [
         "item",
@@ -24,6 +25,7 @@
     {
       "ruleSet": "poc-release-docs",
       "rule": "announce-release-docs",
+      "priority": -100,
       "result": "duplicate",
       "firedVia": "dev-release-docs",
       "inputs": []

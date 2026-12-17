@@ -45,13 +45,18 @@ func (e *Engine) now(ev v1alpha1.Event) time.Time {
 	return e.Clock.Now()
 }
 
-// candidate is one (RuleSet, rule) pair selected for the event.
+// candidate is one (RuleSet, rule) pair selected for the event; order is the RuleSet's.
 type candidate struct {
-	set  string
-	rule *catalog.EffectiveRule
+	set   string
+	order int
+	rule  *catalog.EffectiveRule
 }
 
-func (c candidate) priority() int { return c.rule.Rule.Spec.Priority }
+func (c candidate) priority() int { return c.rule.Priority }
+
+func (c candidate) ref() catalog.RuleRef {
+	return catalog.RuleRef{Set: c.set, Order: c.order, Rule: c.rule}
+}
 
 // Evaluate evaluates ev against the work item wi with the catalog c, judging every decision
 // with rails. It never panics on rule errors: a where that fails is a not-matching candidate
@@ -59,7 +64,8 @@ func (c candidate) priority() int { return c.rule.Rule.Spec.Priority }
 // decisions. It returns an error only for a nil catalog or rails, or when ctx is done.
 //
 // The steps follow the LLD: scope the RuleSets; select the rules whose on and providers
-// match; order the candidates by (priority desc, RuleSet name, rule name); then, for each
+// match; order the candidates by (priority desc, RuleSet order, RuleSet name, rule name),
+// where a rule's priority is its spec.priority or its phase's default; then, for each
 // one, respect final, dedupe on firing per (event, rule), evaluate the where with the
 // RuleSet's params, stage the actions against the state written so far (all or nothing),
 // and commit them through the rails.
@@ -163,9 +169,9 @@ func candidates(c *catalog.Catalog, ev v1alpha1.Event, wi WorkItemView) []candid
 			}
 			switch spec := &r.Rule.Spec; {
 			case slices.Contains(spec.On, ev.Type):
-				out = append(out, candidate{set: name, rule: r})
+				out = append(out, candidate{set: name, order: rs.Order, rule: r})
 			case spec.ListensOn(ev.Type):
-				wild = append(wild, candidate{set: name, rule: r})
+				wild = append(wild, candidate{set: name, order: rs.Order, rule: r})
 			}
 		}
 	}
@@ -173,7 +179,7 @@ func candidates(c *catalog.Catalog, ev v1alpha1.Event, wi WorkItemView) []candid
 		return nil
 	}
 	out = append(out, wild...)
-	slices.SortStableFunc(out, func(a, b candidate) int { return catalog.CompareEvaluation(a.set, a.rule, b.set, b.rule) })
+	slices.SortStableFunc(out, func(a, b candidate) int { return catalog.CompareEvaluation(a.ref(), b.ref()) })
 	return out
 }
 
