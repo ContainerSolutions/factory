@@ -251,14 +251,14 @@ func (b *pipelineBuilder) rule(r *EffectiveRule) PipelineRule {
 	}
 	pr.Caps = caps(clauses)
 	for _, t := range s.On {
-		switch {
-		case t == v1alpha1.AnyEvent:
+		switch t {
+		case v1alpha1.AnyEvent:
 			label := "every event"
 			if len(s.Except) > 0 {
 				label += " except " + strings.Join(eventStrings(s.Except), ", ")
 			}
 			b.edge(PipelineEdge{From: eventNode(string(t)), To: ruleNode(r.Name), Kind: EdgeTrigger, Label: label})
-		case t == v1alpha1.EventFactoryRunCompleted:
+		case v1alpha1.EventFactoryRunCompleted:
 			b.runEdges(r.Name, clauses, pr.Caps)
 		default:
 			b.edge(PipelineEdge{From: eventNode(string(t)), To: ruleNode(r.Name), Kind: EdgeTrigger, Label: string(t)})

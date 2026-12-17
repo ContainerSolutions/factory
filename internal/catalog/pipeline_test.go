@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -110,5 +111,45 @@ spec:
 	}
 	if Pipelines(nil) != nil {
 		t.Error("Pipelines(nil)")
+	}
+}
+
+// TestOverlay: the snapshot keeps every file as written (comments included), and a draft laid
+// over them is validated with the rest of the catalog.
+func TestOverlay(t *testing.T) {
+	commented := "# why this rule exists\n" + base["rules/work.yaml"]
+	c, errs := LoadDir(fsWith(map[string]string{"rules/work.yaml": commented}), Options{})
+	if c == nil {
+		t.Fatalf("load: %v", errs)
+	}
+	if got := string(c.Files["rules/work.yaml"]); got != commented {
+		t.Errorf("Files[rules/work.yaml] = %q", got)
+	}
+	tests := []struct {
+		name   string
+		drafts map[string]string
+		code   string // the error the draft brings, or "" when it validates
+	}{
+		{"unchanged", nil, ""},
+		{"a typo in a replaced file", map[string]string{"rules/work.yaml": strings.Replace(commented, "taskSpec: work", "taskSpec: wrok", 1)}, CodeUnknownTaskSpec},
+		{"a new file", map[string]string{"rules/new.yaml": runRule(`run.spec == 'work' && run.outcome == 'dnoe'`)}, CodeRunOutcome},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			drafts := map[string][]byte{}
+			for p, s := range tt.drafts {
+				drafts[p] = []byte(s)
+			}
+			got, errs := LoadDir(Overlay(c.Files, drafts), Options{})
+			if tt.code == "" {
+				if got == nil || HasErrors(errs) {
+					t.Fatalf("errors %v", errs)
+				}
+				return
+			}
+			if got != nil || !slices.ContainsFunc(errs, func(e Error) bool { return e.Code == tt.code && strings.HasPrefix(e.Field, "spec.") }) {
+				t.Errorf("want %s with its field, got %v", tt.code, errs)
+			}
+		})
 	}
 }

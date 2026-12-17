@@ -268,7 +268,7 @@ func mdCode(s string) string {
 	return "<code>" + strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "|", "&#124;").Replace(s) + "</code>"
 }
 
+var anchorRE = regexp.MustCompile(`[^a-zA-Z0-9 _-]`)
+
 // anchor is GitHub's heading anchor for a RuleSet name.
-func anchor(s string) string {
-	return strings.ToLower(regexp.MustCompile(`[^a-zA-Z0-9 _-]`).ReplaceAllString(s, ""))
-}
+func anchor(s string) string { return strings.ToLower(anchorRE.ReplaceAllString(s, "")) }
