@@ -1262,6 +1262,42 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /events/{id}/fixture:
+    parameters:
+      - $ref: '#/components/parameters/EventID'
+    get:
+      operationId: getEventFixture
+      tags: [resources]
+      summary: A stored event and its work item as the rules saw it
+      description: |
+        The stored event and the work item view the rule controller evaluated it against (the
+        item's links, state, counters, observations and runs, before the event's decisions):
+        a `factory rules test` case's `event.json` and `workitem.json`, which
+        `factory rules fixture` writes. The view is recorded when the event is processed, so
+        an event processed by an older dispatcher, or for no work item (no rule fires for it),
+        answers `409 fixture-not-recorded`. The event's facts carry the provider's text as it
+        sent it. A UI session must belong to the `maintainers` Group; the CLI token is a full
+        admin.
+      security:
+        - uiSession: []
+        - cliToken: []
+      responses:
+        '200':
+          description: The event and the work item view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventFixture'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Error'
   /events/{id}/replay:
     parameters:
       - $ref: '#/components/parameters/EventID'
@@ -2601,7 +2637,10 @@ components:
             type: string
         rules:
           type: array
-          description: The effective rules in evaluation order (priority, highest first, then name).
+          description: |
+            The effective rules, with the rules of the RuleSets whose scope and providers overlap
+            this one's (`from`), in evaluation order: priority (highest first), then RuleSet name,
+            then rule name.
           items:
             $ref: '#/components/schemas/PipelineRule'
         taskSpecs:
@@ -2663,6 +2702,12 @@ components:
           description: Loop caps read from the where (`item.count('<taskSpec>') < max`).
           items:
             $ref: '#/components/schemas/PipelineLoopCap'
+        from:
+          type: string
+          description: |
+            The RuleSet the rule belongs to, when it is another RuleSet's rule whose scope and
+            providers overlap this one's: the engine evaluates it on the same work items, in
+            the same list. Absent for the pipeline's own rules.
     PipelineAction:
       type: object
       description: One action of a rule, with the fields a reader needs.
@@ -2996,6 +3041,20 @@ components:
             prompt. A redispatch never carries the old task's guidance over.
         event:
           $ref: '#/components/schemas/Event'
+    EventFixture:
+      type: object
+      description: A stored event and the work item view the rules evaluated it against.
+      required: [event, workItem]
+      properties:
+        event:
+          $ref: '#/components/schemas/Event'
+        workItem:
+          type: object
+          additionalProperties: true
+          description: |
+            The work item as the rules read it before the event (`internal/rules.WorkItemView`,
+            a rule fixture's `workitem.json`): `id`, `links`, `state`, `counters`, `reporter`,
+            the PR observations `pr` and `prs`, `deploy` and `runsBySpec`.
     ReplayResult:
       type: object
       description: A replay's outcome.

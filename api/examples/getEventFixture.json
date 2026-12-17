@@ -1,0 +1,45 @@
+{
+  "event": {
+    "kind": "Event",
+    "id": "factory/run_01JAB3K2M3N4P5Q6R7S8T9V0WX/completed",
+    "source": "factory",
+    "type": "factory.run.completed",
+    "time": "2026-10-16T11:40:00Z",
+    "data": {
+      "provider": "factory",
+      "facts": {
+        "run": {
+          "id": "run_01JAB3K2M3N4P5Q6R7S8T9V0WX",
+          "spec": "docs-review",
+          "outcome": "changes-requested",
+          "status": "done",
+          "inputs": {
+            "target": "stack"
+          }
+        }
+      }
+    },
+    "workItem": "wi_01JAB3J9T1D2E3F4G5H6J7K8LM"
+  },
+  "workItem": {
+    "id": "wi_01JAB3J9T1D2E3F4G5H6J7K8LM",
+    "links": [
+      {
+        "provider": "github-public",
+        "ref": "compliance-framework/docs#70",
+        "kind": "issue",
+        "primary": true
+      }
+    ],
+    "state": {
+      "review": "running",
+      "stackNext": 1,
+      "stackTotal": 2
+    },
+    "counters": {
+      "docs-review": 1,
+      "implement": 2,
+      "plan-epic": 1
+    }
+  }
+}

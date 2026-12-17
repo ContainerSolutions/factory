@@ -155,6 +155,13 @@ export const operations: readonly MockOperation[] = [
     contentType: '',
   },
   {
+    id: 'getEventFixture',
+    method: 'get',
+    path: '/api/v1/events/{id}/fixture',
+    status: 200,
+    contentType: 'application/json',
+  },
+  {
     id: 'replayEvent',
     method: 'post',
     path: '/api/v1/events/{id}/replay',
