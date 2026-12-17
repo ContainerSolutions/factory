@@ -59,6 +59,7 @@ A sweeper goroutine (every 10 min) deletes:
 | Kind | Retention | Rule |
 |---|---|---|
 | `Run`, transcripts (blob map), `Event`, `Effect` | **90 days** (Q13, configurable `--retention`) | by `CreatedAt` |
+| `EventStatus` (the rule controller's processed mark, with the work item view it kept) | with its `Event` | by `CreatedAt` (`store.Retained`); created after its event, so it never outlives it by more than a sweep |
 | `Task` | 90 days after terminal phase | `Succeeded/Failed/Cancelled` only |
 | `WorkItem` | never deleted while any link is open; 90 days after last activity otherwise | |
 
@@ -239,7 +240,7 @@ The AWS kit's dispatcher (1 GB) was OOM-killed at every start: its snapshot held
 - **`Unlock` is an interface with `Renew`.** A lease that has expired is lost: `Renew` returns `ErrLockLost` even if nobody reclaimed it, and the old holder's `Unlock` is a no-op.
 - **Retention and transcripts are separate interfaces** (`Sweeper`, `TranscriptStore`), not part of `Store`; `store.RunSweeper(ctx, s, interval, log)` is the ticker helper (default 10 min).
 - **Suite signature:** `storetest.Run(t, func(store.Options) storetest.Subject)`, with `Subject = Store + Sweeper + TranscriptStore`. The suite injects a fake clock and small caps, buffers and history sizes through `Options`.
-- **Retention specifics:** Event by the store's creation time; Task by its last write in a terminal phase (`Succeeded/Failed/Cancelled`; there is no terminal timestamp); `BudgetCounter` swept at 90 days with Runs, Events and Effects; Agent, Approval and the internal kinds kept; a Run's transcript is deleted with the Run (and transcripts also age out on their own). WorkItems are never swept by the store: the work-item controller owns their retention (it knows whether links are open).
+- **Retention specifics:** Event by the store's creation time; Task by its last write in a terminal phase (`Succeeded/Failed/Cancelled`; there is no terminal timestamp); `BudgetCounter` swept at 90 days with Runs, Events and Effects; Agent, Approval and the internal kinds kept, except `EventStatus`, which says `SinceCreated` through `store.Retained` and goes with its Event; a Run's transcript is deleted with the Run (and transcripts also age out on their own). WorkItems are never swept by the store: the work-item controller owns their retention (it knows whether links are open).
 - **`--retention`** is wired by `factory serve` into `store.Options.Retention`; the store only takes the option.
 - **Clock:** the store takes an `internal/clock.Clock` (`Real`, `Fake`). `rules.Clock` has the same shape and should converge on it.
 

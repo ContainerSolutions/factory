@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,10 +10,12 @@ import (
 	"time"
 
 	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
+	"github.com/ContainerSolutions/factory/internal/clock"
 	"github.com/ContainerSolutions/factory/internal/provider"
 	"github.com/ContainerSolutions/factory/internal/provider/fake"
 	"github.com/ContainerSolutions/factory/internal/rules"
 	"github.com/ContainerSolutions/factory/internal/store"
+	"github.com/ContainerSolutions/factory/internal/store/memory"
 )
 
 // The PoC catalog has no triage TaskSpec; its intake chain is the docs-epic pack's:
@@ -713,5 +716,55 @@ func TestMarkEvaluatedCapsTheView(t *testing.T) {
 				t.Errorf("viewTooLarge %v, view %v", st.ViewTooLarge, st.View != nil)
 			}
 		})
+	}
+}
+
+// TestEventMarkAgesOutWithItsEvent: a processed mark, its view included, is swept like its
+// Event, by creation time; one created after its event outlives it by less than a sweep.
+func TestEventMarkAgesOutWithItsEvent(t *testing.T) {
+	if store.RetentionOf(&EventStatus{}) != store.SinceCreated {
+		t.Fatal("EventStatus isn't swept by creation time")
+	}
+	ctx := context.Background()
+	clk := clock.NewFake(t0)
+	st := memory.New(store.Options{Clock: clk, Retention: 24 * time.Hour, Logger: discardLogger()})
+	ev := &v1alpha1.Event{TypeMeta: v1alpha1.TypeMeta{Kind: v1alpha1.KindEvent}, ID: "factory/e1", Source: v1alpha1.FactoryProvider,
+		Type: v1alpha1.EventFactoryWorkItemResynced, Time: t0, Data: v1alpha1.EventData{Provider: v1alpha1.FactoryProvider}}
+	if err := st.Create(ctx, ev); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(time.Minute)
+	mark := &EventStatus{TypeMeta: v1alpha1.TypeMeta{Kind: KindEventStatus}, Metadata: v1alpha1.ObjectMeta{Name: ev.ID},
+		WorkItem: "wi", ProcessedAt: clk.Now(), View: &rules.WorkItemView{ID: "wi", State: map[string]any{"plan": "planning"}}}
+	if err := st.Create(ctx, mark); err != nil {
+		t.Fatal(err)
+	}
+	exists := func(kind string) bool {
+		t.Helper()
+		var obj store.Object = &v1alpha1.Event{}
+		if kind == KindEventStatus {
+			obj = &EventStatus{}
+		}
+		err := st.Get(ctx, store.Key{Kind: kind, Name: ev.ID}, obj)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			t.Fatal(err)
+		}
+		return err == nil
+	}
+	for _, step := range []struct {
+		at          time.Duration
+		event, mark bool
+	}{
+		{24*time.Hour - time.Second, true, true},
+		{24 * time.Hour, false, true}, // the event first: the mark never outlives it unswept
+		{24*time.Hour + time.Minute, false, false},
+	} {
+		clk.Set(t0.Add(step.at))
+		if _, err := st.Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if e, m := exists(v1alpha1.KindEvent), exists(KindEventStatus); e != step.event || m != step.mark {
+			t.Errorf("at %s: event %v, mark %v; want %v, %v", step.at, e, m, step.event, step.mark)
+		}
 	}
 }

@@ -41,14 +41,19 @@ type EventStatus struct {
 	ViewTooLarge bool `json:"viewTooLarge,omitzero"`
 }
 
-// MaxEventView caps the work item view an event's mark keeps (EventStatus.View), which the
-// store holds as long as the event (its retention).
+// MaxEventView caps the work item view an event's mark keeps (EventStatus.View). The mark,
+// view included, ages out with its event (Retention).
 const MaxEventView = 64 << 10
 
 var _ store.MetaObject = (*EventStatus)(nil)
 
 // GetName returns metadata.name (the event id).
 func (e *EventStatus) GetName() string { return e.Metadata.Name }
+
+// Retention implements store.Retained: a mark is swept like its Event, by creation time. It is
+// created after its event, so it never outlives it by more than a sweep, and a restart only
+// replays stored events: no event is processed twice.
+func (*EventStatus) Retention() store.Retention { return store.SinceCreated }
 
 // GetObjectMeta implements store.MetaObject.
 func (e *EventStatus) GetObjectMeta() *v1alpha1.ObjectMeta { return &e.Metadata }

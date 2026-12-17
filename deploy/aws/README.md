@@ -197,9 +197,9 @@ The boot script keeps the dispatcher inside it:
   UI show only the last day's runs.
 - **Event views.** Each event evaluated against a work item keeps, in its processed mark
   (`EventStatus`), the work item view the rules read, for `factory rules fixture`: at most
-  64 KiB (a larger one isn't kept, and `getEventFixture` answers `409 fixture-too-large`). The
-  sweeper doesn't age marks out (they keep a restart from processing an event twice), so the
-  views stay until their work item is deleted.
+  64 KiB each (a larger one isn't kept, and `getEventFixture` answers `409 fixture-too-large`).
+  A mark, view included, goes with its event after `--retention` (24 hours here), so the views
+  are at most a day of events' worth.
 
 The state holds no Event's raw webhook (only the facts rules match), and no lock: locks are
 create-only files under `/var/lib/factory/state/locks/`, beside the log rather than in it, so a

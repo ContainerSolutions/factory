@@ -129,6 +129,8 @@ func TestRetention(t *testing.T) {
 		{&v1alpha1.WorkItem{}, Keep},
 		{&v1alpha1.Agent{}, Keep},
 		{&v1alpha1.Approval{}, Keep},
+		{&retained{r: SinceCreated}, SinceCreated},
+		{&retained{r: Keep}, Keep},
 	} {
 		if got := RetentionOf(tc.obj); got != tc.want {
 			t.Errorf("RetentionOf(%T %+v) = %v, want %v", tc.obj, tc.obj, got, tc.want)
@@ -248,3 +250,11 @@ func TestSyncIfSupported(t *testing.T) {
 		t.Fatalf("SyncIfSupported on a store without Sync = %v", err)
 	}
 }
+
+// retained is an internal kind that says its own retention (Retained).
+type retained struct {
+	v1alpha1.Event
+	r Retention
+}
+
+func (r *retained) Retention() Retention { return r.r }
