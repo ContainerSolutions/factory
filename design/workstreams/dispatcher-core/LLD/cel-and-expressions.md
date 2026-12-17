@@ -40,6 +40,8 @@ Declared once with `cel.NewEnv`, all variables as `map(string, dyn)`-backed obje
 | `glob(pattern, s string) bool` | `internal/patterns` glob |
 | standard: `has()`, `size()`, `exists`, `all`, `matches`, `startsWith`, `contains` | CEL built-ins |
 
+`Env.Reference()` lists the environment for the catalog reference: the variables with the allow-list's fields, and every function and macro (operators left out) with its overloads read from the environment's declarations; only the one-line descriptions (`variableDocs`, `functionDocs`, `macroSignatures`) are written by hand, and `TestReferenceComplete` fails on a missing or stale one.
+
 ## Compilation and limits
 
 - `Compile(expr string, kind ExprKind) (*Program, error)` — `ExprKind` is `Where` (must return bool) or `Value` (any).

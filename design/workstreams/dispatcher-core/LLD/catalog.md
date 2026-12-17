@@ -80,6 +80,8 @@ type Options struct { Capabilities []v1alpha1.AdapterCapabilities; KnownModels m
 type Error struct { Code, Message string; File string; Line int; Field string /* spec.actions[0].set.review */; Object ObjectKey; Severity Severity /* error|warning */ }
 ```
 
+Each code's phase, severities (error, warning, or either by case), meaning and fix are in `codeDocs` next to the constants (`catalog.Codes()`, the reference's codes); `TestCodeDocs` fails on a constant without an entry.
+
 **Static reading of a where (CAT-T1-2).** The run and state-value checks, and the pipelines below, read a where with `cel.Program.Clauses()`: the expression as a disjunction of conjunctions (through `&&`, `||` and parentheses, at most 64 clauses), keeping each comparison of a field with literals (`run.spec == 'x'`, `run.outcome in [...]`, `item.state.k != 'v'`, `has(...)`, `!has(...)`, `item.count('spec') < N`). A test it can't read (a macro over a list, a negated group, arithmetic, a comparison of two fields) is left out of its clause, so a clause accepts at least what the where does: a field it doesn't constrain reads as "any", and the checks only fail what is definitely wrong.
 
 ## Pipelines (CAT-T1-2)
