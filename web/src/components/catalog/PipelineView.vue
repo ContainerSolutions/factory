@@ -12,8 +12,9 @@ import {
 
 /**
  * One RuleSet as a pipeline: its flow (event → rule → TaskSpec → outcome → rule), its rules in
- * evaluation order and its state machine, as `factory catalog describe` writes them to
- * catalog/PIPELINES.md. Picking a rule (in the drawing or the table) emits `rule`.
+ * evaluation order (with the rules of the RuleSets whose scope overlaps it, greyed, marked with
+ * their RuleSet) and its state machine, as `factory catalog describe` prints them. Picking a
+ * rule (in the drawing or the table) emits `rule`.
  */
 const props = defineProps<{ pipeline: Pipeline }>();
 const emit = defineEmits<{ rule: [name: string] }>();
@@ -60,7 +61,8 @@ const flow = computed(() =>
       TaskSpec's outcome, on the arrow, starts the next rule. Final rules are
       amber; dashed amber arrows loop back. Edges come from reading each rule's
       <code>where</code>: one it can't narrow says <em>any run</em> or
-      <em>any outcome</em>.
+      <em>any outcome</em>. Grey rules belong to another RuleSet whose scope
+      overlaps this one's: they run on the same work items, in this order.
     </p>
     <PipelineGraph :pipeline="pipeline" @select="emit('rule', $event)" />
     <details class="mt-2 text-xs">
@@ -82,7 +84,8 @@ const flow = computed(() =>
             <th class="py-1 pe-2">On</th>
             <th class="py-1 pe-2">Where</th>
             <th class="py-1 pe-2">Priority</th>
-            <th class="py-1">Actions</th>
+            <th class="py-1 pe-2">Actions</th>
+            <th class="py-1">From</th>
           </tr>
         </thead>
         <tbody>
@@ -90,6 +93,8 @@ const flow = computed(() =>
             v-for="(r, i) in pipeline.rules"
             :key="r.name"
             class="border-t border-ccf-100 align-top dark:border-ccf-800"
+            :class="r.from ? 'text-ccf-500 dark:text-ccf-500' : ''"
+            :data-from="r.from"
           >
             <td class="py-1 pe-2">{{ i + 1 }}</td>
             <td class="py-1 pe-2">
@@ -119,10 +124,13 @@ const flow = computed(() =>
               {{ r.where || 'always' }}
             </td>
             <td class="py-1 pe-2">{{ r.priority }}</td>
-            <td class="py-1">
+            <td class="py-1 pe-2">
               <ul>
                 <li v-for="(a, j) in r.actions" :key="j">{{ a.summary }}</li>
               </ul>
+            </td>
+            <td class="py-1 font-mono">
+              {{ r.from ? `from ${r.from}` : '' }}
             </td>
           </tr>
         </tbody>
