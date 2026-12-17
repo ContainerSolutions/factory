@@ -613,7 +613,11 @@ type CatalogObjectRef struct {
 // CatalogPipeline One RuleSet as a pipeline. Node ids in `edges` are `event:<type>` (`event:*` for a
 // wildcard rule's events), `rule:<name>` and `taskspec:<name>`.
 type CatalogPipeline struct {
-	Edges []PipelineEdge `json:"edges"`
+	// AlsoEvaluated The other RuleSets whose scope and providers overlap this one's and that aren't its
+	// base: the engine evaluates their rules on the same events too, but they are drawn
+	// as one entry each, not rule by rule. By RuleSet order, then name.
+	AlsoEvaluated []PipelineAlsoEvaluated `json:"alsoEvaluated,omitempty"`
+	Edges         []PipelineEdge          `json:"edges"`
 
 	// Events The event types the rules listen on, `*` for a wildcard rule, in vocabulary order.
 	Events []string `json:"events"`
@@ -622,9 +626,10 @@ type CatalogPipeline struct {
 	File    *string `json:"file,omitempty"`
 	RuleSet string  `json:"ruleSet"`
 
-	// Rules The effective rules, with the rules of the RuleSets whose scope and providers overlap
-	// this one's (`from`), in evaluation order: phase and priority (highest first), then RuleSet
-	// order, then RuleSet name, then rule name.
+	// Rules The effective rules, with those of its base RuleSets (`from`: another RuleSet with
+	// overlapping providers that selects a gate, a final rule on every event, and whose
+	// scope covers this one's), in evaluation order: phase and priority (highest first),
+	// then RuleSet order, then RuleSet name, then rule name.
 	Rules []PipelineRule `json:"rules"`
 
 	// State The state machine, by key.
@@ -1182,6 +1187,14 @@ type PipelineAction struct {
 	Type string `json:"type"`
 }
 
+// PipelineAlsoEvaluated Another flow RuleSet evaluated on this pipeline's events.
+type PipelineAlsoEvaluated struct {
+	RuleSet string `json:"ruleSet"`
+
+	// Rules How many effective rules it has.
+	Rules int `json:"rules"`
+}
+
 // PipelineEdge One edge: `trigger` (event → rule), `dispatch` (rule → TaskSpec) or `outcome`
 // (TaskSpec → a rule whose where reads that TaskSpec's runs).
 type PipelineEdge struct {
@@ -1215,9 +1228,9 @@ type PipelineRule struct {
 	File   *string           `json:"file,omitempty"`
 	Final  bool              `json:"final"`
 
-	// From The RuleSet the rule belongs to, when it is another RuleSet's rule whose scope and
-	// providers overlap this one's: the engine evaluates it on the same work items, in
-	// the same list. Absent for the pipeline's own rules.
+	// From The RuleSet the rule belongs to, when it is a base RuleSet's rule (see `rules`):
+	// the engine evaluates it on the same work items, in the same list. Absent for the
+	// pipeline's own rules.
 	From *string `json:"from,omitempty"`
 
 	// Gate A final rule with no actions, which only stops the rules after it (closed-gate).

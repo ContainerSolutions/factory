@@ -784,11 +784,13 @@ export interface paths {
          * @description The stored event and the work item view the rule controller evaluated it against (the
          *     item's links, state, counters, observations and runs, before the event's decisions):
          *     a `factory rules test` case's `event.json` and `workitem.json`, which
-         *     `factory rules fixture` writes. The view is recorded when the event is processed, so
-         *     an event processed by an older dispatcher, or for no work item (no rule fires for it),
-         *     answers `409 fixture-not-recorded`. The event's facts carry the provider's text as it
-         *     sent it. A UI session must belong to the `maintainers` Group; the CLI token is a full
-         *     admin.
+         *     `factory rules fixture` writes. The view is stored for every event evaluated against a
+         *     work item, whether or not a rule fired, and kept with the event's processed mark.
+         *     There is none, `409 fixture-not-recorded`, when the event had no work item, the item
+         *     was closed or deleted, or an older dispatcher processed it; and none, `409
+         *     fixture-too-large`, when the view was over 64 KiB. The event's facts carry the
+         *     provider's text as it sent it. A UI session must belong to the `maintainers` Group;
+         *     the CLI token is a full admin.
          */
         get: operations["getEventFixture"];
         put?: never;
@@ -1495,9 +1497,10 @@ export interface components {
             /** @description The event types the rules listen on, `*` for a wildcard rule, in vocabulary order. */
             events: string[];
             /**
-             * @description The effective rules, with the rules of the RuleSets whose scope and providers overlap
-             *     this one's (`from`), in evaluation order: phase and priority (highest first), then RuleSet
-             *     order, then RuleSet name, then rule name.
+             * @description The effective rules, with those of its base RuleSets (`from`: another RuleSet with
+             *     overlapping providers that selects a gate, a final rule on every event, and whose
+             *     scope covers this one's), in evaluation order: phase and priority (highest first),
+             *     then RuleSet order, then RuleSet name, then rule name.
              */
             rules: components["schemas"]["PipelineRule"][];
             /** @description The TaskSpecs the rules dispatch or read the runs of, by name. */
@@ -1505,6 +1508,18 @@ export interface components {
             edges: components["schemas"]["PipelineEdge"][];
             /** @description The state machine, by key. */
             state: components["schemas"]["PipelineStateKey"][];
+            /**
+             * @description The other RuleSets whose scope and providers overlap this one's and that aren't its
+             *     base: the engine evaluates their rules on the same events too, but they are drawn
+             *     as one entry each, not rule by rule. By RuleSet order, then name.
+             */
+            alsoEvaluated?: components["schemas"]["PipelineAlsoEvaluated"][];
+        };
+        /** @description Another flow RuleSet evaluated on this pipeline's events. */
+        PipelineAlsoEvaluated: {
+            ruleSet: string;
+            /** @description How many effective rules it has. */
+            rules: number;
         };
         /** @description One effective rule of a pipeline, after params merge and substitution. */
         PipelineRule: {
@@ -1535,9 +1550,9 @@ export interface components {
             /** @description Loop caps read from the where (`item.count('<taskSpec>') < max`). */
             caps?: components["schemas"]["PipelineLoopCap"][];
             /**
-             * @description The RuleSet the rule belongs to, when it is another RuleSet's rule whose scope and
-             *     providers overlap this one's: the engine evaluates it on the same work items, in
-             *     the same list. Absent for the pipeline's own rules.
+             * @description The RuleSet the rule belongs to, when it is a base RuleSet's rule (see `rules`):
+             *     the engine evaluates it on the same work items, in the same list. Absent for the
+             *     pipeline's own rules.
              */
             from?: string;
         };
