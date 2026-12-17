@@ -3,3 +3,6 @@ lisa-design:
 - priority 0 with a phase means unset (Priority stays an int, not *int, to keep the contract and the engine's Match.Priority unchanged).
 - The environment shape type is renamed EnvironmentSpec so the new catalog kind can be called Environment (componentsgen names components and kind consts after the Go type); JSON shapes are unchanged.
 - catalog.PipelineRule gets Phase (EffectivePhase) in this PR only so served pipelines satisfy the contract's required phase; ordering by phase lands in CAT-D-2.
+
+lisa-selfreview:
+- pass 1: no blocker/must-fix. nit (deferred to CAT-D-3): RuleSpec.Where's doc comment should mention vars once vars are wired.
