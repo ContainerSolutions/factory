@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import CatalogEditor from '@/components/catalog/CatalogEditor.vue';
 import CatalogFiles from '@/components/catalog/CatalogFiles.vue';
+import CatalogReference from '@/components/catalog/CatalogReference.vue';
 import CatalogStatus from '@/components/catalog/CatalogStatus.vue';
 import DryRunPanel from '@/components/catalog/DryRunPanel.vue';
 import {
@@ -66,7 +67,13 @@ const tabs = computed<Tab[]>(() => [
   },
   { id: 'groups', label: 'Groups', count: store.groups.length },
   { id: 'schemas', label: 'Result Schemas', count: schemas.value.length },
+  { id: 'reference', label: 'Reference' },
 ]);
+
+/** The reference entry a link names (?tab=reference&ref=Rule:spec.on). */
+const refFocus = computed(() =>
+  typeof route.query.ref === 'string' ? route.query.ref : undefined,
+);
 
 /**
  * The tab and the picked object live in the URL (?tab=rules&item=…, ?tab=prompts&file=…), so
@@ -79,7 +86,13 @@ const file = computed(() =>
 
 function selectTab(id: string): void {
   router.replace({
-    query: { ...route.query, tab: id, file: undefined, item: undefined },
+    query: {
+      ...route.query,
+      tab: id,
+      file: undefined,
+      item: undefined,
+      ref: undefined,
+    },
   });
 }
 
@@ -266,7 +279,8 @@ async function reload(): Promise<void> {
     tab per kind: TaskSpecs and their prompts, shared environments and result
     schemas, rules and RuleSets, templates, providers, queues and pools, and
     groups. Rules, RuleSets and TaskSpecs open in an editor whose YAML you copy
-    into git.
+    into git; the Reference tab lists every field, CEL function and validation
+    code.
   </PageHeader>
 
   <p
@@ -475,6 +489,14 @@ async function reload(): Promise<void> {
       <p v-else class="text-sm text-ccf-500 dark:text-ccf-400">
         {{ tab === 'prompts' ? 'No prompts.' : 'No result schemas.' }}
       </p>
+    </section>
+
+    <section
+      v-else-if="tab === 'reference'"
+      v-bind="tabPanelAttrs('catalog', tab)"
+      class="mb-8"
+    >
+      <CatalogReference :focus="refFocus" />
     </section>
 
     <DryRunPanel

@@ -134,6 +134,41 @@ describe('CatalogEditor', () => {
     expect(w.get('[data-testid="pipeline"] h3').text()).toBe('poc-docs-epic');
   });
 
+  it("explains a diagnostic's code, and opens a field's reference from its ?", async () => {
+    const w = await mountEditor();
+    await w
+      .get('[data-testid="field-actions"]')
+      .setValue('- dispatch: { taskSpec: implemnt }');
+    await w.get('[data-testid="field-actions"]').trigger('change');
+    await w.get('[data-testid="editor-validate"]').trigger('click');
+    await flushPromises();
+    const code = w.get('[data-testid="diagnostic-code"]');
+    expect(code.attributes('aria-expanded')).toBe('false');
+    await code.trigger('click');
+    expect(w.get('[data-testid="diagnostic-doc"]').text()).toBe(
+      "A dispatch or cancel names a TaskSpec that doesn't exist. Fix: Name an existing TaskSpec, or add it to the catalog.",
+    );
+
+    expect(w.find('[data-testid="help-text-on"]').exists()).toBe(false);
+    await w.get('[data-testid="help-on"]').trigger('click');
+    const help = w.get('[data-testid="help-text-on"]');
+    expect(help.get('code').text()).toBe('spec.on');
+    expect(help.get('span').text()).toBe('array, required');
+    expect(help.text()).toContain(
+      'On are the event types the rule listens on.',
+    );
+    expect(help.text()).toContain('issue.opened');
+    expect(help.get('a').attributes('href')).toBe(
+      '/catalog?tab=reference&ref=Rule:spec.on',
+    );
+    expect(help.get('a').attributes('target')).toBe('_blank');
+    // A label's ? explains the labels it lives in.
+    await w.get('[data-testid="help-pack"]').trigger('click');
+    expect(w.get('[data-testid="help-text-pack"]').text()).toContain(
+      'metadata.labels',
+    );
+  });
+
   it('clears the verdict when the YAML or the path changes after validating', async () => {
     const w = await mountEditor({ isNew: true });
     await w.get('[data-testid="editor-validate"]').trigger('click');

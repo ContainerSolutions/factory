@@ -48,6 +48,19 @@ afterEach(() => {
 });
 
 describe('CatalogView', () => {
+  it('opens the reference tab at the entry a link names', async () => {
+    const wrapper = await mountCatalog(
+      reader,
+      '/catalog?tab=reference&ref=Rule:spec.on',
+    );
+    expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe(
+      'catalog-tab-reference',
+    );
+    const entry = wrapper.get('#ref-Rule_spec_on');
+    expect(entry.text()).toContain('On are the event types');
+    expect(entry.classes()).toContain('ring-2');
+  });
+
   it('shows the commit, the pipelines tab first, a tab per kind with its count, the TaskSpecs and the dry run', async () => {
     const wrapper = await mountCatalog();
     expect(wrapper.get('h1').text()).toBe('Catalog');
@@ -67,6 +80,7 @@ describe('CatalogView', () => {
       'Queues and Pools6',
       'Groups2',
       'Result Schemas2',
+      'Reference',
     ]);
     expect(tabs[0]!.attributes('aria-selected')).toBe('true');
     expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe(
