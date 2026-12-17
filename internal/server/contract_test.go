@@ -460,14 +460,15 @@ func TestContract(t *testing.T) {
 	if v := vc.JSON200; v.Valid || v.Errors == 0 || len(v.Pipelines) != 0 {
 		t.Errorf("validation %s", vc.Body)
 	}
-	dr, err := e.c.DryRunCatalogWithResponse(ctx, apiclient.DryRunRequest{Event: v1alpha1.Event{
+	dryEvent := v1alpha1.Event{
 		ID: "github-public/gh-1/0", Source: ghProvider, Type: "issue.opened", Time: t0,
 		Data: v1alpha1.EventData{
 			Provider: ghProvider, Repo: docsRepo,
 			Actor:  &v1alpha1.Actor{ID: "github-public:gus", Tier: "maintainer"},
 			Object: &v1alpha1.ObjectRef{Provider: ghProvider, Kind: "issue", Ref: "compliance-framework/docs#77"},
 		},
-	}}, session(gus))
+	}
+	dr, err := e.c.DryRunCatalogWithResponse(ctx, apiclient.DryRunRequest{Event: dryEvent}, session(gus))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,6 +478,21 @@ func TestContract(t *testing.T) {
 	}) {
 		t.Errorf("dry run decisions %s", dr.Body)
 	}
+	// a dry run with drafts: a stub until CAT-B-4, so it's a 501 problem.
+	dd, err := e.c.DryRunCatalogWithResponse(ctx, apiclient.DryRunRequest{Event: dryEvent, Drafts: []apiclient.CatalogDraft{
+		{Path: "rules/x.yaml", Yaml: "kind: Rule\n"},
+	}}, session(gus))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, "dryRunCatalog drafts", dd.HTTPResponse, dd.Body, http.StatusNotImplemented, CodeNotImplemented)
+	// the catalog reference: a stub until CAT-B-3, so a reader gets a 501 problem.
+	cr, err := e.c.GetCatalogReferenceWithResponse(ctx, session(gus))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, "getCatalogReference", cr.HTTPResponse, cr.Body, http.StatusNotImplemented, CodeNotImplemented)
+	sh.check("getCatalogReference", cr.HTTPResponse, cr.Body, http.StatusNotImplemented)
 	var tasks []v1alpha1.Task
 	if _, err := e.st.List(ctx, v1alpha1.KindTask, store.ListOptions{}, &tasks); err != nil || len(tasks) != 1 {
 		t.Errorf("the dry run created tasks: %d %v", len(tasks), err)

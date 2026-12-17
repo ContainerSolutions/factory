@@ -724,6 +724,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalog/reference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The catalog language's reference
+         * @description What a catalog can say, for people writing one: every config kind's fields (path,
+         *     type, required, allowed values, default, description), the rule phases and their
+         *     priority bands, the CEL variables and functions of `where` and `"="` values, and every
+         *     validation code with what it means and how to fix it. It is built from the
+         *     dispatcher's own schemas, CEL environment and code table, so it describes the binary
+         *     that serves it, whatever catalog is loaded; `factory catalog reference` prints the
+         *     same without a server.
+         */
+        get: operations["getCatalogReference"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalog/dry-run": {
         parameters: {
             query?: never;
@@ -737,6 +763,10 @@ export interface paths {
          * Evaluate an event against the catalog
          * @description Runs the rule engine on the event (against the named work item's current state, or an
          *     empty one) and returns the Evaluation. Nothing is stored and no action is applied.
+         *     With `drafts`, the event is evaluated against the loaded catalog with the drafts
+         *     overlaid, as `validateCatalog` overlays them: an editor's "try it". Drafts that leave
+         *     the catalog with errors are a `400` naming them (at most 20; `validateCatalog` gives
+         *     every diagnostic). The body is bounded like any other (`413` over it).
          */
         post: operations["dryRunCatalog"];
         delete?: never;
@@ -1666,11 +1696,111 @@ export interface components {
             /** @description The resulting catalog's pipelines; empty when it has errors. */
             pipelines: components["schemas"]["CatalogPipeline"][];
         };
+        /**
+         * @description The catalog language (getCatalogReference): its kinds, rule phases, CEL environment
+         *     and validation codes, as the serving binary knows them.
+         */
+        CatalogReference: {
+            /** @description Every config kind, in the catalog's kind order. */
+            kinds: components["schemas"]["CatalogReferenceKind"][];
+            /** @description The rule phases, in evaluation order. */
+            phases: components["schemas"]["CatalogReferencePhase"][];
+            cel: components["schemas"]["CatalogReferenceCEL"];
+            /** @description Every validation diagnostic code, sorted by code. */
+            codes: components["schemas"]["CatalogReferenceCode"][];
+        };
+        /** @description One config kind and its fields. */
+        CatalogReferenceKind: {
+            kind: components["schemas"]["CatalogKind"];
+            description: string;
+            /** @description Every field, depth first in the schema's order. */
+            fields: components["schemas"]["CatalogReferenceField"][];
+        };
+        /** @description One field of a kind. */
+        CatalogReferenceField: {
+            /**
+             * @description The field's path from the document's root, e.g. `spec.actions[].dispatch.taskSpec`:
+             *     `[]` is any item of a list, `*` any key of a map (`spec.inputs.*.type`).
+             */
+            path: string;
+            /**
+             * @description Its JSON type (string, integer, number, boolean, object, array), or the
+             *     alternatives it takes, joined by ` | ` (e.g. `string | object`).
+             */
+            type: string;
+            /** @description Whether it must be set when its parent is. */
+            required: boolean;
+            /** @description The values it may take, when the schema lists them. */
+            enum?: string[];
+            /** @description The value an absent field takes, when the schema says. */
+            default?: unknown;
+            description: string;
+        };
+        /** @description A rule phase and its band of priorities. */
+        CatalogReferencePhase: {
+            /** @enum {string} */
+            name: "gate" | "record" | "act" | "notify";
+            description: string;
+            /** @description The band's priorities, e.g. `100 to 999` or `1000 and above`. */
+            band: string;
+            /** @description The band's lowest priority; absent when it has none. */
+            min?: number;
+            /** @description The band's highest priority; absent when it has none. */
+            max?: number;
+            /** @description The priority of a rule with this phase and no priority. */
+            default: number;
+        };
+        /** @description The CEL environment of a rule's `where`, its `vars` and its `"="` values. */
+        CatalogReferenceCEL: {
+            variables: components["schemas"]["CatalogReferenceCELVariable"][];
+            /** @description The functions and macros, custom and standard, sorted by name. */
+            functions: components["schemas"]["CatalogReferenceCELFunction"][];
+        };
+        /** @description One variable of the environment. */
+        CatalogReferenceCELVariable: {
+            /** @description e.g. `event` or `item`. */
+            name: string;
+            /** @description Its CEL type, e.g. `map(string, dyn)` or `timestamp`. */
+            type: string;
+            description: string;
+            /**
+             * @description The selections the validator knows (`event.release.tag`), sorted; `[]` is a list's
+             *     item. A selection into an open map (`item.state.<key>`, `params.<name>`) is any key.
+             */
+            fields: string[];
+        };
+        /** @description One function or macro. */
+        CatalogReferenceCELFunction: {
+            /** @description e.g. `glob` or `item.count`. */
+            name: string;
+            /** @description Its overloads, e.g. `glob(string, string) -> bool`. */
+            signatures: string[];
+            description: string;
+        };
+        /** @description One validation diagnostic code. */
+        CatalogReferenceCode: {
+            /** @description e.g. `CAT200`. */
+            code: string;
+            /** @description Whether it is an error, a warning, or either depending on the case. */
+            severities: ("error" | "warning")[];
+            /** @description The validation phase that reports it, e.g. `references`. */
+            phase: string;
+            /** @description What it means. */
+            summary: string;
+            /** @description How to fix it. */
+            fix: string;
+        };
         /** @description An event to evaluate, optionally against an existing work item. */
         DryRunRequest: {
             event: components["schemas"]["Event"];
             /** @description Evaluate against this work item's state; an empty one when absent. */
             workItem?: string;
+            /**
+             * @description Draft files to evaluate the event with, overlaid on the loaded catalog as
+             *     `validateCatalog` overlays its `documents` (the same paths are refused). Absent or
+             *     empty: the loaded catalog as it is.
+             */
+            drafts?: components["schemas"]["CatalogDraft"][];
         };
         /** @description What the rule engine decided for an event (internal/rules Evaluation). */
         Evaluation: {
@@ -4263,6 +4393,28 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getCatalogReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reference. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogReference"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
     dryRunCatalog: {
         parameters: {
             query?: never;
@@ -4289,6 +4441,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
             default: components["responses"]["Error"];
         };
     };

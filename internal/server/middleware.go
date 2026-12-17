@@ -86,6 +86,7 @@ var operations = map[string]access{
 	"listCatalogPipelines": reader,
 	"validateCatalog":      reader,
 	"dryRunCatalog":        reader,
+	"getCatalogReference":  reader,
 	"postCommand":          admin,
 	"replayEvent":          admin,
 	"getEventFixture":      admin,

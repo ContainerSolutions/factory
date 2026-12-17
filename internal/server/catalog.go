@@ -229,6 +229,9 @@ func (s *Server) DryRunCatalog(ctx context.Context, req gen.DryRunCatalogRequest
 	if _, err := s.catalog(); err != nil {
 		return nil, err
 	}
+	if len(req.Body.Drafts) > 0 {
+		return nil, problemf(http.StatusNotImplemented, CodeNotImplemented, "a dry run with drafts is not served yet")
+	}
 	ev := req.Body.Event
 	if err := checkEvent(ev, false); err != nil {
 		return nil, err

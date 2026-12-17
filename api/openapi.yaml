@@ -1185,6 +1185,34 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /catalog/reference:
+    get:
+      operationId: getCatalogReference
+      tags: [resources]
+      summary: The catalog language's reference
+      description: |
+        What a catalog can say, for people writing one: every config kind's fields (path,
+        type, required, allowed values, default, description), the rule phases and their
+        priority bands, the CEL variables and functions of `where` and `"="` values, and every
+        validation code with what it means and how to fix it. It is built from the
+        dispatcher's own schemas, CEL environment and code table, so it describes the binary
+        that serves it, whatever catalog is loaded; `factory catalog reference` prints the
+        same without a server.
+      security:
+        - uiSession: []
+        - cliToken: []
+      responses:
+        '200':
+          description: The reference.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogReference'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+
   # ---- dry-run -----------------------------------------------------------------------------
   /catalog/dry-run:
     post:
@@ -1194,6 +1222,10 @@ paths:
       description: |
         Runs the rule engine on the event (against the named work item's current state, or an
         empty one) and returns the Evaluation. Nothing is stored and no action is applied.
+        With `drafts`, the event is evaluated against the loaded catalog with the drafts
+        overlaid, as `validateCatalog` overlays them: an editor's "try it". Drafts that leave
+        the catalog with errors are a `400` naming them (at most 20; `validateCatalog` gives
+        every diagnostic). The body is bounded like any other (`413` over it).
       security:
         - uiSession: []
         - cliToken: []
@@ -1217,6 +1249,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         default:
           $ref: '#/components/responses/Error'
 
@@ -2940,6 +2974,166 @@ components:
           items:
             $ref: '#/components/schemas/CatalogPipeline'
 
+    CatalogReference:
+      type: object
+      description: |
+        The catalog language (getCatalogReference): its kinds, rule phases, CEL environment
+        and validation codes, as the serving binary knows them.
+      required: [kinds, phases, cel, codes]
+      properties:
+        kinds:
+          type: array
+          description: Every config kind, in the catalog's kind order.
+          items:
+            $ref: '#/components/schemas/CatalogReferenceKind'
+        phases:
+          type: array
+          description: The rule phases, in evaluation order.
+          items:
+            $ref: '#/components/schemas/CatalogReferencePhase'
+        cel:
+          $ref: '#/components/schemas/CatalogReferenceCEL'
+        codes:
+          type: array
+          description: Every validation diagnostic code, sorted by code.
+          items:
+            $ref: '#/components/schemas/CatalogReferenceCode'
+    CatalogReferenceKind:
+      type: object
+      description: One config kind and its fields.
+      required: [kind, description, fields]
+      properties:
+        kind:
+          $ref: '#/components/schemas/CatalogKind'
+        description:
+          type: string
+        fields:
+          type: array
+          description: Every field, depth first in the schema's order.
+          items:
+            $ref: '#/components/schemas/CatalogReferenceField'
+    CatalogReferenceField:
+      type: object
+      description: One field of a kind.
+      required: [path, type, required, description]
+      properties:
+        path:
+          type: string
+          description: |
+            The field's path from the document's root, e.g. `spec.actions[].dispatch.taskSpec`:
+            `[]` is any item of a list, `*` any key of a map (`spec.inputs.*.type`).
+        type:
+          type: string
+          description: |
+            Its JSON type (string, integer, number, boolean, object, array), or the
+            alternatives it takes, joined by ` | ` (e.g. `string | object`).
+        required:
+          type: boolean
+          description: Whether it must be set when its parent is.
+        enum:
+          type: array
+          description: The values it may take, when the schema lists them.
+          items:
+            type: string
+        default:
+          description: The value an absent field takes, when the schema says.
+        description:
+          type: string
+    CatalogReferencePhase:
+      type: object
+      description: A rule phase and its band of priorities.
+      required: [name, description, band, default]
+      properties:
+        name:
+          type: string
+          enum: [gate, record, act, notify]
+        description:
+          type: string
+        band:
+          type: string
+          description: The band's priorities, e.g. `100 to 999` or `1000 and above`.
+        min:
+          type: integer
+          description: The band's lowest priority; absent when it has none.
+        max:
+          type: integer
+          description: The band's highest priority; absent when it has none.
+        default:
+          type: integer
+          description: The priority of a rule with this phase and no priority.
+    CatalogReferenceCEL:
+      type: object
+      description: The CEL environment of a rule's `where`, its `vars` and its `"="` values.
+      required: [variables, functions]
+      properties:
+        variables:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogReferenceCELVariable'
+        functions:
+          type: array
+          description: The functions and macros, custom and standard, sorted by name.
+          items:
+            $ref: '#/components/schemas/CatalogReferenceCELFunction'
+    CatalogReferenceCELVariable:
+      type: object
+      description: One variable of the environment.
+      required: [name, type, description, fields]
+      properties:
+        name:
+          type: string
+          description: e.g. `event` or `item`.
+        type:
+          type: string
+          description: Its CEL type, e.g. `map(string, dyn)` or `timestamp`.
+        description:
+          type: string
+        fields:
+          type: array
+          description: |
+            The selections the validator knows (`event.release.tag`), sorted; `[]` is a list's
+            item. A selection into an open map (`item.state.<key>`, `params.<name>`) is any key.
+          items:
+            type: string
+    CatalogReferenceCELFunction:
+      type: object
+      description: One function or macro.
+      required: [name, signatures, description]
+      properties:
+        name:
+          type: string
+          description: e.g. `glob` or `item.count`.
+        signatures:
+          type: array
+          description: Its overloads, e.g. `glob(string, string) -> bool`.
+          items:
+            type: string
+        description:
+          type: string
+    CatalogReferenceCode:
+      type: object
+      description: One validation diagnostic code.
+      required: [code, severities, phase, summary, fix]
+      properties:
+        code:
+          type: string
+          description: e.g. `CAT200`.
+        severities:
+          type: array
+          description: Whether it is an error, a warning, or either depending on the case.
+          items:
+            type: string
+            enum: [error, warning]
+        phase:
+          type: string
+          description: The validation phase that reports it, e.g. `references`.
+        summary:
+          type: string
+          description: What it means.
+        fix:
+          type: string
+          description: How to fix it.
+
     # ---- dry-run (API-only) ------------------------------------------------------------------
     DryRunRequest:
       type: object
@@ -2951,6 +3145,15 @@ components:
         workItem:
           type: string
           description: Evaluate against this work item's state; an empty one when absent.
+        drafts:
+          type: array
+          description: |
+            Draft files to evaluate the event with, overlaid on the loaded catalog as
+            `validateCatalog` overlays its `documents` (the same paths are refused). Absent or
+            empty: the loaded catalog as it is.
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/CatalogDraft'
     Evaluation:
       type: object
       description: What the rule engine decided for an event (internal/rules Evaluation).
