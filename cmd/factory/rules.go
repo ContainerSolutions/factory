@@ -30,12 +30,13 @@ import (
 func rulesCommand() command {
 	return command{
 		name:    "rules",
-		summary: "test the rules against recorded cases (rules test)",
+		summary: "test the rules against recorded cases (rules test), or save a stored event as one (rules fixture)",
 		run:     runRules,
 	}
 }
 
 func rulesUsage(w io.Writer) {
+	rulesFixtureUsage(w)
 	fmt.Fprintln(w, "usage: factory rules test [--catalog catalog] [--fixtures <catalog>/testdata] [--update [--full]] [--base-catalog dir [--fail-on-diff]] [--coverage] [--format text|json]")
 }
 
@@ -47,6 +48,8 @@ func runRules(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	switch args[0] {
 	case "test":
 		return runRulesTest(ctx, args[1:], stdout, stderr)
+	case "fixture":
+		return runRulesFixture(ctx, args[1:], os.Getenv, stdout, stderr)
 	case "help", "-h", "-help", "--help":
 		rulesUsage(stdout)
 		return exitValid
