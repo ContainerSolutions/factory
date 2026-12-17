@@ -1,0 +1,2 @@
+lisa-addressed:
+Fixed on #314 (8c0a41bd): writeField splices by source range with parse-back verification (threads PRRT_kwDOVK0lgs7FlmWt, PRRT_kwDOVK0lgs7FlmW5); yaml fields show source text + write typed text, comments survive (PRRT_kwDOVK0lgs7FlmW1); CatalogEditor clears the verdict on text/path change (PRRT_kwDOVK0lgs7FlmWi).
