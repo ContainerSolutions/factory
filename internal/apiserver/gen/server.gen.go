@@ -595,7 +595,9 @@ type CatalogPipeline struct {
 	File    *string `json:"file,omitempty"`
 	RuleSet string  `json:"ruleSet"`
 
-	// Rules The effective rules in evaluation order (priority, highest first, then name).
+	// Rules The effective rules, with the rules of the RuleSets whose scope and providers overlap
+	// this one's (`from`), in evaluation order: priority (highest first), then RuleSet name,
+	// then rule name.
 	Rules []PipelineRule `json:"rules"`
 
 	// State The state machine, by key.
@@ -906,6 +908,17 @@ type Event = v1alpha1.Event
 // EventData EventData is the event's payload.
 type EventData = v1alpha1.EventData
 
+// EventFixture A stored event and the work item view the rules evaluated it against.
+type EventFixture struct {
+	// Event Event is a normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
+	Event Event `json:"event"`
+
+	// WorkItem The work item as the rules read it before the event (`internal/rules.WorkItemView`,
+	// a rule fixture's `workitem.json`): `id`, `links`, `state`, `counters`, `reporter`,
+	// the PR observations `pr` and `prs`, `deploy` and `runsBySpec`.
+	WorkItem map[string]interface{} `json:"workItem"`
+}
+
 // EventType EventType is a normalised event type.
 type EventType = v1alpha1.EventType
 
@@ -1171,6 +1184,11 @@ type PipelineRule struct {
 	Except []string          `json:"except,omitempty"`
 	File   *string           `json:"file,omitempty"`
 	Final  bool              `json:"final"`
+
+	// From The RuleSet the rule belongs to, when it is another RuleSet's rule whose scope and
+	// providers overlap this one's: the engine evaluates it on the same work items, in
+	// the same list. Absent for the pipeline's own rules.
+	From *string `json:"from,omitempty"`
 
 	// Gate A final rule with no actions, which only stops the rules after it (closed-gate).
 	Gate bool     `json:"gate"`
@@ -2259,6 +2277,9 @@ type ServerInterface interface {
 	// Revoke an enrollment
 	// (DELETE /enrollments/{id})
 	DeleteEnrollment(ctx echo.Context, id EnrollmentID) error
+	// A stored event and its work item as the rules saw it
+	// (GET /events/{id}/fixture)
+	GetEventFixture(ctx echo.Context, id EventID) error
 	// Replay a stored event through the rules
 	// (POST /events/{id}/replay)
 	ReplayEvent(ctx echo.Context, id EventID) error
@@ -2701,6 +2722,26 @@ func (w *ServerInterfaceWrapper) DeleteEnrollment(ctx echo.Context) error {
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.DeleteEnrollment(ctx, id)
+	return err
+}
+
+// GetEventFixture converts echo context to params.
+func (w *ServerInterfaceWrapper) GetEventFixture(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "id" -------------
+	var id EventID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", ctx.Param("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter id: %s", err))
+	}
+
+	ctx.Set(string(UiSessionScopes), []string{})
+
+	ctx.Set(string(CliTokenScopes), []string{})
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetEventFixture(ctx, id)
 	return err
 }
 
@@ -3349,6 +3390,7 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.GET(options.BaseURL+"/enrollments", wrapper.ListEnrollments, options.OperationMiddlewares["listEnrollments"]...)
 	router.POST(options.BaseURL+"/enrollments", wrapper.CreateEnrollment, options.OperationMiddlewares["createEnrollment"]...)
 	router.DELETE(options.BaseURL+"/enrollments/:id", wrapper.DeleteEnrollment, options.OperationMiddlewares["deleteEnrollment"]...)
+	router.GET(options.BaseURL+"/events/:id/fixture", wrapper.GetEventFixture, options.OperationMiddlewares["getEventFixture"]...)
 	router.POST(options.BaseURL+"/events/:id/replay", wrapper.ReplayEvent, options.OperationMiddlewares["replayEvent"]...)
 	router.POST(options.BaseURL+"/leases/:id/abandon", wrapper.AbandonLease, options.OperationMiddlewares["abandonLease"]...)
 	router.POST(options.BaseURL+"/leases/:id/complete", wrapper.CompleteLease, options.OperationMiddlewares["completeLease"]...)
@@ -5133,6 +5175,109 @@ type DeleteEnrollmentdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DeleteEnrollmentdefaultApplicationProblemPlusJSONResponse) VisitDeleteEnrollmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventFixtureRequestObject struct {
+	Id EventID `json:"id"`
+}
+
+type GetEventFixtureResponseObject interface {
+	VisitGetEventFixtureResponse(w http.ResponseWriter) error
+}
+
+type GetEventFixture200JSONResponse EventFixture
+
+func (response GetEventFixture200JSONResponse) VisitGetEventFixtureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventFixture401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetEventFixture401ApplicationProblemPlusJSONResponse) VisitGetEventFixtureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventFixture403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetEventFixture403ApplicationProblemPlusJSONResponse) VisitGetEventFixtureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventFixture404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetEventFixture404ApplicationProblemPlusJSONResponse) VisitGetEventFixtureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventFixture409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response GetEventFixture409ApplicationProblemPlusJSONResponse) VisitGetEventFixtureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventFixturedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetEventFixturedefaultApplicationProblemPlusJSONResponse) VisitGetEventFixtureResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -7532,6 +7677,9 @@ type StrictServerInterface interface {
 	// Revoke an enrollment
 	// (DELETE /enrollments/{id})
 	DeleteEnrollment(ctx context.Context, request DeleteEnrollmentRequestObject) (DeleteEnrollmentResponseObject, error)
+	// A stored event and its work item as the rules saw it
+	// (GET /events/{id}/fixture)
+	GetEventFixture(ctx context.Context, request GetEventFixtureRequestObject) (GetEventFixtureResponseObject, error)
 	// Replay a stored event through the rules
 	// (POST /events/{id}/replay)
 	ReplayEvent(ctx context.Context, request ReplayEventRequestObject) (ReplayEventResponseObject, error)
@@ -8127,6 +8275,31 @@ func (sh *strictHandler) DeleteEnrollment(ctx echo.Context, id EnrollmentID) err
 		return err
 	} else if validResponse, ok := response.(DeleteEnrollmentResponseObject); ok {
 		return validResponse.VisitDeleteEnrollmentResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetEventFixture operation middleware
+func (sh *strictHandler) GetEventFixture(ctx echo.Context, id EventID) error {
+	var request GetEventFixtureRequestObject
+
+	request.Id = id
+
+	handler := func(ctx echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetEventFixture(ctx.Request().Context(), request.(GetEventFixtureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEventFixture")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetEventFixtureResponseObject); ok {
+		return validResponse.VisitGetEventFixtureResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}

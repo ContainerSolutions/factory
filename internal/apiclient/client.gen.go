@@ -596,7 +596,9 @@ type CatalogPipeline struct {
 	File    *string `json:"file,omitempty"`
 	RuleSet string  `json:"ruleSet"`
 
-	// Rules The effective rules in evaluation order (priority, highest first, then name).
+	// Rules The effective rules, with the rules of the RuleSets whose scope and providers overlap
+	// this one's (`from`), in evaluation order: priority (highest first), then RuleSet name,
+	// then rule name.
 	Rules []PipelineRule `json:"rules"`
 
 	// State The state machine, by key.
@@ -907,6 +909,17 @@ type Event = v1alpha1.Event
 // EventData EventData is the event's payload.
 type EventData = v1alpha1.EventData
 
+// EventFixture A stored event and the work item view the rules evaluated it against.
+type EventFixture struct {
+	// Event Event is a normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
+	Event Event `json:"event"`
+
+	// WorkItem The work item as the rules read it before the event (`internal/rules.WorkItemView`,
+	// a rule fixture's `workitem.json`): `id`, `links`, `state`, `counters`, `reporter`,
+	// the PR observations `pr` and `prs`, `deploy` and `runsBySpec`.
+	WorkItem map[string]interface{} `json:"workItem"`
+}
+
 // EventType EventType is a normalised event type.
 type EventType = v1alpha1.EventType
 
@@ -1172,6 +1185,11 @@ type PipelineRule struct {
 	Except []string          `json:"except,omitempty"`
 	File   *string           `json:"file,omitempty"`
 	Final  bool              `json:"final"`
+
+	// From The RuleSet the rule belongs to, when it is another RuleSet's rule whose scope and
+	// providers overlap this one's: the engine evaluates it on the same work items, in
+	// the same list. Absent for the pipeline's own rules.
+	From *string `json:"from,omitempty"`
 
 	// Gate A final rule with no actions, which only stops the rules after it (closed-gate).
 	Gate bool     `json:"gate"`
@@ -2343,6 +2361,9 @@ type ClientInterface interface {
 	// DeleteEnrollment request
 	DeleteEnrollment(ctx context.Context, id EnrollmentID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetEventFixture request
+	GetEventFixture(ctx context.Context, id EventID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ReplayEvent request
 	ReplayEvent(ctx context.Context, id EventID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2727,6 +2748,18 @@ func (c *Client) CreateEnrollment(ctx context.Context, body CreateEnrollmentJSON
 
 func (c *Client) DeleteEnrollment(ctx context.Context, id EnrollmentID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteEnrollmentRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetEventFixture(ctx context.Context, id EventID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEventFixtureRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -3936,6 +3969,40 @@ func NewDeleteEnrollmentRequest(server string, id EnrollmentID) (*http.Request, 
 	}
 
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetEventFixtureRequest generates requests for GetEventFixture
+func NewGetEventFixtureRequest(server string, id EventID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/events/%s/fixture", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -5209,6 +5276,9 @@ type ClientWithResponsesInterface interface {
 	// DeleteEnrollmentWithResponse request
 	DeleteEnrollmentWithResponse(ctx context.Context, id EnrollmentID, reqEditors ...RequestEditorFn) (*DeleteEnrollmentResponse, error)
 
+	// GetEventFixtureWithResponse request
+	GetEventFixtureWithResponse(ctx context.Context, id EventID, reqEditors ...RequestEditorFn) (*GetEventFixtureResponse, error)
+
 	// ReplayEventWithResponse request
 	ReplayEventWithResponse(ctx context.Context, id EventID, reqEditors ...RequestEditorFn) (*ReplayEventResponse, error)
 
@@ -5957,6 +6027,41 @@ func (r DeleteEnrollmentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DeleteEnrollmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEventFixtureResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *EventFixture
+	ApplicationproblemJSON401     *Unauthorized
+	ApplicationproblemJSON403     *Forbidden
+	ApplicationproblemJSON404     *NotFound
+	ApplicationproblemJSON409     *Conflict
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEventFixtureResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEventFixtureResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEventFixtureResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -6981,6 +7086,15 @@ func (c *ClientWithResponses) DeleteEnrollmentWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseDeleteEnrollmentResponse(rsp)
+}
+
+// GetEventFixtureWithResponse request returning *GetEventFixtureResponse
+func (c *ClientWithResponses) GetEventFixtureWithResponse(ctx context.Context, id EventID, reqEditors ...RequestEditorFn) (*GetEventFixtureResponse, error) {
+	rsp, err := c.GetEventFixture(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEventFixtureResponse(rsp)
 }
 
 // ReplayEventWithResponse request returning *ReplayEventResponse
@@ -8249,6 +8363,67 @@ func ParseDeleteEnrollmentResponse(rsp *http.Response) (*DeleteEnrollmentRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEventFixtureResponse parses an HTTP response from a GetEventFixtureWithResponse call
+func ParseGetEventFixtureResponse(rsp *http.Response) (*GetEventFixtureResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEventFixtureResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EventFixture
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error

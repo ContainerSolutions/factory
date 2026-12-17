@@ -88,6 +88,7 @@ var operations = map[string]access{
 	"dryRunCatalog":        reader,
 	"postCommand":          admin,
 	"replayEvent":          admin,
+	"getEventFixture":      admin,
 	"streamEvents":         reader,
 	"login":                public,
 	"authCallback":         public,

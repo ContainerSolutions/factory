@@ -769,6 +769,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events/{id}/fixture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The event's id (a provider delivery's, `factory/…` or `inject/…`). */
+                id: components["parameters"]["EventID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A stored event and its work item as the rules saw it
+         * @description The stored event and the work item view the rule controller evaluated it against (the
+         *     item's links, state, counters, observations and runs, before the event's decisions):
+         *     a `factory rules test` case's `event.json` and `workitem.json`, which
+         *     `factory rules fixture` writes. The view is recorded when the event is processed, so
+         *     an event processed by an older dispatcher, or for no work item (no rule fires for it),
+         *     answers `409 fixture-not-recorded`. The event's facts carry the provider's text as it
+         *     sent it. A UI session must belong to the `maintainers` Group; the CLI token is a full
+         *     admin.
+         */
+        get: operations["getEventFixture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events/{id}/replay": {
         parameters: {
             query?: never;
@@ -1464,7 +1494,11 @@ export interface components {
             file?: string;
             /** @description The event types the rules listen on, `*` for a wildcard rule, in vocabulary order. */
             events: string[];
-            /** @description The effective rules in evaluation order (priority, highest first, then name). */
+            /**
+             * @description The effective rules, with the rules of the RuleSets whose scope and providers overlap
+             *     this one's (`from`), in evaluation order: priority (highest first), then RuleSet name,
+             *     then rule name.
+             */
             rules: components["schemas"]["PipelineRule"][];
             /** @description The TaskSpecs the rules dispatch or read the runs of, by name. */
             taskSpecs: components["schemas"]["PipelineTaskSpec"][];
@@ -1494,6 +1528,12 @@ export interface components {
             actions: components["schemas"]["PipelineAction"][];
             /** @description Loop caps read from the where (`item.count('<taskSpec>') < max`). */
             caps?: components["schemas"]["PipelineLoopCap"][];
+            /**
+             * @description The RuleSet the rule belongs to, when it is another RuleSet's rule whose scope and
+             *     providers overlap this one's: the engine evaluates it on the same work items, in
+             *     the same list. Absent for the pipeline's own rules.
+             */
+            from?: string;
         };
         /** @description One action of a rule, with the fields a reader needs. */
         PipelineAction: {
@@ -1677,6 +1717,18 @@ export interface components {
             /** @description Redispatch only: direction for the model in this run (markdown, at most 32 KiB), kept as the new task's `spec.guidance` (source `command`, by the actor) and appended to its prompt. A redispatch never carries the old task's guidance over. */
             guidance?: string;
             event?: components["schemas"]["Event"];
+        };
+        /** @description A stored event and the work item view the rules evaluated it against. */
+        EventFixture: {
+            event: components["schemas"]["Event"];
+            /**
+             * @description The work item as the rules read it before the event (`internal/rules.WorkItemView`,
+             *     a rule fixture's `workitem.json`): `id`, `links`, `state`, `counters`, `reporter`,
+             *     the PR observations `pr` and `prs`, `deploy` and `runsBySpec`.
+             */
+            workItem: {
+                [key: string]: unknown;
+            };
         };
         /** @description A replay's outcome. */
         ReplayResult: {
@@ -4138,6 +4190,34 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventFixture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The event's id (a provider delivery's, `factory/…` or `inject/…`). */
+                id: components["parameters"]["EventID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event and the work item view. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFixture"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["Error"];
         };
     };

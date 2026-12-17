@@ -569,6 +569,13 @@ func TestContract(t *testing.T) {
 	}
 	wantProblem(t, "replayEvent", rp.HTTPResponse, rp.Body, http.StatusNotFound, CodeNotFound)
 	sh.check("replayEvent", rp.HTTPResponse, rp.Body, http.StatusNotFound)
+	// event fixtures: a stub until CAT-AC-6, so an admin gets a 501 problem.
+	gef, err := e.c.GetEventFixtureWithResponse(ctx, replayed.ID, bearer(cliToken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, "getEventFixture", gef.HTTPResponse, gef.Body, http.StatusNotImplemented, CodeNotImplemented)
+	sh.check("getEventFixture", gef.HTTPResponse, gef.Body, http.StatusNotImplemented)
 
 	// close, then delete: a leased task refuses the delete until it is forced.
 	cw, err := e.c.CloseWorkItemWithResponse(ctx, workItemID, apiclient.CloseWorkItemRequest{Reason: apiclient.CloseWorkItemRequestReasonDone, Note: ptr("fixed")}, session(gus))
