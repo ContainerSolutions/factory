@@ -137,7 +137,8 @@ func pipelinesMarkdown(ps []catalog.Pipeline, readme bool) string {
 	b.WriteString("Each RuleSet of this catalog as a pipeline: an event starts a rule, a rule dispatches a TaskSpec, the TaskSpec's outcome starts the next rule. ")
 	b.WriteString("Edges come from a static reading of the rules' `where`; one it can't narrow is drawn from *any run* or *any outcome*. ")
 	b.WriteString("Hexagons are final rules (a gate stops every rule after it), `(while x < N)` is a loop cap. ")
-	b.WriteString("Grey, dotted rules belong to another RuleSet whose scope and providers overlap this one's (the rule table's *From*): the engine evaluates them on the same work items, in the same order.")
+	b.WriteString("Grey, dotted rules belong to a base RuleSet, one that selects a gate and whose scope covers this one's (the rule table's *From*): the engine evaluates them on the same work items, in the same order. ")
+	b.WriteString("The other RuleSets whose scope and providers overlap are listed under the drawing, one line each: the engine evaluates their rules too.")
 	if readme {
 		b.WriteString(" See [README.md](README.md#" + readmeAnchor + ").")
 	}
@@ -153,6 +154,17 @@ func pipelinesMarkdown(ps []catalog.Pipeline, readme bool) string {
 		b.WriteString("```mermaid\n")
 		b.WriteString(mermaid(p))
 		b.WriteString("```\n\n")
+		if len(p.AlsoEvaluated) > 0 {
+			var also []string
+			for _, a := range p.AlsoEvaluated {
+				n := fmt.Sprintf("%d rules", a.Rules)
+				if a.Rules == 1 {
+					n = "1 rule"
+				}
+				also = append(also, fmt.Sprintf("`%s` (%s)", a.RuleSet, n))
+			}
+			fmt.Fprintf(&b, "Also evaluated here: %s.\n\n", strings.Join(also, ", "))
+		}
 		b.WriteString("### Rules, in evaluation order\n\n")
 		b.WriteString("| # | Rule | On | Where | Phase | Priority | Actions | From |\n|---|---|---|---|---|---|---|---|\n")
 		for i, r := range p.Rules {

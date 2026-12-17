@@ -122,8 +122,9 @@ func TestPipelinesRoundTrip(t *testing.T) {
 			}},
 			Caps: []catalog.LoopCap{{TaskSpec: "work", Max: 3}}, From: "base",
 		}},
-		TaskSpecs: []catalog.PipelineTaskSpec{{Name: "work", File: "taskspecs/work.yaml", Outcomes: []string{"done"}}},
-		Edges:     []catalog.PipelineEdge{{From: "taskspec:work", To: "rule:r", Kind: catalog.EdgeOutcome, Outcomes: []string{"done"}, Label: "done"}},
+		TaskSpecs:     []catalog.PipelineTaskSpec{{Name: "work", File: "taskspecs/work.yaml", Outcomes: []string{"done"}}},
+		Edges:         []catalog.PipelineEdge{{From: "taskspec:work", To: "rule:r", Kind: catalog.EdgeOutcome, Outcomes: []string{"done"}, Label: "done"}},
+		AlsoEvaluated: []catalog.PipelineAlsoEvaluated{{RuleSet: "flow", Rules: 3}},
 		State: []catalog.PipelineStateKey{{
 			Key: "work", Declared: true, Values: []string{"done"},
 			Writes: []catalog.PipelineStateWrite{{Rule: "r", Value: "=run.outcome", Values: []string{"done"}}},
