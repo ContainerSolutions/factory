@@ -1,0 +1,6 @@
+lisa-selfreview:
+pass 1 (strict): one finding fixed: mergeLines' LCS table grows n*m; a pasted 256 KiB draft could allocate hundreds of MB. Bounded at 4M cells, falling back to the serialized file. No other findings.
+pass 2: no findings.
+
+lisa-design:
+CAT-T1-4 design: the pipeline graph is native SVG with a small layered layout (BFS layers from events, barycenter row order, same-layer arcs, loops below); no Mermaid or graph library. The editor uses `yaml` (eemeli) 2.9.1, a runtime dependency, because the form must change one field and keep the file's comments; js-yaml (already a devDependency) drops comments. Form edits re-serialize the document and then splice only the changed lines into the original text, so the rest of the file keeps its exact formatting; flow sequences in changed lines are written unpadded ([a, b]) to match the catalog. Edit opens from a button above the Rules/RuleSets/TaskSpecs list (for the picked object), New rule on the Rules tab; the object's file comes from getCatalog's refs (file) and GET /catalog/file. Pipelines is the first Catalog tab. Nothing is saved server-side.
