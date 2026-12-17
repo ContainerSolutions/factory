@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/ContainerSolutions/factory/internal/apiclient"
+	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
+	"github.com/ContainerSolutions/factory/internal/catalog"
 )
 
 // TestCatalogFiles: the list holds every prompt and schema of the loaded catalog, sorted; a
@@ -51,14 +53,27 @@ func TestCatalogFiles(t *testing.T) {
 		t.Errorf("schema file %+v", f)
 	}
 
+	obj := e.cat.Sources[catalog.ObjectKey{Kind: v1alpha1.KindRuleSet, Name: "dev-docs-epic"}].File
+	o, err := e.c.GetCatalogFileWithResponse(e.ctx, &apiclient.GetCatalogFileParams{Path: obj}, cli)
+	if err != nil || o.JSON200 == nil {
+		t.Fatalf("get %s: %v %s", obj, err, o.Body)
+	}
+	if f := o.JSON200; f.Kind != apiclient.CatalogFileKindObject || f.Content != string(e.cat.Files[obj]) || !strings.HasPrefix(f.Content, "#") {
+		t.Errorf("object file %+v: want the file as written, its leading comment included", f)
+	}
+
 	for _, tc := range []struct {
 		path   string
 		status int
 	}{
 		{"prompts/nope.md.tmpl", http.StatusNotFound},
 		{"schemas/results/nope.json", http.StatusNotFound},
-		{"taskspecs/implement.yaml", http.StatusBadRequest},
+		{"taskspecs/nope.yaml", http.StatusNotFound},
 		{"prompts/../taskspecs/implement.yaml", http.StatusBadRequest},
+		{"taskspecs/implement.json", http.StatusBadRequest},
+		{"testdata/case/event.yaml", http.StatusBadRequest},
+		{".github/x.yaml", http.StatusBadRequest},
+		{"../taskspecs/implement.yaml", http.StatusBadRequest},
 		{"prompts/../../etc/passwd", http.StatusBadRequest},
 		{"/prompts/implement.md.tmpl", http.StatusBadRequest},
 		{"prompts//implement.md.tmpl", http.StatusBadRequest},

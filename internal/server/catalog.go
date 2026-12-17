@@ -104,7 +104,11 @@ func catalogError(e catalog.Error) gen.CatalogError {
 func catalogRefs(c *catalog.Catalog) []gen.CatalogObjectRef {
 	var out []gen.CatalogObjectRef
 	add := func(kind string, name string, labels map[string]string) {
-		out = append(out, gen.CatalogObjectRef{Kind: gen.CatalogKind(kind), Name: name, Labels: labels})
+		ref := gen.CatalogObjectRef{Kind: gen.CatalogKind(kind), Name: name, Labels: labels}
+		if src, ok := c.Sources[catalog.ObjectKey{Kind: kind, Name: name}]; ok {
+			ref.File, ref.Line = &src.File, &src.Line
+		}
+		out = append(out, ref)
 	}
 	for n, o := range c.Providers {
 		add(v1alpha1.KindProvider, n, o.Metadata.Labels)
