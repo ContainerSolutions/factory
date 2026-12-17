@@ -655,15 +655,69 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get one prompt or schema file of the catalog
+         * Get one prompt, schema or object file of the catalog
          * @description One file of the loaded catalog snapshot, as the catalog holds it: a prompt template
-         *     under `prompts/` (its source, not rendered) or a JSON Schema under `schemas/` (its raw
-         *     bytes). Nothing else is served: `400` for a path outside those two directories, `404`
-         *     for one the catalog doesn't hold.
+         *     under `prompts/` (its source, not rendered), a JSON Schema under `schemas/` (its raw
+         *     bytes), or a YAML file of catalog objects (kind `object`: its raw text, comments
+         *     included, so an editor works on the real file; `getCatalog`'s object refs name each
+         *     object's file). Nothing else is served: `400` for a path that is none of those (a
+         *     file under `testdata/`, a path that isn't clean), `404` for one the catalog doesn't
+         *     hold.
          */
         get: operations["getCatalogFile"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The loaded catalog's pipelines, one per RuleSet
+         * @description Each RuleSet of the loaded catalog as a pipeline: its effective rules in evaluation
+         *     order, the TaskSpecs they dispatch, the edges between them (event → rule, rule →
+         *     TaskSpec, TaskSpec outcome → rule) and its state machine (each state key, its declared
+         *     values, which rules write and read it). Edges come from a static reading of the
+         *     rules' `where`: an edge the reading can't narrow is drawn from any run or any outcome,
+         *     never guessed. Sorted by RuleSet name.
+         */
+        get: operations["listCatalogPipelines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate draft catalog files against the loaded catalog
+         * @description Overlays the draft files on the loaded catalog snapshot (a draft replaces the file at
+         *     its path, or adds one) and validates the result as `factory validate` does. Returns
+         *     the diagnostics and, when the result has no errors, its pipelines. Nothing is stored:
+         *     the dispatcher never writes the catalog, which changes only through git. A draft's
+         *     path is a YAML file of catalog objects (`.yaml` or `.yml`, not under `prompts/`,
+         *     `schemas/` or `testdata/`): `400` otherwise. The body is bounded like any other
+         *     (`413` over it).
+         */
+        post: operations["validateCatalog"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1365,12 +1419,16 @@ export interface components {
             labels?: {
                 [key: string]: string;
             };
+            /** @description The catalog-relative YAML file the object is written in (`getCatalogFile` serves it); an inline rule's is its RuleSet's. */
+            file?: string;
+            /** @description The 1-based line the object starts on in `file`. */
+            line?: number;
         };
         /**
-         * @description `prompt` is a template under `prompts/`; `schema` a JSON Schema under `schemas/`.
+         * @description `prompt` is a template under `prompts/`; `schema` a JSON Schema under `schemas/`; `object` a YAML file of catalog objects.
          * @enum {string}
          */
-        CatalogFileKind: "prompt" | "schema";
+        CatalogFileKind: "prompt" | "schema" | "object";
         /** @description One prompt or schema file of the catalog. */
         CatalogFileRef: {
             /** @description The catalog-relative path, as TaskSpecs reference it. */
@@ -1381,7 +1439,7 @@ export interface components {
         CatalogFileList: {
             items: components["schemas"]["CatalogFileRef"][];
         };
-        /** @description One prompt or schema file, as the catalog holds it. */
+        /** @description One prompt, schema or object file, as the catalog holds it. */
         CatalogFile: {
             path: string;
             kind: components["schemas"]["CatalogFileKind"];
@@ -1389,6 +1447,163 @@ export interface components {
             digest: string;
             /** @description The file's text, unrendered. */
             content: string;
+        };
+        /** @description The loaded catalog's pipelines. */
+        CatalogPipelineList: {
+            /** @description The catalog snapshot the pipelines were read from. */
+            sha: string;
+            items: components["schemas"]["CatalogPipeline"][];
+        };
+        /**
+         * @description One RuleSet as a pipeline. Node ids in `edges` are `event:<type>` (`event:*` for a
+         *     wildcard rule's events), `rule:<name>` and `taskspec:<name>`.
+         */
+        CatalogPipeline: {
+            ruleSet: string;
+            /** @description The RuleSet's catalog-relative file. */
+            file?: string;
+            /** @description The event types the rules listen on, `*` for a wildcard rule, in vocabulary order. */
+            events: string[];
+            /** @description The effective rules in evaluation order (priority, highest first, then name). */
+            rules: components["schemas"]["PipelineRule"][];
+            /** @description The TaskSpecs the rules dispatch or read the runs of, by name. */
+            taskSpecs: components["schemas"]["PipelineTaskSpec"][];
+            edges: components["schemas"]["PipelineEdge"][];
+            /** @description The state machine, by key. */
+            state: components["schemas"]["PipelineStateKey"][];
+        };
+        /** @description One effective rule of a pipeline, after params merge and substitution. */
+        PipelineRule: {
+            name: string;
+            /** @description The rule's `pack` label. */
+            pack?: string;
+            file?: string;
+            line?: number;
+            on: string[];
+            except?: string[];
+            /** @description The where as written. */
+            where?: string;
+            priority: number;
+            final: boolean;
+            /** @description A final rule with no actions, which only stops the rules after it (closed-gate). */
+            gate: boolean;
+            /** @description The params after the RuleSet's defaults and overrides. */
+            params?: {
+                [key: string]: unknown;
+            };
+            actions: components["schemas"]["PipelineAction"][];
+            /** @description Loop caps read from the where (`item.count('<taskSpec>') < max`). */
+            caps?: components["schemas"]["PipelineLoopCap"][];
+        };
+        /** @description One action of a rule, with the fields a reader needs. */
+        PipelineAction: {
+            /** @description The action's member (dispatch, set, notify, cancel, effect, …). */
+            type: string;
+            /** @description The action in one line, e.g. `dispatch implement (mode new, target pr)`. */
+            summary: string;
+            taskSpec?: string;
+            queue?: string;
+            inputs?: {
+                [key: string]: unknown;
+            };
+            /** @description The keys a set action writes and their values (`=CEL` strings as written). */
+            set?: {
+                [key: string]: unknown;
+            };
+            template?: string;
+            op?: string;
+        };
+        /** @description The rule fires only while the work item has fewer than `max` runs of `taskSpec`. */
+        PipelineLoopCap: {
+            taskSpec: string;
+            max: number;
+        };
+        /** @description A TaskSpec of a pipeline and its declared outcomes. */
+        PipelineTaskSpec: {
+            name: string;
+            file?: string;
+            outcomes: string[];
+        };
+        /**
+         * @description One edge: `trigger` (event → rule), `dispatch` (rule → TaskSpec) or `outcome`
+         *     (TaskSpec → a rule whose where reads that TaskSpec's runs).
+         */
+        PipelineEdge: {
+            from: string;
+            to: string;
+            /** @enum {string} */
+            kind: "trigger" | "dispatch" | "outcome";
+            /** @description An outcome edge's outcomes; empty means any outcome of the TaskSpec. */
+            outcomes?: string[];
+            /** @description The edge in words, e.g. `changes-requested (while docs-review < 3)` or `any run`. */
+            label: string;
+        };
+        /** @description One state key of a pipeline's work items. */
+        PipelineStateKey: {
+            key: string;
+            /** @description The key is in the RuleSet's `stateKeys`. */
+            declared: boolean;
+            /** @description The RuleSet's `stateValues` for the key; empty when unconstrained. */
+            values: string[];
+            writes: components["schemas"]["PipelineStateWrite"][];
+            reads: components["schemas"]["PipelineStateRead"][];
+        };
+        /** @description A rule's set of the key. */
+        PipelineStateWrite: {
+            rule: string;
+            /** @description The value as written (a literal, or `=CEL`). */
+            value: string;
+            /** @description The values the write can produce, when the reading knows them (a literal, or the outcomes of the run it records). */
+            values?: string[];
+        };
+        /** @description A comparison of the key in a rule's where. */
+        PipelineStateRead: {
+            rule: string;
+            /** @enum {string} */
+            op: "==" | "!=" | "in" | "has" | "!has";
+            values?: string[];
+        };
+        /** @description One validation diagnostic, as `factory validate` reports it. */
+        CatalogDiagnostic: {
+            /** @description The stable code, e.g. `CAT1002`. */
+            code: string;
+            /** @enum {string} */
+            severity: "error" | "warning";
+            /** @description The message, starting with the field path when there is one. */
+            message: string;
+            file?: string;
+            line?: number;
+            /** @description The field path within the object, e.g. `spec.actions[0].set.review`. */
+            field?: string;
+            object?: components["schemas"]["CatalogDiagnosticObject"];
+        };
+        /** @description The object a diagnostic is about. */
+        CatalogDiagnosticObject: {
+            kind: string;
+            name: string;
+        };
+        /** @description A draft of one catalog file. */
+        CatalogDraft: {
+            /** @description The file's catalog-relative path, e.g. `rules/docs-epic/build-single.yaml`. */
+            path: string;
+            /** @description The whole file's text. */
+            yaml: string;
+        };
+        /** @description Draft files to validate against the loaded catalog. */
+        CatalogValidateRequest: {
+            documents: components["schemas"]["CatalogDraft"][];
+        };
+        /** @description The validation of the loaded catalog with the drafts overlaid. */
+        CatalogValidation: {
+            /** @description The loaded snapshot the drafts were overlaid on. */
+            sha: string;
+            /** @description No errors (warnings allowed). */
+            valid: boolean;
+            errors: number;
+            warnings: number;
+            diagnostics: components["schemas"]["CatalogDiagnostic"][];
+            /** @description The resulting catalog's pipelines; empty when it has errors. */
+            pipelines: components["schemas"]["CatalogPipeline"][];
         };
         /** @description An event to evaluate, optionally against an existing work item. */
         DryRunRequest: {
@@ -2374,6 +2589,15 @@ export interface components {
             budget?: components["schemas"]["Budget"];
             /** @description StateKeys, when declared, are the only keys `set` may write. */
             stateKeys?: string[];
+            /**
+             * @description StateValues are the values a state key may hold, by key: `set` literals and where
+             *     comparisons (item.state.<key> == '<value>') must use one of them. A key without
+             *     declared values is unconstrained. With stateKeys declared, every key here is one of
+             *     them.
+             */
+            stateValues?: {
+                [key: string]: string[];
+            };
             /** @description InlineRules are rules defined in the RuleSet itself, selected implicitly. */
             inlineRules?: components["schemas"]["InlineRule"][];
         };
@@ -2381,7 +2605,19 @@ export interface components {
         RuleSpec: {
             ruleSet?: string;
             providerSelector?: components["schemas"]["LabelSelector"];
-            on: components["schemas"]["EventType"][];
+            /**
+             * @description On are the event types the rule listens on. ["*"] (AnyEvent, alone) is every event type
+             *     some other rule of the catalog listens on, minus Except: a gate such as closed-gate
+             *     covers new event types without a hand-kept list. A wildcard rule is a candidate only
+             *     alongside a rule that names the event type, so it never makes an event worth
+             *     evaluating on its own.
+             */
+            on: (components["schemas"]["EventType"] | "*")[];
+            /**
+             * @description Except are the event types a wildcard rule (on: ["*"]) does not listen on; only with
+             *     on: ["*"].
+             */
+            except?: components["schemas"]["EventType"][];
             /** @description Where is CEL over event, actor, item, run, approval, provider, params, now. */
             where?: string;
             params?: {
@@ -3768,7 +4004,7 @@ export interface operations {
     getCatalogFile: {
         parameters: {
             query: {
-                /** @description The file's catalog-relative path, e.g. `prompts/implement.md.tmpl`. */
+                /** @description The file's catalog-relative path, e.g. `prompts/implement.md.tmpl` or `rules/shared/closed-gate.yaml`. */
                 path: string;
             };
             header?: never;
@@ -3789,6 +4025,59 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCatalogPipelines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pipelines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPipelineList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Error"];
+        };
+    };
+    validateCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The draft files. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description The validation of the catalog with the drafts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogValidation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            413: components["responses"]["PayloadTooLarge"];
+            503: components["responses"]["ServiceUnavailable"];
             default: components["responses"]["Error"];
         };
     };

@@ -109,3 +109,28 @@ func TestEffectOpSide(t *testing.T) {
 		t.Errorf("%d ops (%d git), contracts.md lists 22 (3 git)", n, git)
 	}
 }
+
+func TestRuleSpecListensOn(t *testing.T) {
+	gate := RuleSpec{On: []EventType{AnyEvent}, Except: []EventType{EventIssueReopened, EventPRReopened}}
+	tests := []struct {
+		name string
+		spec RuleSpec
+		t    EventType
+		want bool
+	}{
+		{"listed", RuleSpec{On: []EventType{EventIssueOpened}}, EventIssueOpened, true},
+		{"not listed", RuleSpec{On: []EventType{EventIssueOpened}}, EventIssueClosed, false},
+		{"except ignored without wildcard", RuleSpec{On: []EventType{EventIssueOpened}, Except: []EventType{EventIssueOpened}}, EventIssueOpened, true},
+		{"wildcard", gate, EventFactoryRunCompleted, true},
+		{"wildcard except", gate, EventPRReopened, false},
+		{"never the wildcard itself", gate, AnyEvent, false},
+	}
+	for _, tt := range tests {
+		if got := tt.spec.ListensOn(tt.t); got != tt.want {
+			t.Errorf("%s: ListensOn(%s) = %v, want %v", tt.name, tt.t, got, tt.want)
+		}
+	}
+	if !gate.Wildcard() || (&RuleSpec{On: []EventType{EventIssueOpened}}).Wildcard() {
+		t.Error("Wildcard")
+	}
+}

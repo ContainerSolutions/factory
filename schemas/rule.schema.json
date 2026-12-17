@@ -480,6 +480,21 @@
         },
         "on": {
           "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/EventType"
+              },
+              {
+                "type": "string",
+                "const": "*",
+                "description": "every event type, minus except"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "except": {
+          "items": {
             "$ref": "#/$defs/EventType"
           },
           "type": "array"
