@@ -178,23 +178,31 @@ func readStep(fsys fs.FS, dir string) (ScenarioStep, error) {
 // and its evaluation; it stops when fn returns false. Between steps the state is the
 // evaluation's StateAfter (the sets the rails allowed, as the engine applies them), and each
 // allowed or deferred dispatch counts a run of its TaskSpec (item.count) and waits for a
-// run.json step to complete it. Links and observations stay as workitem.json has them.
+// run.json step to complete it; that step's run joins item.runs before it is evaluated, as the
+// dispatcher's view holds every ended run, the one completing included. Links and
+// observations stay as workitem.json has them.
 func (s Scenario) Walk(ctx context.Context, c *catalog.Catalog, fn func(Fixture, Evaluation) bool) error {
 	wi := s.WorkItem
-	wi.State, wi.Counters = maps.Clone(wi.State), maps.Clone(wi.Counters)
+	wi.State, wi.Counters, wi.RunsBySpec = maps.Clone(wi.State), maps.Clone(wi.Counters), maps.Clone(wi.RunsBySpec)
 	var pending []Dispatch
 	var last time.Time
 	for _, st := range s.Steps {
-		f := Fixture{Name: path.Join(s.Name, ScenarioSteps, st.Name), WorkItem: wi, Rails: st.Rails, Expected: st.Expected}
+		name := path.Join(s.Name, ScenarioSteps, st.Name)
+		var event v1alpha1.Event
 		if st.Event != nil {
-			f.Event = *st.Event
+			event = *st.Event
 		} else {
-			ev, rest, err := runEvent(f.Name, wi.ID, *st.Run, pending, last.Add(time.Minute))
+			ev, run, rest, err := runEvent(name, wi.ID, *st.Run, pending, last.Add(time.Minute))
 			if err != nil {
 				return err
 			}
-			f.Event, pending = ev, rest
+			event, pending = ev, rest
+			if wi.RunsBySpec == nil {
+				wi.RunsBySpec = map[string][]RunSummary{}
+			}
+			wi.RunsBySpec[run.Spec] = append(slices.Clone(wi.RunsBySpec[run.Spec]), run)
 		}
+		f := Fixture{Name: name, Event: event, WorkItem: wi, Rails: st.Rails, Expected: st.Expected}
 		last = f.Event.Time
 		ev, err := f.Evaluate(ctx, c)
 		if err != nil {
@@ -220,8 +228,8 @@ func (s Scenario) Walk(ctx context.Context, c *catalog.Catalog, fn func(Fixture,
 
 // runEvent is a run.json step's factory.run.completed event: the latest waiting dispatch of the
 // run's TaskSpec (the only one waiting when it names none) completes with the outcome. It
-// returns the dispatches still waiting.
-func runEvent(name, workItem string, run StepRun, pending []Dispatch, at time.Time) (v1alpha1.Event, []Dispatch, error) {
+// returns the run's summary too, and the dispatches still waiting.
+func runEvent(name, workItem string, run StepRun, pending []Dispatch, at time.Time) (v1alpha1.Event, RunSummary, []Dispatch, error) {
 	i := -1
 	for j := len(pending) - 1; j >= 0; j-- {
 		if run.Spec == "" || pending[j].TaskSpec == run.Spec {
@@ -231,16 +239,17 @@ func runEvent(name, workItem string, run StepRun, pending []Dispatch, at time.Ti
 	}
 	switch {
 	case run.Spec == "" && len(pending) != 1:
-		return v1alpha1.Event{}, nil, fmt.Errorf("rules: step %s: %d dispatches wait for a run: name its spec in %s", name, len(pending), StepRunFile)
+		return v1alpha1.Event{}, RunSummary{}, nil, fmt.Errorf("rules: step %s: %d dispatches wait for a run: name its spec in %s", name, len(pending), StepRunFile)
 	case i < 0:
-		return v1alpha1.Event{}, nil, fmt.Errorf("rules: step %s: no step before dispatched %s", name, run.Spec)
+		return v1alpha1.Event{}, RunSummary{}, nil, fmt.Errorf("rules: step %s: no step before dispatched %s", name, run.Spec)
 	}
 	d := pending[i]
 	inputs := d.Inputs
 	if inputs == nil {
 		inputs = map[string]any{}
 	}
-	r := map[string]any{"id": "run-" + path.Base(name), "spec": d.TaskSpec, "outcome": run.Outcome, "status": "done", "inputs": inputs}
+	sum := RunSummary{ID: "run-" + path.Base(name), Spec: d.TaskSpec, Outcome: run.Outcome, Status: "done", Inputs: inputs, Result: run.Result}
+	r := map[string]any{"id": sum.ID, "spec": sum.Spec, "outcome": sum.Outcome, "status": sum.Status, "inputs": inputs}
 	if run.Result != nil {
 		r["result"] = run.Result
 	}
@@ -253,11 +262,11 @@ func runEvent(name, workItem string, run StepRun, pending []Dispatch, at time.Ti
 	// Through JSON, so the facts have the types an event.json decodes to.
 	b, err := json.Marshal(ev)
 	if err != nil {
-		return v1alpha1.Event{}, nil, fmt.Errorf("rules: step %s: %w", name, err)
+		return v1alpha1.Event{}, RunSummary{}, nil, fmt.Errorf("rules: step %s: %w", name, err)
 	}
 	var out v1alpha1.Event
 	if err := json.NewDecoder(bytes.NewReader(b)).Decode(&out); err != nil {
-		return v1alpha1.Event{}, nil, fmt.Errorf("rules: step %s: %w", name, err)
+		return v1alpha1.Event{}, RunSummary{}, nil, fmt.Errorf("rules: step %s: %w", name, err)
 	}
-	return out, slices.Delete(slices.Clone(pending), i, i+1), nil
+	return out, sum, slices.Delete(slices.Clone(pending), i, i+1), nil
 }
