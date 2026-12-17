@@ -113,6 +113,13 @@ export const operations: readonly MockOperation[] = [
     contentType: 'application/json',
   },
   {
+    id: 'getCatalogReference',
+    method: 'get',
+    path: '/api/v1/catalog/reference',
+    status: 200,
+    contentType: 'application/json',
+  },
+  {
     id: 'validateCatalog',
     method: 'post',
     path: '/api/v1/catalog/validate',

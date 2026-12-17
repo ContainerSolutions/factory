@@ -166,6 +166,48 @@ func (e CatalogKind) Valid() bool {
 	}
 }
 
+// Defines values for CatalogReferenceCodeSeverities.
+const (
+	CatalogReferenceCodeSeveritiesError   CatalogReferenceCodeSeverities = "error"
+	CatalogReferenceCodeSeveritiesWarning CatalogReferenceCodeSeverities = "warning"
+)
+
+// Valid indicates whether the value is a known member of the CatalogReferenceCodeSeverities enum.
+func (e CatalogReferenceCodeSeverities) Valid() bool {
+	switch e {
+	case CatalogReferenceCodeSeveritiesError:
+		return true
+	case CatalogReferenceCodeSeveritiesWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CatalogReferencePhaseName.
+const (
+	CatalogReferencePhaseNameAct    CatalogReferencePhaseName = "act"
+	CatalogReferencePhaseNameGate   CatalogReferencePhaseName = "gate"
+	CatalogReferencePhaseNameNotify CatalogReferencePhaseName = "notify"
+	CatalogReferencePhaseNameRecord CatalogReferencePhaseName = "record"
+)
+
+// Valid indicates whether the value is a known member of the CatalogReferencePhaseName enum.
+func (e CatalogReferencePhaseName) Valid() bool {
+	switch e {
+	case CatalogReferencePhaseNameAct:
+		return true
+	case CatalogReferencePhaseNameGate:
+		return true
+	case CatalogReferencePhaseNameNotify:
+		return true
+	case CatalogReferencePhaseNameRecord:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CatalogSummaryStatus.
 const (
 	CatalogSummaryStatusError   CatalogSummaryStatus = "error"
@@ -648,6 +690,128 @@ type CatalogPipelineList struct {
 	Sha string `json:"sha"`
 }
 
+// CatalogReference The catalog language (getCatalogReference): its kinds, rule phases, CEL environment
+// and validation codes, as the serving binary knows them.
+type CatalogReference struct {
+	// Cel The CEL environment of a rule's `where`, its `vars` and its `"="` values.
+	Cel CatalogReferenceCEL `json:"cel"`
+
+	// Codes Every validation diagnostic code, sorted by code.
+	Codes []CatalogReferenceCode `json:"codes"`
+
+	// Kinds Every config kind, in the catalog's kind order.
+	Kinds []CatalogReferenceKind `json:"kinds"`
+
+	// Phases The rule phases, in evaluation order.
+	Phases []CatalogReferencePhase `json:"phases"`
+}
+
+// CatalogReferenceCEL The CEL environment of a rule's `where`, its `vars` and its `"="` values.
+type CatalogReferenceCEL struct {
+	// Functions The functions and macros, custom and standard, sorted by name.
+	Functions []CatalogReferenceCELFunction `json:"functions"`
+	Variables []CatalogReferenceCELVariable `json:"variables"`
+}
+
+// CatalogReferenceCELFunction One function or macro.
+type CatalogReferenceCELFunction struct {
+	Description string `json:"description"`
+
+	// Name e.g. `glob` or `item.count`.
+	Name string `json:"name"`
+
+	// Signatures Its overloads, e.g. `glob(string, string) -> bool`.
+	Signatures []string `json:"signatures"`
+}
+
+// CatalogReferenceCELVariable One variable of the environment.
+type CatalogReferenceCELVariable struct {
+	Description string `json:"description"`
+
+	// Fields The selections the validator knows (`event.release.tag`), sorted; `[]` is a list's
+	// item. A selection into an open map (`item.state.<key>`, `params.<name>`) is any key.
+	Fields []string `json:"fields"`
+
+	// Name e.g. `event` or `item`.
+	Name string `json:"name"`
+
+	// Type Its CEL type, e.g. `map(string, dyn)` or `timestamp`.
+	Type string `json:"type"`
+}
+
+// CatalogReferenceCode One validation diagnostic code.
+type CatalogReferenceCode struct {
+	// Code e.g. `CAT200`.
+	Code string `json:"code"`
+
+	// Fix How to fix it.
+	Fix string `json:"fix"`
+
+	// Phase The validation phase that reports it, e.g. `references`.
+	Phase string `json:"phase"`
+
+	// Severities Whether it is an error, a warning, or either depending on the case.
+	Severities []CatalogReferenceCodeSeverities `json:"severities"`
+
+	// Summary What it means.
+	Summary string `json:"summary"`
+}
+
+// CatalogReferenceCodeSeverities defines model for CatalogReferenceCode.Severities.
+type CatalogReferenceCodeSeverities string
+
+// CatalogReferenceField One field of a kind.
+type CatalogReferenceField struct {
+	// Default The value an absent field takes, when the schema says.
+	Default     interface{} `json:"default,omitempty"`
+	Description string      `json:"description"`
+
+	// Enum The values it may take, when the schema lists them.
+	Enum []string `json:"enum,omitempty"`
+
+	// Path The field's path from the document's root, e.g. `spec.actions[].dispatch.taskSpec`:
+	// `[]` is any item of a list, `*` any key of a map (`spec.inputs.*.type`).
+	Path string `json:"path"`
+
+	// Required Whether it must be set when its parent is.
+	Required bool `json:"required"`
+
+	// Type Its JSON type (string, integer, number, boolean, object, array), or the
+	// alternatives it takes, joined by ` | ` (e.g. `string | object`).
+	Type string `json:"type"`
+}
+
+// CatalogReferenceKind One config kind and its fields.
+type CatalogReferenceKind struct {
+	Description string `json:"description"`
+
+	// Fields Every field, depth first in the schema's order.
+	Fields []CatalogReferenceField `json:"fields"`
+
+	// Kind A config kind.
+	Kind CatalogKind `json:"kind"`
+}
+
+// CatalogReferencePhase A rule phase and its band of priorities.
+type CatalogReferencePhase struct {
+	// Band The band's priorities, e.g. `100 to 999` or `1000 and above`.
+	Band string `json:"band"`
+
+	// Default The priority of a rule with this phase and no priority.
+	Default     int    `json:"default"`
+	Description string `json:"description"`
+
+	// Max The band's highest priority; absent when it has none.
+	Max *int `json:"max,omitempty"`
+
+	// Min The band's lowest priority; absent when it has none.
+	Min  *int                      `json:"min,omitempty"`
+	Name CatalogReferencePhaseName `json:"name"`
+}
+
+// CatalogReferencePhaseName defines model for CatalogReferencePhase.Name.
+type CatalogReferencePhaseName string
+
 // CatalogSummary The loaded catalog.
 type CatalogSummary struct {
 	Errors   []CatalogError     `json:"errors,omitempty"`
@@ -772,6 +936,11 @@ type DispatchAction = v1alpha1.DispatchAction
 
 // DryRunRequest An event to evaluate, optionally against an existing work item.
 type DryRunRequest struct {
+	// Drafts Draft files to evaluate the event with, overlaid on the loaded catalog as
+	// `validateCatalog` overlays its `documents` (the same paths are refused). Absent or
+	// empty: the loaded catalog as it is.
+	Drafts []CatalogDraft `json:"drafts,omitempty"`
+
 	// Event A normalised provider event, shaped as a CloudEvent: its identity is (Source = provider instance or "factory", Type).
 	Event Event `json:"event"`
 
@@ -2418,6 +2587,9 @@ type ClientInterface interface {
 	// ListCatalogPipelines request
 	ListCatalogPipelines(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetCatalogReference request
+	GetCatalogReference(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ValidateCatalogWithBody request with any body
 	ValidateCatalogWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -2721,6 +2893,18 @@ func (c *Client) ListCatalogFiles(ctx context.Context, reqEditors ...RequestEdit
 
 func (c *Client) ListCatalogPipelines(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListCatalogPipelinesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetCatalogReference(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCatalogReferenceRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -3779,6 +3963,33 @@ func NewListCatalogPipelinesRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := fmt.Sprintf("/catalog/pipelines")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetCatalogReferenceRequest generates requests for GetCatalogReference
+func NewGetCatalogReferenceRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/catalog/reference")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5333,6 +5544,9 @@ type ClientWithResponsesInterface interface {
 	// ListCatalogPipelinesWithResponse request
 	ListCatalogPipelinesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListCatalogPipelinesResponse, error)
 
+	// GetCatalogReferenceWithResponse request
+	GetCatalogReferenceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetCatalogReferenceResponse, error)
+
 	// ValidateCatalogWithBodyWithResponse request with any body
 	ValidateCatalogWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ValidateCatalogResponse, error)
 
@@ -5781,6 +5995,7 @@ type DryRunCatalogResponse struct {
 	ApplicationproblemJSON400     *BadRequest
 	ApplicationproblemJSON401     *Unauthorized
 	ApplicationproblemJSON404     *NotFound
+	ApplicationproblemJSON413     *PayloadTooLarge
 	ApplicationproblemJSONDefault *Error
 }
 
@@ -5901,6 +6116,38 @@ func (r ListCatalogPipelinesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListCatalogPipelinesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetCatalogReferenceResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *CatalogReference
+	ApplicationproblemJSON401     *Unauthorized
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCatalogReferenceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCatalogReferenceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetCatalogReferenceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -7091,6 +7338,15 @@ func (c *ClientWithResponses) ListCatalogPipelinesWithResponse(ctx context.Conte
 	return ParseListCatalogPipelinesResponse(rsp)
 }
 
+// GetCatalogReferenceWithResponse request returning *GetCatalogReferenceResponse
+func (c *ClientWithResponses) GetCatalogReferenceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetCatalogReferenceResponse, error) {
+	rsp, err := c.GetCatalogReference(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCatalogReferenceResponse(rsp)
+}
+
 // ValidateCatalogWithBodyWithResponse request with arbitrary body returning *ValidateCatalogResponse
 func (c *ClientWithResponses) ValidateCatalogWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ValidateCatalogResponse, error) {
 	rsp, err := c.ValidateCatalogWithBody(ctx, contentType, body, reqEditors...)
@@ -7959,6 +8215,13 @@ func ParseDryRunCatalogResponse(rsp *http.Response) (*DryRunCatalogResponse, err
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -8099,6 +8362,46 @@ func ParseListCatalogPipelinesResponse(rsp *http.Response) (*ListCatalogPipeline
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetCatalogReferenceResponse parses an HTTP response from a GetCatalogReferenceWithResponse call
+func ParseGetCatalogReferenceResponse(rsp *http.Response) (*GetCatalogReferenceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCatalogReferenceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CatalogReference
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Error
