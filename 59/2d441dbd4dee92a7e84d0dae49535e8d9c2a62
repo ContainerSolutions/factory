@@ -4,3 +4,7 @@ lisa-design:
 - The effective cap is logged in the existing "factory serve starting" line (runCap key) rather than a separate line: one startup log carries the config.
 - Rail semantics unchanged: the cap still counts every task the item ever had (lifetime), and sets still apply when a dispatch is suppressed (per-action design).
 - Deploy kit (deploy/aws) not changed here: it needs a release with the flag first.
+
+lisa-selfreview:
+pass 1: CORE-DUP-001 (nit) cmd/factory/serve.go parseServeConfig parsed FACTORY_RUN_CAP twice (default and validation); fixed: parsed once into runCapEnvOK.
+pass 2: approve, no findings. Local golangci-lint 2.15 (go1.27) flags 5 issues in untouched files (internal/agent/*, internal/scheduler/lease.go); TestBaseScriptRuns needs Linux /etc/os-release: environment, not this change.
