@@ -162,6 +162,11 @@ export function writeValue(text: string, next: unknown): string {
   const doc = parseDocument(text.trim() ? text : 'null');
   if (doc.errors.length) return flowYaml(next);
   doc.contents = reconcile(doc, doc.contents, next) as typeof doc.contents;
+  // A new list of maps is a block list, one item a line (`- dispatch: { … }`).
+  if (!text.trim() && isSeq(doc.contents) && doc.contents.items.length) {
+    doc.contents.flow = false;
+    for (const n of doc.contents.items) if (isYamlMap(n)) n.flow = false;
+  }
   return asWritten(text, doc.toString({ lineWidth: 0 }));
 }
 
@@ -439,4 +444,104 @@ export function mapYaml(
     y.ok && isMap(y.value) ? y.value : {},
   );
   return Object.keys(m).length ? writeValue(was, m) : '';
+}
+
+/** The action types the actions builder shows as cards; any other is YAML on its card. */
+export const CARD_TYPES = ['dispatch', 'set', 'cancel'] as const;
+
+/**
+ * One card of a rule's actions: one action, its type and its fields; consecutive cancels as
+ * one card with their TaskSpecs (`cancel: { taskSpec }` each, as close-on-primary-closed
+ * writes them); or an action the cards can't show, as YAML (`yaml`, with why).
+ */
+export interface ActionCard {
+  type: string;
+  fields: Record<string, unknown>;
+  /** A cancel card's TaskSpecs. */
+  specs?: string[];
+  /** An action the card can't show as fields: its YAML, and why. */
+  yaml?: string;
+  why?: string;
+  /** A YAML card's action as a value: written back as is. */
+  raw?: unknown;
+}
+
+/**
+ * Reads a rule's actions as cards. `known` are each type's fields as the catalog reference
+ * lists them (`spec.actions[].<type>.<field>`); set takes any key (its state keys). An action with another type, or a field the reference doesn't
+ * list, is a YAML card.
+ */
+export function readActions(
+  text: string,
+  known: Record<string, string[]>,
+): Read<ActionCard[]> {
+  const y = readYaml(text);
+  if (!y.ok) return y;
+  if (y.value === undefined || y.value === null) return { ok: true, value: [] };
+  if (!Array.isArray(y.value)) return { ok: false, reason: 'not a list' };
+  const out: ActionCard[] = [];
+  for (const item of y.value) {
+    const keys = isMap(item) ? Object.keys(item) : [];
+    const type = keys[0] ?? '';
+    const fields = isMap(item) ? item[type] : undefined;
+    let why = '';
+    if (keys.length !== 1 || !isMap(fields)) why = 'not one action';
+    else if (!(CARD_TYPES as readonly string[]).includes(type))
+      why = `${type} has no card`;
+    else if (type !== 'set') {
+      const more = extra(fields, known[type] ?? []);
+      if (more.length) why = `${more.join(', ')} isn't a ${type} field`;
+    }
+    if (why) {
+      out.push({
+        type: type || 'action',
+        fields: {},
+        yaml: actionYaml(item),
+        why,
+        raw: item,
+      });
+      continue;
+    }
+    const f = fields as Record<string, unknown>;
+    const prev = out[out.length - 1];
+    if (
+      type === 'cancel' &&
+      typeof f.taskSpec === 'string' &&
+      extra(f, ['taskSpec']).length === 0
+    ) {
+      if (prev?.specs && !prev.yaml) prev.specs.push(f.taskSpec);
+      else out.push({ type, fields: {}, specs: [f.taskSpec] });
+      continue;
+    }
+    out.push({ type, fields: f });
+  }
+  return { ok: true, value: out };
+}
+
+/** One action as the catalog writes it: `dispatch: { taskSpec: review, queue: default }`. */
+export function actionYaml(action: unknown): string {
+  const [k, v] = isMap(action) ? Object.entries(action) : [];
+  return isMap(action) && k && !v
+    ? `${k[0]}: ${flowYaml(k[1])}`
+    : flowYaml(action);
+}
+
+/** The cards as the actions they stand for, in order: a cancel card is one action per TaskSpec. */
+export function actionsValue(cards: readonly ActionCard[]): unknown[] {
+  return cards.flatMap((c) =>
+    c.yaml !== undefined
+      ? [c.raw]
+      : c.specs
+        ? c.specs.map((s) => ({ cancel: { taskSpec: s } }))
+        : [{ [c.type]: c.fields }],
+  );
+}
+
+/**
+ * The cards as the actions field's YAML, written over `was` in place (writeValue): an action
+ * no card changed keeps its node, comments and layout; moved or removed actions take their
+ * comments along. No cards is `[]` (the loader requires actions).
+ */
+export function actionsYaml(cards: readonly ActionCard[], was = ''): string {
+  return writeValue(was, actionsValue(cards));
 }

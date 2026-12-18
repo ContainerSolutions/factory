@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  actionsYaml,
   flowYaml,
+  readActions,
   mapRows,
   mapYaml,
   readMap,
@@ -215,5 +217,46 @@ describe('rows', () => {
     ).toBe(
       'repoKind: ui     # the docs repo\nchecks: [rules]   # what review runs',
     );
+  });
+});
+
+describe('action cards', () => {
+  const known = {
+    dispatch: ['taskSpec', 'queue', 'inputs', 'harness'],
+    notify: ['template', 'to'],
+    cancel: ['taskSpec'],
+  };
+
+  it('reads actions as cards, consecutive cancels as one, and writes them back', () => {
+    const text = [
+      '- dispatch: { taskSpec: review, queue: default, inputs: { mode: "{{ params.mode }}" } }',
+      '- set: { lifecycle: closed, rounds: 2 }',
+      '- cancel: { taskSpec: implement }',
+      '- cancel: { taskSpec: review }',
+      '- link: { from: event.object }',
+      '- dispatch: { taskSpec: x, queue: q, nope: 1 }',
+    ].join('\n');
+    const r = readActions(text, known);
+    expect(r.ok && r.value.map((c) => [c.type, c.specs, c.why])).toEqual([
+      ['dispatch', undefined, undefined],
+      ['set', undefined, undefined],
+      ['cancel', ['implement', 'review'], undefined],
+      ['link', undefined, 'link has no card'],
+      ['dispatch', undefined, "nope isn't a dispatch field"],
+    ]);
+    expect(actionsYaml(r.ok ? r.value : [])).toBe(
+      [
+        '- dispatch: { taskSpec: review, queue: default, inputs: { mode: "{{ params.mode }}" } }',
+        '- set: { lifecycle: closed, rounds: 2 }',
+        '- cancel: { taskSpec: implement }',
+        '- cancel: { taskSpec: review }',
+        '- link: { from: event.object }',
+        '- dispatch: { taskSpec: x, queue: q, nope: 1 }',
+      ].join('\n'),
+    );
+    expect(readActions('{ a: 1 }', known)).toEqual({
+      ok: false,
+      reason: 'not a list',
+    });
   });
 });

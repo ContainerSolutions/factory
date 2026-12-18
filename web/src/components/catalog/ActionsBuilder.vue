@@ -1,0 +1,323 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import InputText from '@/volt/InputText.vue';
+import Select from '@/volt/Select.vue';
+import Textarea from '@/volt/Textarea.vue';
+import BuilderFrame from './BuilderFrame.vue';
+import KVRows from './KVRows.vue';
+import {
+  actionsYaml,
+  actionYaml,
+  CARD_TYPES,
+  readActions,
+  mapRows,
+  readYaml,
+  rowsMap,
+  rowText,
+  rowValue,
+  type ActionCard,
+} from './builders';
+import { appendAction, type Names } from './pickers';
+import type { Reference } from './reference';
+
+/**
+ * A rule's `spec.actions` as cards, one per action, in order: add, remove, move up or down.
+ * Dispatch: TaskSpec and Queue pickers, inputs as rows, its other fields as YAML values. Set:
+ * state keys and values (from the RuleSets' stateKeys and stateValues) or `=CEL`. Cancel:
+ * TaskSpecs (one cancel action each). The fields each type has come from the catalog reference; an
+ * action of another type, or with a field the reference doesn't list, is YAML on its own card.
+ * Each card's "?" opens its reference entry.
+ */
+const props = defineProps<{
+  yaml: string;
+  inputId: string;
+  disabled?: boolean;
+  names: Names;
+  state: { keys: string[]; values: Record<string, string[]> };
+  /** A TaskSpec's declared inputs, by name. */
+  inputsOf: (taskSpec: string) => string[];
+  reference: Reference | null;
+  /** The Reference tab at a field path (a link). */
+  refHref: (path: string) => string;
+}>();
+const emit = defineEmits<{ 'update:yaml': [text: string] }>();
+
+const ruleFields = computed(
+  () => props.reference?.kinds.find((k) => k.kind === 'Rule')?.fields ?? [],
+);
+/** Each type's fields, as the reference lists them (spec.actions[].<type>.<field>). */
+const known = computed(() => {
+  const out: Record<string, string[]> = {};
+  for (const f of ruleFields.value) {
+    const m = /^spec\.actions\[\]\.(\w+)\.(\w+)$/.exec(f.path);
+    if (m) (out[m[1]!] ??= []).push(m[2]!);
+  }
+  return out;
+});
+
+const read = computed(() => readActions(props.yaml, known.value));
+const cards = computed(() => (read.value.ok ? read.value.value : []));
+
+function write(next: ActionCard[]): void {
+  emit('update:yaml', actionsYaml(next, props.yaml));
+}
+function edit(i: number, f: (c: ActionCard) => void): void {
+  const next = structuredClone(cards.value);
+  f(next[i]!);
+  write(next);
+}
+function move(i: number, by: number): void {
+  const next = [...cards.value];
+  const [c] = next.splice(i, 1);
+  next.splice(i + by, 0, c!);
+  write(next);
+}
+function setField(i: number, key: string, text: string): void {
+  edit(i, (c) => {
+    if (text.trim() === '') delete c.fields[key];
+    else c.fields[key] = rowValue(text);
+  });
+}
+
+/** A new action of a type, as the helpers add one (appendAction): the fields it needs. */
+const skeleton: Record<string, Record<string, unknown>> = {
+  dispatch: { dispatch: { taskSpec: '', queue: '' } },
+  set: { set: { [props.state.keys[0] ?? 'key']: '' } },
+  cancel: { cancel: { taskSpec: '' } },
+};
+function add(type: unknown): void {
+  if (typeof type === 'string' && skeleton[type])
+    emit('update:yaml', appendAction(props.yaml, skeleton[type]));
+}
+
+/** The fields a card shows as YAML values: those its type has beyond its own pickers. */
+const own: Record<string, string[]> = {
+  dispatch: ['taskSpec', 'queue', 'inputs'],
+  cancel: ['taskSpec'],
+};
+const others = (c: ActionCard) =>
+  c.type === 'set'
+    ? []
+    : Object.keys(c.fields).filter((k) => !(own[c.type] ?? []).includes(k));
+const absent = (c: ActionCard) =>
+  (known.value[c.type] ?? []).filter(
+    (k) => !(k in c.fields) && !(own[c.type] ?? []).includes(k),
+  );
+
+/** A YAML card's text, written back as its action when it parses. */
+function setYaml(i: number, text: string): void {
+  const y = readYaml(text);
+  // YAML that doesn't parse isn't written: the card shows the action as it is.
+  if (!y.ok || y.value === undefined) return;
+  edit(i, (c) => {
+    c.raw = y.value;
+    c.yaml = actionYaml(y.value);
+  });
+}
+</script>
+
+<template>
+  <BuilderFrame
+    :yaml="yaml"
+    :reason="read.ok ? undefined : read.reason"
+    :input-id="inputId"
+    :disabled="disabled"
+    testid="actions"
+    @update:yaml="emit('update:yaml', $event)"
+  >
+    <ol class="flex flex-col gap-2" aria-label="Actions">
+      <li
+        v-for="(c, i) in cards"
+        :key="i"
+        class="rounded border border-ccf-200 p-2 dark:border-ccf-700"
+        :data-testid="`action-${c.type}`"
+      >
+        <div class="mb-1 flex items-center gap-2 text-xs">
+          <span class="font-mono font-semibold">{{ c.type }}</span>
+          <a
+            :href="refHref(`spec.actions[].${c.type}`)"
+            target="_blank"
+            rel="noopener"
+            class="rounded-full border border-ccf-300 px-1.5 leading-4 dark:border-ccf-600"
+            :aria-label="`About ${c.type}`"
+            >?</a
+          >
+          <span class="grow" />
+          <button
+            type="button"
+            :disabled="disabled || i === 0"
+            :aria-label="`Move action ${i + 1} up`"
+            @click="move(i, -1)"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            :disabled="disabled || i === cards.length - 1"
+            :aria-label="`Move action ${i + 1} down`"
+            @click="move(i, 1)"
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            class="underline"
+            :disabled="disabled"
+            :aria-label="`Remove action ${i + 1}`"
+            @click="write(cards.filter((_, j) => j !== i))"
+          >
+            remove
+          </button>
+        </div>
+        <template v-if="c.yaml !== undefined">
+          <Textarea
+            :model-value="c.yaml"
+            rows="2"
+            spellcheck="false"
+            class="w-full font-mono text-xs"
+            :disabled="disabled"
+            :aria-label="`Action ${i + 1} as YAML`"
+            data-testid="action-yaml"
+            @change="setYaml(i, ($event.target as HTMLTextAreaElement).value)"
+          />
+          <p class="text-xs text-amber-800 dark:text-amber-200">
+            Shown as YAML: {{ c.why }}.
+          </p>
+        </template>
+        <div v-else class="flex flex-col gap-1 text-xs">
+          <template v-if="c.type === 'dispatch'">
+            <label class="flex items-center gap-1">
+              <span class="w-20 font-mono text-ccf-600 dark:text-ccf-400"
+                >taskSpec</span
+              >
+              <Select
+                :model-value="String(c.fields.taskSpec ?? '')"
+                :options="names.TaskSpec"
+                editable
+                :aria-label="`Action ${i + 1}: TaskSpec`"
+                placeholder="TaskSpec"
+                class="w-64 font-mono text-xs"
+                @update:model-value="
+                  setField(i, 'taskSpec', String($event ?? ''))
+                "
+              />
+            </label>
+            <label class="flex items-center gap-1">
+              <span class="w-20 font-mono text-ccf-600 dark:text-ccf-400"
+                >queue</span
+              >
+              <Select
+                :model-value="String(c.fields.queue ?? '')"
+                :options="names.Queue"
+                editable
+                :aria-label="`Action ${i + 1}: Queue`"
+                placeholder="Queue"
+                class="w-64 font-mono text-xs"
+                @update:model-value="setField(i, 'queue', String($event ?? ''))"
+              />
+            </label>
+            <span class="font-mono text-ccf-600 dark:text-ccf-400">inputs</span>
+            <KVRows
+              :rows="mapRows(c.fields.inputs)"
+              label="Input"
+              :keys="inputsOf(String(c.fields.taskSpec ?? ''))"
+              :disabled="disabled"
+              testid="action-inputs"
+              @update:rows="
+                edit(
+                  i,
+                  (x) =>
+                    (x.fields.inputs = rowsMap(
+                      $event,
+                      x.fields.inputs as Record<string, unknown>,
+                    )),
+                )
+              "
+            />
+          </template>
+          <KVRows
+            v-else-if="c.type === 'set'"
+            :rows="mapRows(c.fields)"
+            label="Key"
+            :keys="state.keys"
+            :values="(k) => state.values[k] ?? []"
+            :disabled="disabled"
+            testid="action-set"
+            @update:rows="
+              edit(i, (x) => (x.fields = rowsMap($event, x.fields)))
+            "
+          />
+          <div
+            v-else-if="c.type === 'cancel'"
+            class="flex flex-wrap items-center gap-1"
+          >
+            <span
+              v-for="(s, j) in c.specs"
+              :key="s"
+              class="flex items-center gap-1 rounded-full border border-ccf-300 px-2 font-mono dark:border-ccf-600"
+              data-testid="action-cancel-spec"
+            >
+              {{ s }}
+              <button
+                type="button"
+                :aria-label="`Don't cancel ${s}`"
+                @click="edit(i, (x) => x.specs!.splice(j, 1))"
+              >
+                ×
+              </button>
+            </span>
+            <Select
+              :model-value="null"
+              :options="names.TaskSpec.filter((s) => !c.specs!.includes(s))"
+              filter
+              placeholder="Cancel a TaskSpec…"
+              :aria-label="`Action ${i + 1}: cancel a TaskSpec`"
+              class="w-56 text-xs"
+              @update:model-value="
+                (s: unknown) => s && edit(i, (x) => x.specs!.push(String(s)))
+              "
+            />
+          </div>
+          <label
+            v-for="k in others(c)"
+            :key="k"
+            class="flex items-center gap-1"
+          >
+            <span class="w-20 font-mono text-ccf-600 dark:text-ccf-400">{{
+              k
+            }}</span>
+            <InputText
+              :model-value="rowText(c.fields[k])"
+              class="grow font-mono text-xs"
+              :data-testid="`action-field-${k}`"
+              @change="
+                setField(i, k, ($event.target as HTMLInputElement).value)
+              "
+            />
+          </label>
+          <Select
+            v-if="absent(c).length"
+            :model-value="null"
+            :options="absent(c)"
+            :placeholder="`Add a ${c.type} field…`"
+            :aria-label="`Action ${i + 1}: add a field`"
+            class="w-56 self-start text-xs"
+            @update:model-value="
+              (k: unknown) => k && edit(i, (x) => (x.fields[String(k)] = ''))
+            "
+          />
+        </div>
+      </li>
+    </ol>
+    <Select
+      :model-value="null"
+      :options="[...CARD_TYPES]"
+      placeholder="Add an action…"
+      aria-label="Add an action"
+      class="mt-2 w-56 text-xs"
+      :disabled="disabled"
+      data-testid="actions-add"
+      @update:model-value="add"
+    />
+  </BuilderFrame>
+</template>

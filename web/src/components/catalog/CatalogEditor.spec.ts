@@ -140,10 +140,12 @@ describe('CatalogEditor', () => {
 
   it('validates the draft: diagnostics on their field, else the pipeline it lands in', async () => {
     const w = await mountEditor();
+    // The actions are cards; "Edit as YAML" gives the field's YAML box.
+    await w.get('[data-testid="actions-toggle"]').trigger('click');
     await w
-      .get('[data-testid="field-actions"]')
+      .get('[data-testid="actions-yaml"]')
       .setValue('- dispatch: { taskSpec: implemnt }');
-    await w.get('[data-testid="field-actions"]').trigger('change');
+    await w.get('[data-testid="actions-yaml"]').trigger('change');
     await w.get('[data-testid="editor-validate"]').trigger('click');
     await flushPromises();
     expect(w.get('[data-testid="editor-verdict"]').text()).toBe(
@@ -153,9 +155,9 @@ describe('CatalogEditor', () => {
       'CAT200: spec.actions[0].dispatch.taskSpec: TaskSpec "implemnt" does not exist',
     );
     await w
-      .get('[data-testid="field-actions"]')
+      .get('[data-testid="actions-yaml"]')
       .setValue('- dispatch: { taskSpec: implement }');
-    await w.get('[data-testid="field-actions"]').trigger('change');
+    await w.get('[data-testid="actions-yaml"]').trigger('change');
     await w.get('[data-testid="editor-validate"]').trigger('click');
     await flushPromises();
     expect(w.get('[data-testid="editor-verdict"]').text()).toMatch(
@@ -167,10 +169,12 @@ describe('CatalogEditor', () => {
 
   it("explains a diagnostic's code, and opens a field's reference from its ?", async () => {
     const w = await mountEditor();
+    // The actions are cards; "Edit as YAML" gives the field's YAML box.
+    await w.get('[data-testid="actions-toggle"]').trigger('click');
     await w
-      .get('[data-testid="field-actions"]')
+      .get('[data-testid="actions-yaml"]')
       .setValue('- dispatch: { taskSpec: implemnt }');
-    await w.get('[data-testid="field-actions"]').trigger('change');
+    await w.get('[data-testid="actions-yaml"]').trigger('change');
     await w.get('[data-testid="editor-validate"]').trigger('click');
     await flushPromises();
     const code = w.get('[data-testid="diagnostic-code"]');
