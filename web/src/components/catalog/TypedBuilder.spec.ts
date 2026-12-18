@@ -93,4 +93,46 @@ describe('TypedBuilder', () => {
       'Shown as YAML: mode is not a map.',
     );
   });
+
+  it('adds an input under a name no input has', async () => {
+    const w = mountIt('input2: { type: string }', true);
+    await w.get('[data-testid="f-add"]').trigger('click');
+    expect(emitted(w)).toBe(
+      'input2: { type: string }\ninput3: { type: string }',
+    );
+  });
+
+  it('edits keys the reference lacks in place: their comments and places kept', async () => {
+    const yaml = [
+      'gpu: 1          # one GPU',
+      'maxTurns: 3     # a cap',
+      'zone: eu   # where',
+    ].join('\n');
+    const w = mountIt(yaml);
+    const value = w
+      .findAllComponents(Select)
+      .find(
+        (s) =>
+          s.props('ariaLabel') === 'Other field 2: value' &&
+          s.props('options') !== undefined,
+      )!;
+    value.vm.$emit('update:modelValue', 'us');
+    expect(emitted(w)).toBe(
+      [
+        'gpu: 1          # one GPU',
+        'maxTurns: 3     # a cap',
+        'zone: us   # where',
+      ].join('\n'),
+    );
+    const turns = w.get('[data-testid="f-fields-maxTurns"]');
+    await turns.setValue('4');
+    await turns.trigger('change');
+    expect(emitted(w)).toBe(
+      [
+        'gpu: 1          # one GPU',
+        'maxTurns: 4     # a cap',
+        'zone: eu   # where',
+      ].join('\n'),
+    );
+  });
 });

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import InputText from '@/volt/InputText.vue';
 import BuilderFrame from './BuilderFrame.vue';
+import NameInput from './NameInput.vue';
 import TypedFields from './TypedFields.vue';
-import { editMap, readYaml, renameKey, rowsMap } from './builders';
+import { editMap, readYaml, renameKey, rowsMap, writeValue } from './builders';
 import type { RefField } from './reference';
 
 /**
@@ -45,30 +45,44 @@ const entry = (k: string) => (value.value[k] ?? {}) as Record<string, unknown>;
 const edit = (change: Parameters<typeof editMap>[1]) =>
   emit('update:yaml', editMap(props.yaml, change));
 
+/** The field with the object at `at` (none: the field itself) replaced by `obj`. */
+function withObject(at: string[], obj: Record<string, unknown>): unknown {
+  return at.length ? { ...value.value, [at[0]!]: obj } : obj;
+}
+/** The field written in place (writeValue): what didn't change keeps its comments. */
+function write(next: unknown): void {
+  const empty = !Object.keys(next as object).length;
+  emit('update:yaml', empty ? '' : writeValue(props.yaml, next));
+}
+
 /** Sets one key of the object at `at` (none: the field itself). */
 function set(at: string[], key: string, v: unknown): void {
-  edit((m, doc) => {
-    if (at.length && !m.hasIn(at))
-      m.setIn(at, doc.createNode({}, { flow: true }));
-    if (v === undefined) m.deleteIn([...at, key]);
-    else m.setIn([...at, key], doc.createNode(v, { flow: true }));
-  });
+  const obj = { ...(at.length ? entry(at[0]!) : value.value) };
+  if (v === undefined) delete obj[key];
+  else obj[key] = v;
+  write(withObject(at, obj));
 }
-/** Replaces the keys of the object at `at` the reference doesn't list. */
+/** The keys of the object at `at` the reference doesn't list, from rows; the others kept. */
 function other(at: string[], rows: { key: string; value: string }[]): void {
   const was = at.length ? entry(at[0]!) : value.value;
   const known = props.fields.map((f) => f.name);
-  edit((m, doc) => {
-    for (const k of Object.keys(was))
-      if (!known.includes(k)) m.deleteIn([...at, k]);
-    for (const [k, v] of Object.entries(rowsMap(rows, was)))
-      m.setIn([...at, k], doc.createNode(v, { flow: true }));
-  });
+  const listed = Object.entries(was).filter(([k]) => known.includes(k));
+  const unlisted = Object.fromEntries(
+    Object.entries(was).filter(([k]) => !known.includes(k)),
+  );
+  write(
+    withObject(at, {
+      ...Object.fromEntries(listed),
+      ...rowsMap(rows, unlisted),
+    }),
+  );
 }
-function rename(from: string, el: HTMLInputElement): void {
-  const to = el.value.trim();
-  if (to && to !== from) edit((m) => renameKey(m, from, to));
-  else el.value = from;
+/** A name no entry has: `input2`, else `input3`, … */
+function unusedName(): string {
+  const base = props.label.toLowerCase();
+  let n = Object.keys(value.value).length + 1;
+  while (`${base}${n}` in value.value) n++;
+  return `${base}${n}`;
 }
 </script>
 
@@ -83,18 +97,19 @@ function rename(from: string, el: HTMLInputElement): void {
   >
     <div v-if="each" class="flex flex-col gap-2">
       <div
-        v-for="k in Object.keys(value)"
-        :key="k"
+        v-for="(k, i) in Object.keys(value)"
+        :key="i"
         class="flex flex-col gap-1 rounded border border-ccf-200 p-2 dark:border-ccf-700"
         :data-testid="`${testid}-entry`"
       >
         <div class="flex items-center gap-1 text-xs">
-          <InputText
+          <NameInput
             :model-value="k"
-            :aria-label="`${label} ${k}: name`"
+            :options="[]"
+            :taken="Object.keys(value)"
+            :label="`${label} ${k}: name`"
             :disabled="disabled"
-            class="w-48 font-mono text-xs font-semibold"
-            @change="rename(k, $event.target as HTMLInputElement)"
+            @commit="(to) => edit((m) => renameKey(m, k, to))"
           />
           <button
             type="button"
@@ -124,7 +139,7 @@ function rename(from: string, el: HTMLInputElement): void {
         @click="
           edit((m, doc) =>
             m.set(
-              `${label.toLowerCase()}${Object.keys(value).length + 1}`,
+              unusedName(),
               doc.createNode({ type: 'string' }, { flow: true }),
             ),
           )
