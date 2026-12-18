@@ -1,0 +1,129 @@
+{
+  "providers": [
+    {
+      "type": "github",
+      "names": [
+        "gh"
+      ],
+      "events": [
+        "issue.opened",
+        "pr.opened",
+        "pr.updated",
+        "pr.labeled"
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "name": "closed-gate",
+      "where": "has(item.state.closed)"
+    }
+  ],
+  "edges": [
+    {
+      "from": "taskspec:work",
+      "to": "rule:record-bump",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "label": "completed, failed"
+    },
+    {
+      "from": "taskspec:work",
+      "to": "rule:escalate",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "outcomes": [
+        "done"
+      ],
+      "anyRun": true,
+      "label": "completed: done; failed"
+    },
+    {
+      "from": "taskspec:review",
+      "to": "rule:escalate",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "outcomes": [
+        "changes-requested"
+      ],
+      "anyRun": true,
+      "label": "completed: changes-requested; failed"
+    },
+    {
+      "from": "taskspec:review",
+      "to": "rule:forget",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "anyRun": true,
+      "label": "completed"
+    },
+    {
+      "from": "taskspec:work",
+      "to": "rule:forget",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "anyRun": true,
+      "label": "completed"
+    },
+    {
+      "from": "provider:github",
+      "to": "rule:record-pr",
+      "kind": "trigger",
+      "events": [
+        "pr.opened",
+        "pr.updated",
+        "pr.labeled"
+      ],
+      "label": "pr.opened +2"
+    },
+    {
+      "from": "taskspec:work",
+      "to": "rule:review-work",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "outcomes": [
+        "done"
+      ],
+      "label": "completed: done",
+      "detail": "while review < 2"
+    },
+    {
+      "from": "rule:review-work",
+      "to": "taskspec:review",
+      "kind": "dispatch",
+      "events": [],
+      "label": ""
+    },
+    {
+      "from": "provider:github",
+      "to": "rule:work-on-issue",
+      "kind": "trigger",
+      "events": [
+        "issue.opened"
+      ],
+      "label": "issue.opened"
+    },
+    {
+      "from": "rule:work-on-issue",
+      "to": "taskspec:work",
+      "kind": "dispatch",
+      "events": [],
+      "label": ""
+    }
+  ]
+}
