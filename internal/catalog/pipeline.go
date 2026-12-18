@@ -149,7 +149,7 @@ type PipelineStateKey struct {
 // PipelineStateWrite is a rule's set of a key.
 type PipelineStateWrite struct {
 	Rule string `json:"rule"`
-	// Value is as written: a literal (non-strings as JSON) or "=CEL".
+	// Value is as written: a literal (non-strings as JSON, the empty string as '') or "=CEL".
 	Value string `json:"value"`
 	// Values are what the write can produce, when known: the literal, or for =run.outcome
 	// the outcomes of the runs the where reads.
@@ -701,7 +701,7 @@ func (b *pipelineBuilder) reads(rule string, clauses []cel.Clause) {
 			}
 			rd := PipelineStateRead{Rule: rule, Op: c.Op}
 			for _, v := range c.Values {
-				rd.Values = append(rd.Values, fmt.Sprint(v))
+				rd.Values = append(rd.Values, valueString(v))
 			}
 			st := b.key(k)
 			if !slices.ContainsFunc(st.Reads, func(x PipelineStateRead) bool {
@@ -751,7 +751,7 @@ func inputsDetail(cl cel.Clause) string {
 		if !ok || c.Op != cel.OpEq || len(c.Values) != 1 {
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("%s=%v", in, c.Values[0]))
+		parts = append(parts, in+"="+valueString(c.Values[0]))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -832,7 +832,7 @@ func action(ca CompiledAction) PipelineAction {
 		var lits []string
 		for _, k := range sortedKeys(a.Dispatch.Inputs) {
 			if s, ok := a.Dispatch.Inputs[k].(string); ok && !isExpr(s) {
-				lits = append(lits, k+" "+s)
+				lits = append(lits, k+" "+valueString(s))
 			}
 		}
 		if len(lits) > 0 {
@@ -874,10 +874,11 @@ func action(ca CompiledAction) PipelineAction {
 	return pa
 }
 
-// valueString is a set value as written: strings as they are, anything else as JSON.
+// valueString is a value as written: strings as they are (an empty one as a pair of single
+// quotes, so it shows), anything else as JSON.
 func valueString(v any) string {
 	if s, ok := v.(string); ok {
-		return s
+		return cmp.Or(s, "''")
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
