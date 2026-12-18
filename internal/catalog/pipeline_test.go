@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
 )
 
 func TestPipelines(t *testing.T) {
@@ -386,4 +388,50 @@ spec:
 		t.Fatal(err)
 	}
 	checkGolden(t, "pipeline-edges", got.String())
+}
+
+func TestActionSummary(t *testing.T) {
+	tests := []struct {
+		name string
+		a    v1alpha1.Action
+		want string
+	}{
+		{"set literals", v1alpha1.Action{Set: map[string]any{"plan": "planned", "resumed": false, "n": 2}}, "set n = 2, plan = planned, resumed = false"},
+		{"set empty strings", v1alpha1.Action{Set: map[string]any{"escalatedTask": "", "escalatedSpec": "", "resumed": false}}, "set escalatedSpec = '', escalatedTask = '', resumed = false"},
+		{"set CEL", v1alpha1.Action{Set: map[string]any{"work": "=run.outcome"}}, "set work ← run.outcome"},
+		{"dispatch empty literal input", v1alpha1.Action{Dispatch: &v1alpha1.DispatchAction{TaskSpec: "work", Inputs: map[string]any{"note": "", "target": "pr", "issue": "=item.number"}}}, "dispatch work (note '', target pr)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := action(CompiledAction{Action: tt.a}).Summary; got != tt.want {
+				t.Errorf("summary %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestPipelineStateEmptyString: a write and a read of the empty string show it as ”.
+func TestPipelineStateEmptyString(t *testing.T) {
+	c, errs := LoadDir(fsWith(map[string]string{"rules/forget.yaml": `kind: Rule
+metadata: { name: forget, labels: { pack: p } }
+spec:
+  on: [factory.run.completed]
+  where: "item.state.work != ''"
+  actions: [{ set: { work: '' } }]
+`}), Options{})
+	if c == nil {
+		t.Fatalf("load: %v", errs)
+	}
+	ps := Pipelines(c)
+	for _, s := range ps[0].State {
+		if s.Key != "work" {
+			continue
+		}
+		if !slices.ContainsFunc(s.Writes, func(w PipelineStateWrite) bool { return w.Rule == "forget" && w.Value == "''" }) ||
+			len(s.Reads) != 1 || !slices.Equal(s.Reads[0].Values, []string{"''"}) {
+			t.Errorf("state %+v", s)
+		}
+		return
+	}
+	t.Errorf("no work key in %+v", ps[0].State)
 }
