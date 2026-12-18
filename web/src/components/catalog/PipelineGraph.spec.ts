@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import type { Pipeline } from './pipeline';
 import PipelineGraph from './PipelineGraph.vue';
+import baseJSON from './testdata/ccf-base.pipeline.json';
 import bumpsJSON from './testdata/ccf-bumps.pipeline.json';
 
+const base = baseJSON as Pipeline;
 const bumps = bumpsJSON as Pipeline;
 /** ccf-bumps with bump-fix on a shared Environment (in the live catalog, release-docs is). */
 const withEnv: Pipeline = {
@@ -115,5 +117,89 @@ describe('PipelineGraph interaction', () => {
       .trigger('pointerdown', { clientX: 0, clientY: 0 });
     await svg.trigger('pointermove', { clientX: 90, clientY: 90 });
     expect(canvas()).toBe('translate(40,20) scale(1)');
+  });
+
+  it('lights up every box of a hovered rule and the arrows into them', async () => {
+    const w = mount(PipelineGraph, { props: { pipeline: base } });
+    const lit = () =>
+      w.findAll('[data-node].is-lit').map((n) => n.attributes('data-node'));
+    const litEdges = () =>
+      w
+        .findAll('[data-edge]')
+        .filter((e) => e.attributes('stroke-width') === '2.2')
+        .map((e) => e.attributes('data-edge'));
+    expect(lit()).toEqual([]);
+    await w
+      .get('[data-node="rule:escalate-needs-human@taskspec:review"]')
+      .trigger('mouseenter');
+    const copies = [
+      'rule:escalate-needs-human@taskspec:docs-review-verify',
+      'rule:escalate-needs-human@taskspec:implement',
+      'rule:escalate-needs-human@taskspec:plan-issue',
+      'rule:escalate-needs-human@taskspec:review',
+    ];
+    expect(lit().sort()).toEqual(copies);
+    expect(w.findAll('[data-testid="rule-lit"]')).toHaveLength(4);
+    expect(litEdges().sort()).toEqual(
+      copies.map((c) => `taskspec:${c.split('@taskspec:')[1]} -> ${c}`),
+    );
+    // The card still says how many boxes; no ×N badge on them.
+    expect(w.get('[data-testid="pipeline-card"]').text()).toContain(
+      'Drawn4 times, once after each TaskSpec it reacts to',
+    );
+    expect(w.findAll('[data-testid="rule-badge"]')).toHaveLength(0);
+    // Focus does the same; a rule drawn once lights up alone.
+    await w.get('[data-node="rule:close-on-primary-closed"]').trigger('focus');
+    expect(lit()).toEqual(['rule:close-on-primary-closed']);
+    expect(litEdges()).toEqual([
+      'provider:github -> rule:close-on-primary-closed',
+    ]);
+    // A TaskSpec lights nothing up.
+    await w.get('[data-node="taskspec:review"]').trigger('focus');
+    expect(lit()).toEqual([]);
+  });
+
+  it('has no SVG title, which would be a tooltip over the cards', () => {
+    const w = mount(PipelineGraph, { props: { pipeline: base } });
+    const svg = w.get('[data-testid="pipeline-graph"]');
+    expect(svg.find('title').exists()).toBe(false);
+    expect(svg.attributes('aria-label')).toBe('Flow of RuleSet ccf-base');
+  });
+
+  it('lists in its legend only what the drawing has', () => {
+    const legend = (p: Pipeline) =>
+      mount(PipelineGraph, { props: { pipeline: p } })
+        .findAll('[data-testid="pipeline-legend"] li')
+        .map((l) => l.text());
+    // ccf-base: its gate is the banner, so no final rule; no loop, nothing borrowed.
+    expect(legend(base)).toEqual([
+      'provider: its events start rules',
+      'rule',
+      'GATE, RECORD, ACT, NOTIFY over a rule: its phase, the order rules run in',
+      'TaskSpec',
+      'events on the arrow; from a TaskSpec: completed (with outcomes) or failed',
+      "hover a rule to see every place it's drawn",
+    ]);
+    expect(legend(bumps)).toEqual([
+      'provider: its events start rules',
+      'rule',
+      'GATE, RECORD, ACT, NOTIFY over a rule: its phase, the order rules run in',
+      'TaskSpec',
+      'events on the arrow; from a TaskSpec: completed (with outcomes) or failed',
+      'a loop: the rule dispatches a TaskSpec before it',
+      "hover a rule to see every place it's drawn",
+      "to or from another RuleSet's rule",
+      'applied from another RuleSet (hover: which)',
+    ]);
+    // Every arrow has events on it, whatever its line: the entry shows with any arrow.
+    const onlyApplied: Pipeline = {
+      ...bumps,
+      edges: bumps.edges.filter((e) =>
+        bumps.rules.some((r) => r.from && e.to === `rule:${r.name}`),
+      ),
+    };
+    expect(legend(onlyApplied)).toContain(
+      'events on the arrow; from a TaskSpec: completed (with outcomes) or failed',
+    );
   });
 });

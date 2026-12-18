@@ -20,7 +20,7 @@ export interface PlacedNode {
   phase?: string;
   /**
    * A rule that reacts to a run of any TaskSpec is drawn once after each: how many boxes it
-   * has (2 or more), each marked so they read as one rule.
+   * has (2 or more). Hovering one lights them all up.
    */
   copies?: number;
   layer: number;

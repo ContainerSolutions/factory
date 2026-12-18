@@ -1,0 +1,568 @@
+{
+  "ruleSet": "ccf-base",
+  "file": "rulesets/ccf-base.yaml",
+  "events": [
+    "issue.closed",
+    "issue.unlabeled",
+    "pr.closed",
+    "pr.unlabeled",
+    "factory.run.completed",
+    "factory.run.failed",
+    "*"
+  ],
+  "providers": [
+    {
+      "type": "github",
+      "names": [
+        "github-public"
+      ],
+      "events": [
+        "issue.closed",
+        "issue.unlabeled",
+        "pr.closed",
+        "pr.unlabeled"
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "name": "closed-gate",
+      "where": "has(item.state.lifecycle) && item.state.lifecycle == 'closed'"
+    }
+  ],
+  "rules": [
+    {
+      "name": "closed-gate",
+      "pack": "shared",
+      "file": "rules/shared/closed-gate.yaml",
+      "line": 19,
+      "on": [
+        "*"
+      ],
+      "where": "has(item.state.lifecycle) && item.state.lifecycle == 'closed'",
+      "phase": "gate",
+      "priority": 1000,
+      "final": true,
+      "gate": true,
+      "params": {},
+      "actions": []
+    },
+    {
+      "name": "forget-needs-human-escalation",
+      "pack": "shared",
+      "file": "rules/shared/forget-needs-human-escalation.yaml",
+      "line": 9,
+      "on": [
+        "factory.run.completed"
+      ],
+      "where": "has(item.state.escalatedSpec) && item.state.escalatedSpec != '' && run.spec == item.state.escalatedSpec",
+      "phase": "record",
+      "priority": 100,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "set",
+          "summary": "set escalatedSpec = '', escalatedTask = '', resumed = false",
+          "set": {
+            "escalatedSpec": "",
+            "escalatedTask": "",
+            "resumed": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "close-on-primary-closed",
+      "pack": "shared",
+      "file": "rules/shared/close-on-primary-closed.yaml",
+      "line": 9,
+      "on": [
+        "issue.closed",
+        "pr.closed"
+      ],
+      "where": "!has(event.train) && item.links.exists(l, l.primary == true && l.ref == event.object.ref)",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "set",
+          "summary": "set lifecycle = closed",
+          "set": {
+            "lifecycle": "closed"
+          }
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel bump-fix",
+          "taskSpec": "bump-fix"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel docs-review-verify",
+          "taskSpec": "docs-review-verify"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel implement",
+          "taskSpec": "implement"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel merge",
+          "taskSpec": "merge"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel plan-issue",
+          "taskSpec": "plan-issue"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel release-docs",
+          "taskSpec": "release-docs"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel review",
+          "taskSpec": "review"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel review-comment",
+          "taskSpec": "review-comment"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel triage",
+          "taskSpec": "triage"
+        }
+      ]
+    },
+    {
+      "name": "escalate-needs-human",
+      "pack": "shared",
+      "file": "rules/shared/escalate-needs-human.yaml",
+      "line": 45,
+      "on": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "where": "event.type == 'factory.run.failed' ? (\n  run.status != 'cancelled' &&\n  ((has(item.state.resumed) && item.state.resumed == true) || !vars.repeatFailure)\n) : (\n  run.outcome in ['needs-human', 'blocked'] ||\n  (run.spec in ['plan-issue', 'implement'] && run.outcome == 'needs-info') ||\n  (run.spec in ['review', 'docs-review-verify'] && run.outcome == 'changes-requested' &&\n   (has(run.inputs.round) ? run.inputs.round >= 3 : item.count('review') + item.count('docs-review-verify') >= 3)))",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "effect",
+          "summary": "effect label.add on primary",
+          "op": "label.add"
+        },
+        {
+          "type": "notify",
+          "summary": "notify needs-human",
+          "template": "needs-human"
+        },
+        {
+          "type": "set",
+          "summary": "set escalatedSpec ← vars.storesTask ? run.spec : '', escalatedTask ← vars.storesTask ? run.result.task : '', resumed = false",
+          "set": {
+            "escalatedSpec": "=vars.storesTask ? run.spec : ''",
+            "escalatedTask": "=vars.storesTask ? run.result.task : ''",
+            "resumed": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "resume-on-needs-human-removed",
+      "pack": "shared",
+      "file": "rules/shared/resume-on-needs-human-removed.yaml",
+      "line": 23,
+      "on": [
+        "issue.unlabeled",
+        "pr.unlabeled"
+      ],
+      "where": "event.label == 'needs-human' && !actor.isFactory && !actor.isBot && actor.tier in ['maintainer', 'member'] && has(item.state.escalatedTask) && item.state.escalatedTask != ''",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "redispatch",
+          "summary": "redispatch"
+        },
+        {
+          "type": "set",
+          "summary": "set escalatedSpec = '', escalatedTask = '', resumed = true",
+          "set": {
+            "escalatedSpec": "",
+            "escalatedTask": "",
+            "resumed": true
+          }
+        }
+      ]
+    }
+  ],
+  "taskSpecs": [
+    {
+      "name": "docs-review-verify",
+      "file": "taskspecs/docs-review-verify.yaml",
+      "description": "Review the release-docs PR for accuracy against the train's CCF versions on a running stack, style, versioning and i18n.",
+      "harness": "codex | claude-code | opencode",
+      "environment": "local-dev-slate",
+      "outcomes": [
+        "approved",
+        "changes-requested",
+        "commented",
+        "needs-human"
+      ]
+    },
+    {
+      "name": "implement",
+      "file": "taskspecs/implement.yaml",
+      "description": "Implement one issue as a PR (optionally stacked), address review feedback on a PR or stack, or resolve a PR's conflicts with its base.",
+      "harness": "codex | claude-code | opencode",
+      "outcomes": [
+        "pr-opened",
+        "pr-updated",
+        "blocked",
+        "needs-info"
+      ]
+    },
+    {
+      "name": "plan-issue",
+      "file": "taskspecs/plan-issue.yaml",
+      "description": "Plan an issue as one pull request, or as ordered, independently reviewable sub-issues, each a pull request merged into main before the next is built.",
+      "harness": "codex | claude-code | opencode",
+      "outcomes": [
+        "decomposed",
+        "single",
+        "needs-info"
+      ]
+    },
+    {
+      "name": "review",
+      "file": "taskspecs/review.yaml",
+      "description": "Review a PR or stack of any CCF repo kind against the ccf-review rules and the checks its dispatch asks for.",
+      "harness": "codex | claude-code | opencode",
+      "outcomes": [
+        "approved",
+        "changes-requested",
+        "commented",
+        "needs-human"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "taskspec:docs-review-verify",
+      "to": "rule:forget-needs-human-escalation",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "anyRun": true,
+      "label": "completed"
+    },
+    {
+      "from": "taskspec:implement",
+      "to": "rule:forget-needs-human-escalation",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "anyRun": true,
+      "label": "completed"
+    },
+    {
+      "from": "taskspec:plan-issue",
+      "to": "rule:forget-needs-human-escalation",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "anyRun": true,
+      "label": "completed"
+    },
+    {
+      "from": "taskspec:review",
+      "to": "rule:forget-needs-human-escalation",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "anyRun": true,
+      "label": "completed"
+    },
+    {
+      "from": "provider:github",
+      "to": "rule:close-on-primary-closed",
+      "kind": "trigger",
+      "events": [
+        "issue.closed",
+        "pr.closed"
+      ],
+      "label": "issue.closed, pr.closed"
+    },
+    {
+      "from": "taskspec:docs-review-verify",
+      "to": "rule:escalate-needs-human",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "outcomes": [
+        "changes-requested",
+        "needs-human"
+      ],
+      "anyRun": true,
+      "label": "completed: changes-requested, needs-human; failed"
+    },
+    {
+      "from": "taskspec:implement",
+      "to": "rule:escalate-needs-human",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "outcomes": [
+        "blocked",
+        "needs-info"
+      ],
+      "anyRun": true,
+      "label": "completed: blocked, needs-info; failed"
+    },
+    {
+      "from": "taskspec:review",
+      "to": "rule:escalate-needs-human",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "outcomes": [
+        "changes-requested",
+        "needs-human"
+      ],
+      "anyRun": true,
+      "label": "completed: changes-requested, needs-human; failed"
+    },
+    {
+      "from": "taskspec:plan-issue",
+      "to": "rule:escalate-needs-human",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "outcomes": [
+        "needs-info"
+      ],
+      "anyRun": true,
+      "label": "completed: needs-info; failed"
+    },
+    {
+      "from": "provider:github",
+      "to": "rule:resume-on-needs-human-removed",
+      "kind": "trigger",
+      "events": [
+        "issue.unlabeled",
+        "pr.unlabeled"
+      ],
+      "label": "issue.unlabeled, pr.unlabeled"
+    }
+  ],
+  "state": [
+    {
+      "key": "escalatedSpec",
+      "declared": true,
+      "values": [],
+      "writes": [
+        {
+          "rule": "forget-needs-human-escalation",
+          "value": "''",
+          "values": [
+            ""
+          ]
+        },
+        {
+          "rule": "escalate-needs-human",
+          "value": "=vars.storesTask ? run.spec : ''"
+        },
+        {
+          "rule": "resume-on-needs-human-removed",
+          "value": "''",
+          "values": [
+            ""
+          ]
+        }
+      ],
+      "reads": [
+        {
+          "rule": "forget-needs-human-escalation",
+          "op": "has"
+        },
+        {
+          "rule": "forget-needs-human-escalation",
+          "op": "!=",
+          "values": [
+            "''"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "escalatedTask",
+      "declared": true,
+      "values": [],
+      "writes": [
+        {
+          "rule": "forget-needs-human-escalation",
+          "value": "''",
+          "values": [
+            ""
+          ]
+        },
+        {
+          "rule": "escalate-needs-human",
+          "value": "=vars.storesTask ? run.result.task : ''"
+        },
+        {
+          "rule": "resume-on-needs-human-removed",
+          "value": "''",
+          "values": [
+            ""
+          ]
+        }
+      ],
+      "reads": [
+        {
+          "rule": "resume-on-needs-human-removed",
+          "op": "has"
+        },
+        {
+          "rule": "resume-on-needs-human-removed",
+          "op": "!=",
+          "values": [
+            "''"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "lifecycle",
+      "declared": true,
+      "values": [
+        "closed"
+      ],
+      "writes": [
+        {
+          "rule": "close-on-primary-closed",
+          "value": "closed",
+          "values": [
+            "closed"
+          ]
+        }
+      ],
+      "reads": [
+        {
+          "rule": "closed-gate",
+          "op": "has"
+        },
+        {
+          "rule": "closed-gate",
+          "op": "==",
+          "values": [
+            "closed"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "resumed",
+      "declared": true,
+      "values": [],
+      "writes": [
+        {
+          "rule": "forget-needs-human-escalation",
+          "value": "false",
+          "values": [
+            "false"
+          ]
+        },
+        {
+          "rule": "escalate-needs-human",
+          "value": "false",
+          "values": [
+            "false"
+          ]
+        },
+        {
+          "rule": "resume-on-needs-human-removed",
+          "value": "true",
+          "values": [
+            "true"
+          ]
+        }
+      ],
+      "reads": [
+        {
+          "rule": "escalate-needs-human",
+          "op": "has"
+        },
+        {
+          "rule": "escalate-needs-human",
+          "op": "==",
+          "values": [
+            "true"
+          ]
+        }
+      ]
+    }
+  ],
+  "alsoEvaluated": [
+    {
+      "ruleSet": "ccf-bumps",
+      "rules": 12
+    },
+    {
+      "ruleSet": "ccf-bumps-go",
+      "rules": 12
+    },
+    {
+      "ruleSet": "ccf-bumps-helm",
+      "rules": 12
+    },
+    {
+      "ruleSet": "ccf-bumps-ui",
+      "rules": 12
+    },
+    {
+      "ruleSet": "ccf-issue-impl",
+      "rules": 17
+    },
+    {
+      "ruleSet": "ccf-release-docs",
+      "rules": 10
+    },
+    {
+      "ruleSet": "ccf-review-human",
+      "rules": 2
+    },
+    {
+      "ruleSet": "ccf-triage",
+      "rules": 5
+    }
+  ]
+}
