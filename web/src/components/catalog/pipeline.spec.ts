@@ -18,8 +18,9 @@ describe('layout', () => {
     const layer = (id: string) => nodes.find((n) => n.id === id)!.layer;
     expect(layer('event:issue.opened')).toBe(0);
     expect(layer('event:*')).toBe(0);
-    expect(layer('rule:plan-maintainer-epics')).toBe(1);
-    expect(layer('taskspec:plan-epic')).toBe(2);
+    expect(layer('provider:github')).toBe(1);
+    expect(layer('rule:plan-maintainer-epics')).toBe(2);
+    expect(layer('taskspec:plan-epic')).toBe(3);
     expect(layer('rule:closed-gate')).toBe(1);
     // Nothing in this pipeline leads to docs-review (another RuleSet's rule dispatches it).
     expect(layer('taskspec:docs-review')).toBe(1);
@@ -28,10 +29,9 @@ describe('layout', () => {
     expect(nodes.find((n) => n.id === 'rule:closed-gate')!.final).toBe(true);
     expect(edges.every((e) => !e.back)).toBe(true);
     expect(edges.map((e) => e.label)).toEqual([
-      'every event except issue.reopened, pr.reopened',
+      'issue.opened',
       '',
-      '',
-      'changes-requested (while docs-review < 3)',
+      'completed: changes-requested',
       '',
     ]);
   });
@@ -62,7 +62,7 @@ describe('layout', () => {
       edges: [
         ...docsEpic.edges,
         {
-          from: 'rule:plan-maintainer-epics',
+          from: 'provider:github',
           to: 'taskspec:implement',
           kind: 'dispatch',
           label: 'dispatch',

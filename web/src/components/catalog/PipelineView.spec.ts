@@ -22,21 +22,18 @@ describe('PipelineView', () => {
       'taskspec:docs-review',
       'taskspec:implement',
       'taskspec:plan-epic',
+      'provider:github',
     ]);
-    expect(graph.findAll('[data-edge]')).toHaveLength(5);
+    expect(graph.findAll('[data-edge]')).toHaveLength(4);
     expect(
       graph.findAll('[data-testid="edge-label"] tspan').map((l) => l.text()),
-    ).toEqual([
-      'every event except issue.reop…',
-      'changes-requested (while docs…',
-    ]);
+    ).toEqual(['issue.opened', 'completed: changes-requested']);
     expect(
       wrapper.findAll('[data-testid="pipeline-flow"] li').map((l) => l.text()),
     ).toEqual([
-      'any event (every event except issue.reopened, pr.reopened) → closed-gate',
-      'issue.opened → plan-maintainer-epics',
+      'github (issue.opened) → plan-maintainer-epics',
       'plan-maintainer-epics dispatches plan-epic',
-      'docs-review ending changes-requested (while docs-review < 3) → fix-stack-review',
+      'docs-review ending completed: changes-requested → fix-stack-review',
       'fix-stack-review dispatches implement',
     ]);
     const rows = wrapper.findAll('[data-testid="pipeline-rules"] tbody tr');
@@ -127,10 +124,7 @@ describe('PipelineView, rules from another RuleSet', () => {
     const own = wrapper.get('[data-node="rule:plan-maintainer-epics"]');
     expect(own.attributes('data-from')).toBeUndefined();
     expect(own.get('rect').attributes('stroke-dasharray')).toBeUndefined();
-    // The gate's trigger edge is grey and dotted; the pipeline's own edges aren't.
-    expect(
-      edge('event:* -> rule:closed-gate').attributes('stroke-dasharray'),
-    ).toBe('2 3');
+    // The pipeline's own edges aren't dotted.
     expect(
       edge('rule:plan-maintainer-epics -> taskspec:plan-epic').attributes(
         'stroke-dasharray',

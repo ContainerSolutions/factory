@@ -615,7 +615,9 @@ export interface paths {
         };
         /**
          * Get one catalog object
-         * @description The object as loaded (templates substituted), in its v1alpha1 shape.
+         * @description The object as loaded (templates substituted), in its v1alpha1 shape. A TaskSpec whose
+         *     workspace names a shared Environment comes back with both: `workspace.environment`
+         *     resolved, as its Tasks get it, and the `workspace.environmentRef` it names.
          */
         get: operations["getCatalogObject"];
         put?: never;
@@ -1517,8 +1519,11 @@ export interface components {
             items: components["schemas"]["CatalogPipeline"][];
         };
         /**
-         * @description One RuleSet as a pipeline. Node ids in `edges` are `event:<type>` (`event:*` for a
-         *     wildcard rule's events), `rule:<name>` and `taskspec:<name>`.
+         * @description One RuleSet as a pipeline. Node ids in `edges` are `provider:<type>` (a provider type:
+         *     `github`, `slack`, or `factory` for the factory's own events), `rule:<name>` and
+         *     `taskspec:<name>`. Trigger edges start at the provider node of their events; a run's
+         *     events (`factory.run.completed`, `factory.run.failed`) start at the TaskSpec node that
+         *     ran. Gate rules are listed in `gates` and have no edges.
          */
         CatalogPipeline: {
             ruleSet: string;
@@ -1526,6 +1531,18 @@ export interface components {
             file?: string;
             /** @description The event types the rules listen on, `*` for a wildcard rule, in vocabulary order. */
             events: string[];
+            /**
+             * @description The provider nodes, one per provider type, in the order github, slack, factory: the
+             *     events the rules listen on from each. The factory node only has the factory's
+             *     events that no TaskSpec produces (commands, approvals, schedule ticks, resyncs).
+             */
+            providers?: components["schemas"]["PipelineProvider"][];
+            /**
+             * @description The gate rules that apply, own or a base RuleSet's (final, no actions, on every
+             *     event): when a gate's where holds, no rule after it runs. Drawn as a line above the
+             *     flow, not as nodes. In evaluation order.
+             */
+            gates?: components["schemas"]["PipelineGate"][];
             /**
              * @description The effective rules, with those of its base RuleSets (`from`: another RuleSet with
              *     overlapping providers that selects a gate, a final rule on every event, and whose
@@ -1544,6 +1561,25 @@ export interface components {
              *     as one entry each, not rule by rule. By RuleSet order, then name.
              */
             alsoEvaluated?: components["schemas"]["PipelineAlsoEvaluated"][];
+        };
+        /** @description One provider node of a pipeline. */
+        PipelineProvider: {
+            /** @description The provider type, the node's id after `provider:`. */
+            type: string;
+            /** @description The catalog Providers of that type the RuleSet selects; empty for the factory. */
+            names: string[];
+            /** @description The event types the rules listen on from this provider, in vocabulary order, `*` last for a wildcard rule. */
+            events: string[];
+        };
+        /** @description A gate rule of a pipeline. */
+        PipelineGate: {
+            name: string;
+            /** @description The base RuleSet the gate comes from; absent for the pipeline's own. */
+            from?: string;
+            /** @description The where as written; absent when the gate always holds. */
+            where?: string;
+            /** @description The event types the gate does not stop (its except), sorted; absent when it stops every event. */
+            except?: string[];
         };
         /** @description Another flow RuleSet evaluated on this pipeline's events. */
         PipelineAlsoEvaluated: {
@@ -1613,10 +1649,16 @@ export interface components {
         PipelineTaskSpec: {
             name: string;
             file?: string;
+            /** @description The TaskSpec's description. */
+            description?: string;
+            /** @description The harness in one line: the default (`codex (gpt-5, effort high)`), else the allowed harnesses. */
+            harness?: string;
+            /** @description The shared Environment its workspace.environmentRef names; absent when the environment is inline or there is none. */
+            environment?: string;
             outcomes: string[];
         };
         /**
-         * @description One edge: `trigger` (event → rule), `dispatch` (rule → TaskSpec) or `outcome`
+         * @description One edge: `trigger` (provider → rule), `dispatch` (rule → TaskSpec) or `outcome`
          *     (TaskSpec → a rule whose where reads that TaskSpec's runs).
          */
         PipelineEdge: {
@@ -1624,10 +1666,29 @@ export interface components {
             to: string;
             /** @enum {string} */
             kind: "trigger" | "dispatch" | "outcome";
-            /** @description An outcome edge's outcomes; empty means any outcome of the TaskSpec. */
+            /**
+             * @description The event types the edge stands for: a trigger edge's events of its provider that
+             *     reach the rule (`*` for a wildcard rule), an outcome edge's `factory.run.completed`
+             *     and/or `factory.run.failed`; empty for a dispatch.
+             */
+            events?: string[];
+            /** @description An outcome edge's outcomes of `factory.run.completed`; empty means any outcome of the TaskSpec. */
             outcomes?: string[];
-            /** @description The edge in words, e.g. `changes-requested (while docs-review < 3)` or `any run`. */
+            /**
+             * @description An outcome edge of a rule that reacts to a run of any TaskSpec (its where pins no
+             *     TaskSpec and no outcome, for at least one of its run events): the rule has such an
+             *     edge from every TaskSpec of the pipeline, and is drawn once after each.
+             */
+            anyRun?: boolean;
+            /**
+             * @description The arrow's text: the events, e.g. `pr.opened, pr.updated`, `pr.opened +3` past two,
+             *     `every event except issue.reopened`; for an outcome edge the run's ending, e.g.
+             *     `completed: approved, changes-requested`, `failed`, `completed, failed`. Empty for a
+             *     dispatch.
+             */
             label: string;
+            /** @description What the arrow leaves out, for a hover: loop caps and the run inputs a where pins, e.g. `while docs-review < 3 · target=stack`. */
+            detail?: string;
         };
         /** @description One state key of a pipeline's work items. */
         PipelineStateKey: {
