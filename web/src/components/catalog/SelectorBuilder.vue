@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import SecondaryButton from '@/volt/SecondaryButton.vue';
 import Select from '@/volt/Select.vue';
 import BuilderFrame from './BuilderFrame.vue';
@@ -39,12 +39,54 @@ const keys = computed(() => Object.keys(props.labels));
 const valuesOf = (k: string) => props.labels[k] ?? [];
 
 function write(next: Selector): void {
-  emit('update:yaml', selectorYaml(next));
+  emit('update:yaml', selectorYaml(next, props.yaml));
 }
 function edit(f: (s: Selector) => void): void {
   const next = structuredClone(rows.value);
   f(next);
   write(next);
+}
+
+// A new label waits here until it has a key no other label has (a map can't hold two).
+const draft = ref<{ key: string; value: string } | null>(null);
+const labelRows = computed(() => [
+  ...rows.value.labels,
+  ...(draft.value ? [draft.value] : []),
+]);
+/** The row whose key another label already has: it isn't written. */
+const dup = ref<number | null>(null);
+const isDraft = (i: number) => i === rows.value.labels.length;
+
+function setLabelKey(i: number, v: unknown): void {
+  const k = String(v ?? '');
+  if (k && rows.value.labels.some((l, j) => j !== i && l.key === k)) {
+    dup.value = i;
+    if (isDraft(i)) draft.value = { ...draft.value!, key: k };
+    return;
+  }
+  dup.value = null;
+  if (!isDraft(i)) return edit((s) => (s.labels[i]!.key = k));
+  draft.value = { ...draft.value!, key: k };
+  if (k) {
+    const row = draft.value;
+    draft.value = null;
+    edit((s) => s.labels.push(row));
+  }
+}
+function setLabelValue(i: number, v: unknown): void {
+  if (isDraft(i)) draft.value = { ...draft.value!, value: String(v ?? '') };
+  else edit((s) => (s.labels[i]!.value = String(v ?? '')));
+}
+function removeLabel(i: number): void {
+  if (dup.value === i) dup.value = null;
+  if (isDraft(i)) draft.value = null;
+  else edit((s) => s.labels.splice(i, 1));
+}
+/** A new label: the first key the catalog's rules have that isn't a label yet, else blank. */
+function addLabel(): void {
+  const k = keys.value.find((x) => !rows.value.labels.some((l) => l.key === x));
+  if (k) edit((s) => s.labels.push({ key: k, value: '' }));
+  else draft.value = { key: '', value: '' };
 }
 
 /** The rules the selector picks, minus exclude; none while it has no rows. */
@@ -78,7 +120,7 @@ const selected = computed(() => {
           matchLabels: the label equals the value
         </p>
         <div
-          v-for="(l, i) in rows.labels"
+          v-for="(l, i) in labelRows"
           :key="`l${i}`"
           class="flex flex-wrap items-center gap-1"
           data-testid="selector-label"
@@ -89,9 +131,7 @@ const selected = computed(() => {
             editable
             :aria-label="`Label ${i + 1} key`"
             class="w-36 font-mono text-xs"
-            @update:model-value="
-              edit((s) => (s.labels[i]!.key = String($event ?? '')))
-            "
+            @update:model-value="setLabelKey(i, $event)"
           />
           <span>=</span>
           <Select
@@ -100,18 +140,23 @@ const selected = computed(() => {
             editable
             :aria-label="`Label ${i + 1} value`"
             class="w-44 font-mono text-xs"
-            @update:model-value="
-              edit((s) => (s.labels[i]!.value = String($event ?? '')))
-            "
+            @update:model-value="setLabelValue(i, $event)"
           />
           <button
             type="button"
             class="text-xs underline"
             :aria-label="`Remove label ${i + 1}`"
-            @click="edit((s) => s.labels.splice(i, 1))"
+            @click="removeLabel(i)"
           >
             remove
           </button>
+          <span
+            v-if="dup === i"
+            class="text-xs text-amber-800 dark:text-amber-200"
+            data-testid="selector-label-dup"
+          >
+            already a label: not written
+          </span>
         </div>
         <p class="text-xs text-ccf-600 dark:text-ccf-400">
           matchExpressions: In, NotIn (a list of values), Exists, DoesNotExist
@@ -188,9 +233,7 @@ const selected = computed(() => {
             label="Add a label"
             size="small"
             data-testid="selector-add-label"
-            @click="
-              edit((s) => s.labels.push({ key: keys[0] ?? '', value: '' }))
-            "
+            @click="addLabel"
           />
           <SecondaryButton
             label="Add an expression"

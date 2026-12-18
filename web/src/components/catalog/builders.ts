@@ -1,10 +1,27 @@
-import { parse, stringify } from 'yaml';
+import {
+  isMap as isYamlMap,
+  isNode,
+  isScalar,
+  isSeq,
+  parse,
+  parseDocument,
+  stringify,
+  visit,
+  type Document,
+  type Node,
+  type Pair,
+  type YAMLMap,
+  type YAMLSeq,
+} from 'yaml';
 import { unpadSeqs } from './editor';
 
 /**
  * The structured builders' model: a YAML-block field of the editor read as rows, and rows
  * written back as the field's YAML. A builder only takes YAML it can show whole; anything else
  * (an unknown key, a comment-only value, a wrong shape) stays in the YAML box, with a note.
+ * A builder never loses or changes what it doesn't edit: its rows are written back through
+ * `writeValue`, which changes only the YAML nodes whose value changed, so comments, block or
+ * flow layout and multi-line strings stay as written.
  */
 
 /** What a builder makes of a field's YAML: its rows, or why it can't show them. */
@@ -39,6 +56,121 @@ export function flowYaml(value: unknown): string {
     lineWidth: 0,
   }).trimEnd();
   return unpadSeqs(s);
+}
+
+const keyOf = (p: Pair) =>
+  isScalar(p.key) ? String(p.key.value) : String(p.key);
+const toJS = (n: unknown): unknown => (isNode(n) ? (n.toJSON() as unknown) : n);
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** A new node for v: collections in flow style, as the catalog writes them. */
+function created(doc: Document, v: unknown, was?: unknown): Node {
+  const n = doc.createNode(v, { flow: true }) as Node;
+  visit(n, {
+    Map: (_, m) => void (m.flow = true),
+    Seq: (_, q) => void (q.flow = true),
+  });
+  if (isNode(was)) {
+    n.comment = was.comment;
+    n.commentBefore = was.commentBefore;
+  }
+  return n;
+}
+
+/** Makes `node` hold `next`, changing only what differs; returns the node for its place. */
+function reconcile(doc: Document, node: unknown, next: unknown): Node {
+  const obj = isMap(next);
+  if (isScalar(node) && !obj && !Array.isArray(next)) {
+    if (node.value !== next) node.value = next;
+    return node;
+  }
+  if (isYamlMap(node) && obj) {
+    reconcileMap(doc, node, next);
+    return node;
+  }
+  if (isSeq(node) && Array.isArray(next)) {
+    reconcileSeq(doc, node, next);
+    return node;
+  }
+  return created(doc, next, node);
+}
+
+/**
+ * A map holding `next`: removed keys go, new ones are added at the end, one key renamed (one
+ * gone, one new) keeps its place; each kept key's value is reconciled.
+ */
+function reconcileMap(
+  doc: Document,
+  m: YAMLMap,
+  next: Record<string, unknown>,
+): void {
+  const keys = Object.keys(next);
+  const old = m.items.map(keyOf);
+  const gone = old.filter((k) => !keys.includes(k));
+  const added = keys.filter((k) => !old.includes(k));
+  if (gone.length === 1 && added.length === 1) {
+    const p = m.items.find((x) => keyOf(x) === gone[0])!;
+    if (isScalar(p.key)) p.key.value = added[0];
+    else p.key = doc.createNode(added[0]);
+  } else m.items = m.items.filter((p) => keys.includes(keyOf(p)));
+  for (const k of keys) {
+    const p = m.items.find((x) => keyOf(x) === k);
+    if (p) p.value = reconcile(doc, p.value, next[k]);
+    else m.items.push(doc.createPair(k, created(doc, next[k])));
+  }
+}
+
+/**
+ * A list holding `next`: an item equal to an old one is that old node (moved with its
+ * comments), an item that changed is the old node nearest its place, edited; the rest are new.
+ * A new map item of a block list is a block map with flow values (`- dispatch: { … }`).
+ */
+function reconcileSeq(doc: Document, s: YAMLSeq, next: unknown[]): void {
+  const old = s.items.map(toJS);
+  const used = new Set<number>();
+  const out: (Node | undefined)[] = next.map((v) => {
+    const j = old.findIndex((o, j) => !used.has(j) && same(o, v));
+    if (j < 0) return undefined;
+    used.add(j);
+    return s.items[j] as Node;
+  });
+  next.forEach((v, i) => {
+    if (out[i]) return;
+    const free = old
+      .map((_, j) => j)
+      .filter((j) => !used.has(j))
+      .sort((a, b) => Math.abs(a - i) - Math.abs(b - i));
+    if (free.length) {
+      used.add(free[0]!);
+      out[i] = reconcile(doc, s.items[free[0]!], v);
+      return;
+    }
+    const n = created(doc, v);
+    if (!s.flow && isYamlMap(n)) n.flow = false;
+    out[i] = n;
+  });
+  s.items = out as Node[];
+}
+
+/**
+ * A field's YAML holding `next`, changed in place: only the nodes whose value differs change,
+ * so every other node keeps its comments and layout. `undefined` (nothing left) is ''.
+ */
+export function writeValue(text: string, next: unknown): string {
+  if (next === undefined) return '';
+  const doc = parseDocument(text.trim() ? text : 'null');
+  if (doc.errors.length) return flowYaml(next);
+  doc.contents = reconcile(doc, doc.contents, next) as typeof doc.contents;
+  // A line the yaml library only re-spaced (before a comment) is the line as written.
+  const norm = (l: string) => unpadSeqs(l).replace(/\s+#/, ' #').trimEnd();
+  const asWritten = new Map(text.split('\n').map((l) => [norm(l), l]));
+  return doc
+    .toString({ lineWidth: 0 })
+    .trimEnd()
+    .split('\n')
+    .map((l) => asWritten.get(norm(l)) ?? unpadSeqs(l))
+    .join('\n');
 }
 
 /** The keys of v that aren't in allowed. */
@@ -110,8 +242,11 @@ export function readSelector(text: string): Read<Selector> {
   return { ok: true, value: out };
 }
 
-/** A selector's rows as the field's YAML: rows without a key are left out; no rows is ''. */
-export function selectorYaml(s: Selector): string {
+/**
+ * A selector's rows as the field's YAML, written over `was` in place (writeValue): rows without
+ * a key are left out; no rows is ''.
+ */
+export function selectorYaml(s: Selector, was = ''): string {
   const labels = s.labels.filter((l) => l.key);
   const exprs = s.expressions.filter((e) => e.key);
   const v: Record<string, unknown> = {};
@@ -123,7 +258,7 @@ export function selectorYaml(s: Selector): string {
         ? { key: e.key, operator: e.operator, values: e.values }
         : { key: e.key, operator: e.operator },
     );
-  return Object.keys(v).length ? flowYaml(v) : '';
+  return Object.keys(v).length ? writeValue(was, v) : '';
 }
 
 /** Whether labels satisfy the selector, as the catalog reads it (Kubernetes semantics). */
