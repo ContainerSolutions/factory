@@ -125,7 +125,7 @@ func TestPipelinesRoundTrip(t *testing.T) {
 			}},
 			Caps: []catalog.LoopCap{{TaskSpec: "work", Max: 3}}, From: "base",
 		}},
-		TaskSpecs: []catalog.PipelineTaskSpec{{Name: "work", File: "taskspecs/work.yaml", Description: "Works.", Harness: "codex", Outcomes: []string{"done"}}},
+		TaskSpecs: []catalog.PipelineTaskSpec{{Name: "work", File: "taskspecs/work.yaml", Description: "Works.", Harness: "codex", Environment: "stack", Outcomes: []string{"done"}}},
 		Edges: []catalog.PipelineEdge{{
 			From: "taskspec:work", To: "rule:r", Kind: catalog.EdgeOutcome, Events: []string{"factory.run.completed"}, Outcomes: []string{"done"},
 			AnyRun: true, Label: "completed: done", Detail: "while work < 3",
@@ -258,5 +258,65 @@ func TestDryRunDrafts(t *testing.T) {
 	}
 	if len(p.Errors) != maxDraftErrors+1 || !strings.HasPrefix(p.Errors[maxDraftErrors].Message, "more errors") {
 		t.Errorf("%d errors, last %+v", len(p.Errors), p.Errors[len(p.Errors)-1])
+	}
+}
+
+// TestCatalogEnvironmentRef: a TaskSpec on a shared Environment reads back with both its
+// resolved environment and the environmentRef it names, and its pipelines name the
+// Environment; the compiled TaskSpec the Tasks come from keeps no ref.
+func TestCatalogEnvironmentRef(t *testing.T) {
+	e := newEnv(t)
+	cli := bearer(cliToken)
+	const ws = "  workspace: { checkout: read-only }\n"
+	src := string(e.cat.Files["taskspecs/docs-review.yaml"])
+	shared, errs := catalog.LoadDir(catalog.Overlay(e.cat.Files, map[string][]byte{
+		"environments/stack.yaml":    []byte("kind: Environment\nmetadata: { name: stack }\nspec: { up: \"make up\" }\n"),
+		"taskspecs/docs-review.yaml": []byte(strings.Replace(src, ws, "  workspace: { checkout: read-only, environmentRef: stack }\n", 1)),
+	}), catalog.Options{})
+	if shared == nil || catalog.HasErrors(errs) {
+		t.Fatalf("load: %v", errs)
+	}
+	ts := shared.TaskSpecs["docs-review"]
+	e.cat.TaskSpecs["docs-review"] = ts
+	r, err := e.c.GetCatalogObjectWithResponse(e.ctx, apiclient.CatalogKindTaskSpec, "docs-review", cli)
+	if err != nil || r.StatusCode() != http.StatusOK {
+		t.Fatalf("get: %v %s", err, r.Body)
+	}
+	var got struct {
+		Spec struct {
+			Workspace struct {
+				EnvironmentRef string `json:"environmentRef"`
+				Environment    struct {
+					Up string `json:"up"`
+				} `json:"environment"`
+			} `json:"workspace"`
+		} `json:"spec"`
+	}
+	if err := json.Unmarshal(r.Body, &got); err != nil {
+		t.Fatal(err)
+	}
+	if w := got.Spec.Workspace; w.EnvironmentRef != "stack" || w.Environment.Up != "make up" {
+		t.Errorf("workspace %+v, want environmentRef stack and the environment", w)
+	}
+	if ts.Spec.Spec.Workspace.EnvironmentRef != "" {
+		t.Errorf("the compiled TaskSpec got the ref %q: the Tasks would change", ts.Spec.Spec.Workspace.EnvironmentRef)
+	}
+	ps, err := e.c.ListCatalogPipelinesWithResponse(e.ctx, cli)
+	if err != nil || ps.JSON200 == nil {
+		t.Fatalf("pipelines: %v", err)
+	}
+	found := false
+	for _, p := range ps.JSON200.Items {
+		for _, s := range p.TaskSpecs {
+			if s.Name == "docs-review" {
+				found = true
+				if s.Environment == nil || *s.Environment != "stack" {
+					t.Errorf("pipeline %s: docs-review environment %v, want stack", p.RuleSet, s.Environment)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("no pipeline has docs-review")
 	}
 }

@@ -216,7 +216,7 @@ func (v *validator) resolveEnvironments() {
 			continue
 		}
 		e.ts = &ts
-		e.compiled.Spec, e.compiled.Digest = &ts, digest(ts.Spec)
+		e.compiled.Spec, e.compiled.Digest, e.compiled.EnvironmentRef = &ts, digest(ts.Spec), ws.EnvironmentRef
 	}
 }
 

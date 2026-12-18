@@ -156,6 +156,9 @@ type CompiledTaskSpec struct {
 	// holds the Environment's spec and the ref is cleared, so it (and Digest, and the Tasks
 	// compiled from it) is the same as with the environment written inline.
 	Spec *v1alpha1.TaskSpec
+	// EnvironmentRef is the Environment workspace.environmentRef named, kept beside Spec for
+	// readers (the catalog API): empty when the environment is inline or there is none.
+	EnvironmentRef string
 	// Digest is "sha256:<hex>" of the spec's canonical JSON (Task.spec.taskSpec.digest).
 	Digest string
 	// Prompt is instructions.template; OutputSchema is output.schema (nil when unset).
