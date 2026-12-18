@@ -1,0 +1,8 @@
+lisa-design:
+- Builders edit the field's YAML text, not a parallel model: rows are read from the YAML (builders.ts read*) and written back as one line of flow YAML in the catalog's style (`{ matchExpressions: [{ key: pack, operator: In, values: [bump-fix] }] }`), then through the editor's existing writeField splice, so the rest of the file is untouched. Comments inside the field are lost when the rows rewrite it; the YAML box keeps them.
+- BuilderFrame is shared by every builder (E7–E9): rows, or the YAML box with an "Edit as YAML" toggle; YAML the rows can't show stays in the box with a note saying why, and the toggle back is disabled until it can.
+- "Selects N rules" is computed client-side from the catalog's Rule labels with the catalog's selector semantics (Kubernetes: NotIn matches a missing key), minus exclude; refs aren't counted (the brief: selector minus exclude).
+- The wizard doesn't expose the selector (it writes `pack In [<packs>]` itself), so there's nothing to change there; a new RuleSet is created by the wizard only.
+
+lisa-selfreview:
+Self-review: deferred nit - in rows mode the field label's for= points at no element (the YAML box holds the id); screen readers still get each row's aria-label. Deferred should-fix (documented in the body): a comment inside the selector value is dropped when the rows rewrite it.
