@@ -1,0 +1,2 @@
+lisa-addressed:
+- #364 review: the 'events on the arrow' legend entry shows whenever d.edges.length > 0 (spec: only applied arrows still get it).
