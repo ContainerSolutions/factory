@@ -12,6 +12,7 @@ import Textarea from '@/volt/Textarea.vue';
 import DiagnosticLine from './DiagnosticLine.vue';
 import PipelineView from './PipelineView.vue';
 import RuleHelpers from './RuleHelpers.vue';
+import ActionsBuilder from './ActionsBuilder.vue';
 import MapBuilder from './MapBuilder.vue';
 import SelectorBuilder from './SelectorBuilder.vue';
 import { labelValues } from './builders';
@@ -144,6 +145,12 @@ const unknown = computed(() =>
 const state = computed(() =>
   stateOf(store.ruleSets, store.pipelines, String(form.value.name ?? '')),
 );
+
+/** A TaskSpec's declared inputs (the dispatch card's input keys). */
+const inputsOf = (name: string) =>
+  Object.keys(
+    store.taskSpecs.find((t) => t.metadata.name === name)?.spec.inputs ?? {},
+  );
 
 // The rule selector builder: the catalog's Rules and their labels, and the excluded rules.
 const ruleLabels = computed(() => labelValues(store.rules));
@@ -346,6 +353,19 @@ function count(n: number, noun: string): string {
             :labels="ruleLabels"
             :rules="ruleList"
             :exclude="excluded"
+            :data-testid="`field-${f.key}`"
+            @update:yaml="setField(f, $event)"
+          />
+          <ActionsBuilder
+            v-else-if="f.builder === 'actions'"
+            :yaml="String(form[f.key] ?? '')"
+            :input-id="`editor-${f.key}`"
+            :disabled="!!yamlError"
+            :names="names"
+            :state="state"
+            :inputs-of="inputsOf"
+            :reference="store.reference"
+            :ref-href="referenceHref"
             :data-testid="`field-${f.key}`"
             @update:yaml="setField(f, $event)"
           />

@@ -46,7 +46,7 @@ export interface Field {
   /** What a field that names other objects names: it gets a picker (free text stays allowed). */
   pick?: PickKind;
   /** A YAML-block field edited as rows (with an "Edit as YAML" toggle): which builder. */
-  builder?: 'selector' | 'map';
+  builder?: 'selector' | 'map' | 'actions';
 }
 
 const name: Field = {
@@ -133,6 +133,7 @@ export const FIELDS: Record<EditKind, Field[]> = {
       path: ['spec', 'actions'],
       type: 'yaml',
       hint: 'dispatch, set, notify, cancel, effect, …',
+      builder: 'actions',
     },
   ],
   RuleSet: [
