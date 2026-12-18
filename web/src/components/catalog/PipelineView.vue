@@ -59,11 +59,12 @@ const flow = computed(() => [
       dispatches a TaskSpec (double box); the TaskSpec's run, completed with an
       outcome or failed, starts the next rule. Edges come from reading each
       rule's <code>where</code>: a rule that doesn't say which TaskSpec it
-      reacts to is drawn after every TaskSpec (×N). Gates are the line above the
-      drawing; final rules are amber; dashed amber arrows are real loops. Grey,
-      dotted rules belong to a base RuleSet (it selects a gate and covers this
-      one's scope): they run on the same work items, in this order. Other
-      RuleSets whose scope overlaps are listed under the drawing.
+      reacts to is drawn after every TaskSpec (hover one to light up all). Gates
+      are the line above the drawing; final rules are amber; dashed amber arrows
+      are real loops. Grey, dotted rules belong to a base RuleSet (it selects a
+      gate and covers this one's scope): they run on the same work items, in
+      this order. Other RuleSets whose scope overlaps are listed under the
+      drawing.
     </p>
     <PipelineGraph
       :pipeline="pipeline"

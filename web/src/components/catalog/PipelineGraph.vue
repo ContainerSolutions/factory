@@ -11,6 +11,7 @@ import {
   edgeCard,
   gateText,
   layout,
+  type Layout,
   NODE_H,
   nodeCard,
   nodeOf,
@@ -25,13 +26,14 @@ import {
  * A pipeline's flow as an SVG drawing, left to right: providers (pills) → rules (boxes, each
  * with its phase above it; final rules amber) → TaskSpecs (double boxes) → the run's ending on
  * the edges → the next rules. Arrows say the events. A rule that reacts to any run is drawn
- * once after each TaskSpec, its boxes marked ×N. Real loops curve below. Another RuleSet's
- * rules (`from`) and their edges are grey and dotted, the RuleSet on hover. The gates are a
- * line above the drawing, a legend sits under it.
+ * once after each TaskSpec. Real loops curve below. Another RuleSet's rules (`from`) and their
+ * edges are grey and dotted, the RuleSet on hover. The gates are a line above the drawing; a
+ * legend of what this drawing uses sits under it.
  *
  * Drag the background to pan, wheel or pinch to zoom around the pointer, or use the toolbar
  * (+, −, fit, actual size); the drawing fits on first render. Hovering or focusing a node or an
- * arrow shows its card (text, selectable). Clicking a rule (or gate) emits `select` with its
+ * arrow shows its card (text, selectable); on a rule, every box of that rule and the arrows
+ * into them light up, so a rule drawn after each TaskSpec reads as one. Clicking a rule (or gate) emits `select` with its
  * name; a TaskSpec or a provider emits `open` with the catalog tab and the object.
  */
 const props = defineProps<{ pipeline: Pipeline }>();
@@ -42,6 +44,7 @@ const emit = defineEmits<{
 
 const id = useId();
 const drawn = computed(() => layout(props.pipeline));
+// An aria-label, not an SVG <title>: a title is also a native tooltip, over the hover cards.
 const title = computed(() => `Flow of RuleSet ${props.pipeline.ruleSet}`);
 
 // Pan and zoom: the whole drawing moves; nothing is stored.
@@ -131,6 +134,14 @@ function showNode(n: PlacedNode): void {
 function showEdge(e: PlacedEdge, i: number): void {
   show(`e${i}`, edgeCard(props.pipeline, e), e.labelX, e.labelY);
 }
+/** The rule whose card is open: all its boxes and the arrows into them are lit. */
+const hot = computed(() => {
+  const k = card.value?.key;
+  return k?.startsWith('rule:') ? nodeOf(k) : undefined;
+});
+function lit(id: string): boolean {
+  return !!hot.value && nodeOf(id) === hot.value;
+}
 function hideSoon(): void {
   clearTimeout(hideTimer);
   hideTimer = setTimeout(() => (card.value = null), 150);
@@ -153,14 +164,12 @@ function nodeClass(n: PlacedNode): string {
           : 'fill-gray-50 stroke-ccf-300 dark:fill-ccf-950 dark:stroke-ccf-600';
       if (n.final)
         return 'fill-amber-50 stroke-amber-500 dark:fill-amber-950 dark:stroke-amber-400';
-      // The boxes of one rule drawn after each TaskSpec share a colour.
-      return n.copies
-        ? 'fill-violet-50 stroke-violet-500 dark:fill-violet-950 dark:stroke-violet-400'
-        : 'fill-white stroke-ccf-500 dark:fill-ccf-900 dark:stroke-ccf-400';
+      return 'fill-white stroke-ccf-500 dark:fill-ccf-900 dark:stroke-ccf-400';
   }
 }
 
 function edgeClass(e: PlacedEdge): string {
+  if (lit(e.to)) return LIT;
   if (e.back) return 'stroke-amber-500 dark:stroke-amber-400';
   if (e.applied) return 'stroke-ccf-300 dark:stroke-ccf-600';
   return 'stroke-ccf-400 dark:stroke-ccf-500';
@@ -181,20 +190,25 @@ function nodeTitle(n: PlacedNode): string {
   return n.from ? `${what}, from RuleSet ${n.from}` : what;
 }
 
+/** The stroke of what a hovered rule lights up: its boxes' ring and the arrows into them. */
+const LIT = 'stroke-fuchsia-500 dark:stroke-fuchsia-400';
+
 /** A label cut to fit its box. */
 function fit(text: string, max = 24): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-/** The legend: what each shape, colour and line of the drawing means. */
-const legend: {
+/** The legend: what each shape, colour and line means, for those this drawing has. */
+const LEGEND: {
   text: string;
+  shown: (d: Layout) => boolean;
   rect?: { rx: number; cls: string; dash?: string };
   inner?: boolean;
   line?: { cls: string; dash?: string };
 }[] = [
   {
     text: 'provider: its events start rules',
+    shown: (d) => d.nodes.some((n) => n.kind === 'provider'),
     rect: {
       rx: 6,
       cls: 'fill-ccf-100 stroke-ccf-400 dark:fill-ccf-800 dark:stroke-ccf-500',
@@ -202,6 +216,7 @@ const legend: {
   },
   {
     text: 'rule',
+    shown: (d) => d.nodes.some((n) => n.kind === 'rule' && !n.from && !n.final),
     rect: {
       rx: 3,
       cls: 'fill-white stroke-ccf-500 dark:fill-ccf-900 dark:stroke-ccf-400',
@@ -209,6 +224,7 @@ const legend: {
   },
   {
     text: 'final rule: stops the rules after it',
+    shown: (d) => d.nodes.some((n) => n.final),
     rect: {
       rx: 3,
       cls: 'fill-amber-50 stroke-amber-500 dark:fill-amber-950 dark:stroke-amber-400',
@@ -216,9 +232,11 @@ const legend: {
   },
   {
     text: 'GATE, RECORD, ACT, NOTIFY over a rule: its phase, the order rules run in',
+    shown: (d) => d.nodes.some((n) => n.phase),
   },
   {
     text: 'TaskSpec',
+    shown: (d) => d.nodes.some((n) => n.kind === 'taskspec'),
     rect: {
       rx: 3,
       cls: 'fill-sky-50 stroke-sky-500 dark:fill-sky-950 dark:stroke-sky-400',
@@ -227,21 +245,26 @@ const legend: {
   },
   {
     text: 'events on the arrow; from a TaskSpec: completed (with outcomes) or failed',
+    shown: (d) => d.edges.some((e) => !e.back && !e.applied),
     line: { cls: 'stroke-ccf-400 dark:stroke-ccf-500' },
   },
   {
     text: 'a loop: the rule dispatches a TaskSpec before it',
+    shown: (d) => d.edges.some((e) => e.back),
     line: { cls: 'stroke-amber-500 dark:stroke-amber-400', dash: '5 3' },
   },
   {
-    text: '×N: one rule that reacts to any run, drawn after each TaskSpec',
+    text: "hover a rule to see every place it's drawn",
+    shown: (d) => d.nodes.some((n) => n.copies),
   },
   {
     text: "to or from another RuleSet's rule",
+    shown: (d) => d.edges.some((e) => e.applied),
     line: { cls: 'stroke-ccf-300 dark:stroke-ccf-600', dash: '2 3' },
   },
   {
     text: 'applied from another RuleSet (hover: which)',
+    shown: (d) => d.nodes.some((n) => n.from),
     rect: {
       rx: 3,
       cls: 'fill-gray-50 stroke-ccf-300 dark:fill-ccf-950 dark:stroke-ccf-600',
@@ -249,6 +272,7 @@ const legend: {
     },
   },
 ];
+const legend = computed(() => LEGEND.filter((l) => l.shown(drawn.value)));
 
 /** A click (or Enter) on a node: a rule's name, else its catalog tab and object. */
 function select(n: PlacedNode): void {
@@ -321,7 +345,7 @@ const gates = computed(() => props.pipeline.gates ?? []);
           width="100%"
           :height="viewH"
           role="group"
-          :aria-labelledby="`${id}-title`"
+          :aria-label="title"
           class="cursor-grab touch-none text-ccf-700 select-none active:cursor-grabbing dark:text-ccf-300"
           data-testid="pipeline-graph"
           @pointerdown="onPointerDown"
@@ -330,7 +354,6 @@ const gates = computed(() => props.pipeline.gates ?? []);
           @pointercancel="onPointerUp"
           @wheel.prevent="onWheel"
         >
-          <title :id="`${id}-title`">{{ title }}</title>
           <defs>
             <marker
               :id="`${id}-arrow`"
@@ -355,7 +378,7 @@ const gates = computed(() => props.pipeline.gates ?? []);
                 :d="e.path"
                 :class="edgeClass(e)"
                 :stroke-dasharray="edgeDash(e)"
-                stroke-width="1.4"
+                :stroke-width="lit(e.to) ? 2.2 : 1.4"
                 :marker-end="`url(#${id}-arrow)`"
                 :data-edge="`${e.from} -> ${e.to}`"
               />
@@ -388,6 +411,7 @@ const gates = computed(() => props.pipeline.gates ?? []);
               :class="[
                 'cursor-pointer focus:outline-none',
                 n.from ? 'text-ccf-500 dark:text-ccf-400' : '',
+                lit(n.id) ? 'is-lit' : '',
               ]"
               role="button"
               tabindex="0"
@@ -402,6 +426,18 @@ const gates = computed(() => props.pipeline.gates ?? []);
               @focus="showNode(n)"
               @blur="hideSoon"
             >
+              <rect
+                v-if="lit(n.id)"
+                x="-4"
+                y="-4"
+                :width="n.w + 8"
+                :height="n.h + 8"
+                rx="9"
+                fill="none"
+                :class="LIT"
+                stroke-width="2"
+                data-testid="rule-lit"
+              />
               <rect
                 :width="n.w"
                 :height="n.h"
@@ -438,23 +474,14 @@ const gates = computed(() => props.pipeline.gates ?? []);
                 {{ n.phase }}
               </text>
               <text
-                v-if="n.final || n.copies"
+                v-if="n.final"
                 :x="n.w - 6"
                 y="-3"
                 text-anchor="end"
-                class="text-[9px] font-semibold uppercase"
-                :class="
-                  n.copies
-                    ? 'fill-violet-700 dark:fill-violet-300'
-                    : 'fill-amber-700 dark:fill-amber-300'
-                "
+                class="fill-amber-700 text-[9px] font-semibold uppercase dark:fill-amber-300"
                 data-testid="rule-badge"
               >
-                {{
-                  [n.final ? 'final' : '', n.copies ? `×${n.copies}` : '']
-                    .filter(Boolean)
-                    .join(' ')
-                }}
+                final
               </text>
             </g>
             <g>

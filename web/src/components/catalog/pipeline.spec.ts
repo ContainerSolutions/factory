@@ -145,7 +145,7 @@ describe('layout', () => {
     ).toBe('pr.review.submitted +1');
   });
 
-  it('draws a rule that reacts to any run once after each TaskSpec, marked ×N', () => {
+  it('draws a rule that reacts to any run once after each TaskSpec', () => {
     const { nodes, edges } = layout(bumps);
     const boxes = nodes.filter((n) => n.label === 'escalate-needs-human');
     expect(boxes.map((n) => n.id)).toEqual([

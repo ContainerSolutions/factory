@@ -135,8 +135,9 @@ describe('PipelineView, rules from another RuleSet', () => {
     expect(rows[1]!.findAll('td').at(-1)!.text()).toBe('');
   });
 
-  it('has a legend under the drawing', () => {
+  it('has a legend under the drawing, of what it draws', () => {
     const wrapper = mount(PipelineView, { props: { pipeline: docsEpic } });
+    // No final rule, loop or other RuleSet's rule is drawn (its gate is the line above).
     expect(
       wrapper
         .findAll('[data-testid="pipeline-legend"] li')
@@ -144,14 +145,9 @@ describe('PipelineView, rules from another RuleSet', () => {
     ).toEqual([
       'provider: its events start rules',
       'rule',
-      'final rule: stops the rules after it',
       'GATE, RECORD, ACT, NOTIFY over a rule: its phase, the order rules run in',
       'TaskSpec',
       'events on the arrow; from a TaskSpec: completed (with outcomes) or failed',
-      'a loop: the rule dispatches a TaskSpec before it',
-      '×N: one rule that reacts to any run, drawn after each TaskSpec',
-      "to or from another RuleSet's rule",
-      'applied from another RuleSet (hover: which)',
     ]);
   });
 
