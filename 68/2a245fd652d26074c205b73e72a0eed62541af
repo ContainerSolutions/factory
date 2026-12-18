@@ -1,0 +1,2 @@
+lisa-selfreview:
+Self-review pass 1: approve, no findings. Two-line pin in deploy/aws/instance.tf; digest verified with imagetools (index, amd64+arm64, release-image run 50405418681); tofu fmt -check clean, offline validate valid; no account id in the diff.
