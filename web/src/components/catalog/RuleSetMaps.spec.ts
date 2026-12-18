@@ -33,13 +33,15 @@ describe('StateValuesBuilder', () => {
     await add.setValue('open');
     await add.trigger('change');
     expect(emitted(w)).toBe(
-      'bump: [running, fixed] # bump-fix\nlifecycle: [closed, open]',
+      'bump: [running, fixed]   # bump-fix\nlifecycle: [closed, open]',
     );
     await w.get('[aria-label="Remove fixed from bump"]').trigger('click');
-    expect(emitted(w)).toBe('bump: [running] # bump-fix\nlifecycle: [closed]');
+    expect(emitted(w)).toBe(
+      'bump: [running]          # bump-fix\nlifecycle: [closed]',
+    );
     await w.get('[data-testid="state-values-add"]').trigger('click');
     expect(emitted(w)).toBe(
-      'bump: [running, fixed] # bump-fix\nlifecycle: [closed]\nreview: []',
+      'bump: [running, fixed]   # bump-fix\nlifecycle: [closed]\nreview: []',
     );
     await w.get('[aria-label="Remove bump"]').trigger('click');
     expect(emitted(w)).toBe('lifecycle: [closed]');
@@ -84,14 +86,60 @@ describe('OverridesBuilder', () => {
     expect(emitted(w)).toBe(
       '{ assess-needs-human: { assessMode: fix }, review-bump-fix: {} }',
     );
-    select(w, 'Override assess-needs-human: rule').vm.$emit(
-      'update:modelValue',
-      'review-bump-fix',
-    );
+    // The rename is done on Enter or leaving the box, not per keystroke.
+    const name = w.get('[aria-label="Override assess-needs-human: rule"]');
+    await name.setValue('review-bump-fix');
+    await name.trigger('change');
     expect(emitted(w)).toBe('{ review-bump-fix: { assessMode: fix } }');
     await w
       .get('[aria-label="Remove the overrides of assess-needs-human"]')
       .trigger('click');
     expect(emitted(w)).toBe('');
+  });
+
+  it("edits one rule's params in place, its other params' comments kept", () => {
+    const yaml = [
+      'review-bump-fix:',
+      '  repoKind: ui        # the ui repo',
+      '  reviewChecks: [rules]   # what review runs',
+    ].join('\n');
+    const w = mountIt(yaml);
+    select(w, 'Param 1: value').vm.$emit('update:modelValue', 'go');
+    expect(emitted(w)).toBe(
+      [
+        'review-bump-fix:',
+        '  repoKind: go        # the ui repo',
+        '  reviewChecks: [rules]   # what review runs',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('renaming a key', () => {
+  it('renames when the edit is done, not per keystroke, and refuses a name taken', async () => {
+    const w = mount(StateValuesBuilder, {
+      props: {
+        yaml: 'bump: [running]\nlifecycle: [closed]',
+        inputId: 'x',
+        keys: ['bump', 'lifecycle', 'review'],
+      },
+      global,
+    });
+    const name = w.get('[aria-label="State key bump"]');
+    // Typing (input events only): nothing is renamed yet.
+    (name.element as HTMLInputElement).value = 'rev';
+    await name.trigger('input');
+    expect(w.emitted('update:yaml')).toBeUndefined();
+    // The row is keyed by its place: the box keeps its focus while typing.
+    expect(w.findAll('[data-testid="state-values-row"]')).toHaveLength(2);
+    await name.setValue('lifecycle');
+    await name.trigger('change');
+    expect(w.emitted('update:yaml')).toBeUndefined();
+    expect(w.get('[data-testid="name-taken"]').text()).toBe(
+      'already a key: not renamed',
+    );
+    await name.setValue('review');
+    await name.trigger('keydown', { key: 'Enter' });
+    expect(emitted(w)).toBe('review: [running]\nlifecycle: [closed]');
   });
 });

@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import Select from '@/volt/Select.vue';
 import BuilderFrame from './BuilderFrame.vue';
 import KVRows from './KVRows.vue';
-import { editMap, readMaps, renameKey, rowsMap } from './builders';
+import NameInput from './NameInput.vue';
+import {
+  editMap,
+  readMaps,
+  readYaml,
+  renameKey,
+  rowsMap,
+  writeValue,
+} from './builders';
 
 /**
  * A RuleSet's `overrides` as one block per rule: the rule (picked from the rules it selects)
@@ -25,13 +32,17 @@ const blocks = computed(() => (read.value.ok ? read.value.value : []));
 const edit = (change: Parameters<typeof editMap>[1]) =>
   emit('update:yaml', editMap(props.yaml, change));
 
+/** One rule's params, changed in place: its other params keep their comments. */
 function setRows(rule: string, rows: { key: string; value: string }[]): void {
-  edit((m, doc) => {
-    const was = (m.toJSON() as Record<string, Record<string, unknown> | null>)[
-      rule
-    ];
-    m.set(rule, doc.createNode(rowsMap(rows, was ?? {}), { flow: true }));
-  });
+  const y = readYaml(props.yaml);
+  const all = (y.ok ? y.value : {}) as Record<
+    string,
+    Record<string, unknown> | null
+  >;
+  emit(
+    'update:yaml',
+    writeValue(props.yaml, { ...all, [rule]: rowsMap(rows, all[rule] ?? {}) }),
+  );
 }
 function addRule(): void {
   const rule = props.rules.find((r) => !blocks.value.some((b) => b.key === r));
@@ -50,23 +61,19 @@ function addRule(): void {
   >
     <div class="flex flex-col gap-2 text-xs">
       <div
-        v-for="b in blocks"
-        :key="b.key"
+        v-for="(b, i) in blocks"
+        :key="i"
         class="flex flex-col gap-1 rounded border border-ccf-200 p-2 dark:border-ccf-700"
         data-testid="overrides-rule"
       >
         <div class="flex items-center gap-1">
-          <Select
+          <NameInput
             :model-value="b.key"
             :options="rules"
-            editable
+            :taken="blocks.map((x) => x.key)"
             :disabled="disabled"
-            :aria-label="`Override ${b.key}: rule`"
-            class="w-64 font-mono text-xs"
-            @update:model-value="
-              (r: unknown) =>
-                r && r !== b.key && edit((m) => renameKey(m, b.key, String(r)))
-            "
+            :label="`Override ${b.key}: rule`"
+            @commit="(r) => edit((m) => renameKey(m, b.key, r))"
           />
           <button
             type="button"

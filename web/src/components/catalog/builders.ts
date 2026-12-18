@@ -565,12 +565,7 @@ export function editMap(
   if (doc.errors.length || !isYamlMap(doc.contents)) return text;
   change(doc.contents, doc);
   if (!doc.contents.items.length) return '';
-  return doc
-    .toString({ lineWidth: 0, flowCollectionPadding: true })
-    .trimEnd()
-    .split('\n')
-    .map(unpadSeqs)
-    .join('\n');
+  return asWritten(text, doc.toString({ lineWidth: 0 }));
 }
 
 /** Each key of a map field with its list of values: a RuleSet's stateValues. */

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import InputText from '@/volt/InputText.vue';
-import Select from '@/volt/Select.vue';
 import BuilderFrame from './BuilderFrame.vue';
+import NameInput from './NameInput.vue';
 import { editMap, listOf, readLists, renameKey } from './builders';
 
 /**
@@ -47,21 +47,18 @@ function addKey(): void {
     <fieldset class="flex flex-col gap-1 text-xs" :disabled="disabled">
       <legend class="sr-only">State values</legend>
       <div
-        v-for="r in rows"
-        :key="r.key"
+        v-for="(r, i) in rows"
+        :key="i"
         class="flex flex-wrap items-center gap-1"
         data-testid="state-values-row"
       >
-        <Select
+        <NameInput
           :model-value="r.key"
           :options="keys"
-          editable
-          :aria-label="`State key ${r.key}`"
-          class="w-36 font-mono text-xs"
-          @update:model-value="
-            (k: unknown) =>
-              k && k !== r.key && edit((m) => renameKey(m, r.key, String(k)))
-          "
+          :taken="rows.map((x) => x.key)"
+          :disabled="disabled"
+          :label="`State key ${r.key}`"
+          @commit="(k) => edit((m) => renameKey(m, r.key, k))"
         />
         <span aria-hidden="true">:</span>
         <span
