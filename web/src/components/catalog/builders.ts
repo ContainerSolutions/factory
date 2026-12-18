@@ -368,3 +368,67 @@ export function labelValues(
       .map((k) => [k, [...out[k]!].sort()]),
   );
 }
+
+/**
+ * A value typed in a row, as YAML reads it: `3` a number, `true` a boolean, `[a, b]` a list.
+ * `=run.outcome`, a `{{ param }}` and anything else that isn't YAML stay a string.
+ */
+export function rowValue(text: string): unknown {
+  if (text.startsWith('=') || text.includes('{{')) return text;
+  try {
+    const v: unknown = parse(text);
+    return v === null || v === undefined ? text : v;
+  } catch {
+    return text;
+  }
+}
+
+/** Rows as a map: a row whose text is unchanged keeps its value as the file had it. */
+export function rowsMap(
+  rows: readonly { key: string; value: string }[],
+  was: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return Object.fromEntries(
+    rows.map((r) => [
+      r.key,
+      r.key in was && rowText(was[r.key]) === r.value
+        ? was[r.key]
+        : rowValue(r.value),
+    ]),
+  );
+}
+
+/** A map as rows of text. */
+export function mapRows(v: unknown): { key: string; value: string }[] {
+  return Object.entries(isMap(v) ? v : {}).map(([key, x]) => ({
+    key,
+    value: rowText(x),
+  }));
+}
+
+/** A row's value as text: strings as they are, anything else as flow YAML. */
+export function rowText(v: unknown): string {
+  return typeof v === 'string' ? v : flowYaml(v);
+}
+
+/** Reads a map field's YAML as rows: each key with its value as text. */
+export function readMap(text: string): Read<{ key: string; value: string }[]> {
+  const y = readYaml(text);
+  if (!y.ok) return y;
+  if (y.value === undefined || y.value === null) return { ok: true, value: [] };
+  if (!isMap(y.value)) return { ok: false, reason: 'not a map' };
+  return { ok: true, value: mapRows(y.value) };
+}
+
+/** Rows as a map field's YAML (one line of flow YAML); no rows is ''. */
+export function mapYaml(
+  rows: readonly { key: string; value: string }[],
+  was: string,
+): string {
+  const y = readYaml(was);
+  const m = rowsMap(
+    rows.filter((r) => r.key),
+    y.ok && isMap(y.value) ? y.value : {},
+  );
+  return Object.keys(m).length ? flowYaml(m) : '';
+}
