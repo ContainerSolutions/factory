@@ -52,4 +52,14 @@ describe('MapBuilder', () => {
       'Shown as YAML: not a map.',
     );
   });
+
+  it('refuses a key another row has, and keeps the row marked', async () => {
+    const w = mountBuilder('{ a: 1, b: 2 }');
+    select(w, 'Param 2: key').vm.$emit('update:modelValue', 'a');
+    await w.vm.$nextTick();
+    expect(w.emitted('update:yaml')).toBeUndefined();
+    expect(w.get('[data-testid="field-params-rows-dup"]').text()).toBe(
+      'already a key: not written',
+    );
+  });
 });

@@ -25,8 +25,21 @@ const shown = computed(() =>
   draft.value ? [...props.rows, draft.value] : props.rows,
 );
 
+/** The row whose key another row already has: it isn't emitted (a map holds a key once). */
+const dup = ref<number | null>(null);
+
 function set(i: number, part: 'key' | 'value', v: unknown): void {
   const text = String(v ?? '');
+  if (part === 'key') {
+    const taken =
+      !!text && props.rows.some((r, j) => j !== i && r.key === text);
+    dup.value = taken ? i : null;
+    if (taken) {
+      if (draft.value && i === props.rows.length)
+        draft.value = { ...draft.value, key: text };
+      return;
+    }
+  }
   if (draft.value && i === props.rows.length) {
     draft.value = { ...draft.value, [part]: text };
     if (draft.value.key) {
@@ -40,6 +53,7 @@ function set(i: number, part: 'key' | 'value', v: unknown): void {
   emit('update:rows', next);
 }
 function remove(i: number): void {
+  if (dup.value === i) dup.value = null;
   if (i === props.rows.length) draft.value = null;
   else
     emit(
@@ -85,6 +99,13 @@ function remove(i: number): void {
       >
         remove
       </button>
+      <span
+        v-if="dup === i"
+        class="text-xs text-amber-800 dark:text-amber-200"
+        :data-testid="`${testid}-dup`"
+      >
+        already a key: not written
+      </span>
     </div>
     <button
       type="button"

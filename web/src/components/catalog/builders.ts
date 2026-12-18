@@ -370,14 +370,22 @@ export function labelValues(
 }
 
 /**
- * A value typed in a row, as YAML reads it: `3` a number, `true` a boolean, `[a, b]` a list.
- * `=run.outcome`, a `{{ param }}` and anything else that isn't YAML stay a string.
+ * A value typed in a row. Only a number, true, false, null, a quoted string, or a flow list or
+ * map (`[a, b]`, `{ a: 1 }`, not `{{ param }}`) is read as YAML; any other text is the string as
+ * typed, exactly (`Note: be careful`, `Fix #12`, `- a`, `=run.outcome`).
  */
 export function rowValue(text: string): unknown {
-  if (text.startsWith('=') || text.includes('{{')) return text;
+  const t = text.trim();
+  const yaml =
+    /^-?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$/.test(t) ||
+    /^(true|false|null)$/.test(t) ||
+    /^("[^]*"|'[^]*')$/.test(t) ||
+    /^\[[^]*\]$/.test(t) ||
+    (/^\{[^]*\}$/.test(t) && !t.startsWith('{{'));
+  if (!yaml) return text;
   try {
-    const v: unknown = parse(text);
-    return v === null || v === undefined ? text : v;
+    const v: unknown = parse(t);
+    return v === undefined ? text : v;
   } catch {
     return text;
   }
@@ -420,7 +428,7 @@ export function readMap(text: string): Read<{ key: string; value: string }[]> {
   return { ok: true, value: mapRows(y.value) };
 }
 
-/** Rows as a map field's YAML (one line of flow YAML); no rows is ''. */
+/** Rows as a map field's YAML, written over `was` in place (writeValue); no rows is ''. */
 export function mapYaml(
   rows: readonly { key: string; value: string }[],
   was: string,
@@ -430,5 +438,5 @@ export function mapYaml(
     rows.filter((r) => r.key),
     y.ok && isMap(y.value) ? y.value : {},
   );
-  return Object.keys(m).length ? flowYaml(m) : '';
+  return Object.keys(m).length ? writeValue(was, m) : '';
 }

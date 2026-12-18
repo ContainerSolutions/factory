@@ -152,6 +152,20 @@ describe('rows', () => {
     expect(rowValue("=vars.x ? 'a' : 'b'")).toBe("=vars.x ? 'a' : 'b'");
     expect(rowValue('{{ params.mode }}')).toBe('{{ params.mode }}');
     expect(rowValue('a: b: c')).toBe('a: b: c');
+    // Text that only looks like YAML is the string as typed.
+    for (const t of [
+      'Note: be careful',
+      'Fix #12',
+      'a: b # c',
+      '- a',
+      '&a b',
+      'x, y',
+    ])
+      expect(rowValue(t)).toBe(t);
+    expect(rowValue('null')).toBe(null);
+    expect(rowValue('-1.5')).toBe(-1.5);
+    expect(rowValue("'3'")).toBe('3');
+    expect(rowValue('{ a: 1 }')).toEqual({ a: 1 });
     // "true" was a string in the file: unchanged, it stays one.
     expect(
       rowsMap(
@@ -188,5 +202,18 @@ describe('rows', () => {
       ),
     ).toBe('{ repoKind: docs, maxRounds: 3 }');
     expect(mapYaml([], '{ a: 1 }')).toBe('');
+    // A block map keeps its comments and layout; only the changed line changes, its comment
+    // at the column it was at.
+    expect(
+      mapYaml(
+        [
+          { key: 'repoKind', value: 'ui' },
+          { key: 'checks', value: '[rules]' },
+        ],
+        'repoKind: docs   # the docs repo\nchecks: [rules]   # what review runs',
+      ),
+    ).toBe(
+      'repoKind: ui     # the docs repo\nchecks: [rules]   # what review runs',
+    );
   });
 });
