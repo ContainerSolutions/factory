@@ -1,0 +1,2 @@
+lisa-addressed:
+- #365 review: Escape listener on window, capture phase, stopPropagation only when expanded (spec mounts volt/Dialog: stays open; Escape closes it once not expanded). Expanded: show() clamps the card's top after render (measured), card max-h-full overflow-y-auto.
