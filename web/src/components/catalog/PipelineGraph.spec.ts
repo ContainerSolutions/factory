@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { mount } from '@vue/test-utils';
+import type { Pipeline } from './pipeline';
+import PipelineGraph from './PipelineGraph.vue';
+import bumpsJSON from './testdata/ccf-bumps.pipeline.json';
+
+const bumps = bumpsJSON as Pipeline;
+/** ccf-bumps with bump-fix on a shared Environment (in the live catalog, release-docs is). */
+const withEnv: Pipeline = {
+  ...bumps,
+  taskSpecs: bumps.taskSpecs.map((t) =>
+    t.name === 'bump-fix' ? { ...t, environment: 'local-dev-slate' } : t,
+  ),
+};
+
+describe('PipelineGraph interaction', () => {
+  it('shows a card on hover and on focus, and hides it on Escape', async () => {
+    const w = mount(PipelineGraph, { props: { pipeline: withEnv } });
+    const rule = w.get('[data-node="rule:record-bump"]');
+    await rule.trigger('mouseenter');
+    const card = w.get('[data-testid="pipeline-card"]');
+    expect(card.attributes('role')).toBe('tooltip');
+    expect(card.text()).toContain('Rule record-bump');
+    expect(card.text()).toContain("run.spec == 'bump-fix'");
+    expect(card.text()).toContain('factory.run.completed, factory.run.failed');
+    expect(rule.attributes('aria-describedby')).toBe(card.attributes('id'));
+    await rule.trigger('keydown', { key: 'Escape' });
+    expect(w.find('[data-testid="pipeline-card"]').exists()).toBe(false);
+    // The keyboard gets the same card.
+    await w.get('[data-node="taskspec:bump-fix"]').trigger('focus');
+    expect(w.get('[data-testid="pipeline-card"]').text()).toContain(
+      'Environmentlocal-dev-slate (shared)',
+    );
+    await w.get('[data-node="taskspec:review"]').trigger('focus');
+    expect(w.get('[data-testid="pipeline-card"]').text()).toContain(
+      'Environmentinline, or none',
+    );
+  });
+
+  it("shows an arrow's events, the rule's where and its loop cap", async () => {
+    const w = mount(PipelineGraph, { props: { pipeline: bumps } });
+    const hit = w
+      .findAll('[data-edge-hit]')
+      .find(
+        (p) =>
+          p.attributes('data-edge-hit') ===
+          'taskspec:bump-fix -> rule:fix-after-rerun',
+      )!;
+    expect(hit.attributes('tabindex')).toBe('0');
+    await hit.trigger('focus');
+    const text = w.get('[data-testid="pipeline-card"]').text();
+    expect(text).toContain('Onfactory.run.completed');
+    expect(text).toContain('Outcomesrerun');
+    expect(text).toContain("run.outcome == 'rerun'");
+    expect(text).toContain('while bump-fix < 3');
+  });
+
+  it('opens rules, TaskSpecs and providers on click', async () => {
+    const w = mount(PipelineGraph, { props: { pipeline: bumps } });
+    await w
+      .get('[data-node="rule:escalate-needs-human@taskspec:review"]')
+      .trigger('click');
+    await w.get('[data-node="taskspec:review"]').trigger('keydown', {
+      key: 'Enter',
+    });
+    await w.get('[data-node="provider:github"]').trigger('click');
+    expect(w.emitted('select')).toEqual([['escalate-needs-human']]);
+    expect(w.emitted('open')).toEqual([
+      ['taskspecs', 'review'],
+      ['providers', 'github-public'],
+    ]);
+  });
+
+  it('zooms with the toolbar and the wheel, and pans by dragging the background', async () => {
+    const w = mount(PipelineGraph, { props: { pipeline: bumps } });
+    const canvas = () =>
+      w.get('[data-testid="pipeline-canvas"]').attributes('transform');
+    const zoom = () => w.get('[data-testid="pipeline-zoom"] span').text();
+    expect(zoom()).toBe('100%');
+    await w.get('[data-testid="zoom-in"]').trigger('click');
+    expect(zoom()).toBe('125%');
+    await w.get('[data-testid="zoom-out"]').trigger('click');
+    expect(zoom()).toBe('100%');
+    const svg = w.get('[data-testid="pipeline-graph"]');
+    await svg.trigger('wheel', { deltaY: -200 });
+    expect(zoom()).not.toBe('100%');
+    await w.get('[data-testid="zoom-size"]').trigger('click');
+    expect(canvas()).toBe('translate(0,0) scale(1)');
+    await svg.trigger('pointerdown', { clientX: 10, clientY: 10 });
+    await svg.trigger('pointermove', { clientX: 50, clientY: 30 });
+    await svg.trigger('pointerup');
+    expect(canvas()).toBe('translate(40,20) scale(1)');
+    // A drag that starts on a node doesn't pan.
+    await w
+      .get('[data-node="rule:record-bump"] rect')
+      .trigger('pointerdown', { clientX: 0, clientY: 0 });
+    await svg.trigger('pointermove', { clientX: 90, clientY: 90 });
+    expect(canvas()).toBe('translate(40,20) scale(1)');
+  });
+});

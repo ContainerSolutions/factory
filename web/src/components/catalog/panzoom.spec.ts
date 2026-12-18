@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { fit, MAX_SCALE, MIN_SCALE, wheelFactor, zoomAt } from './panzoom';
+
+describe('panzoom', () => {
+  it('zooms around the pointer: the point under it stays put', () => {
+    const v = zoomAt({ x: 10, y: 20, k: 1 }, 2, 110, 70);
+    expect(v.k).toBe(2);
+    // The drawing point under (110, 70) was (100, 50); it still is.
+    expect((110 - v.x) / v.k).toBe(100);
+    expect((70 - v.y) / v.k).toBe(50);
+  });
+
+  it('keeps the scale within bounds', () => {
+    expect(zoomAt({ x: 0, y: 0, k: 1 }, 100, 0, 0).k).toBe(MAX_SCALE);
+    expect(zoomAt({ x: 0, y: 0, k: 1 }, 0.001, 0, 0).k).toBe(MIN_SCALE);
+    expect(wheelFactor(-100)).toBeGreaterThan(1);
+    expect(wheelFactor(100)).toBeLessThan(1);
+  });
+
+  it('fits a wide drawing, centres a small one, and leaves an unsized viewport alone', () => {
+    expect(fit(2000, 500, 1000, 600)).toEqual({ k: 0.5, x: 0, y: 0 });
+    expect(fit(400, 300, 1000, 600)).toEqual({ k: 1, x: 300, y: 0 });
+    expect(fit(400, 300, 0, 0)).toEqual({ k: 1, x: 0, y: 0 });
+  });
+});

@@ -141,6 +141,11 @@ function showRule(name: string): void {
   router.replace({ query: { tab: 'rules', item: name } });
 }
 
+/** A TaskSpec or a provider picked in a pipeline opens it on its tab. */
+function showObject(tab: string, name: string): void {
+  router.replace({ query: { tab, item: name } });
+}
+
 /** The editor: the object, its file and the file's text when it opened. */
 const editing = ref<{
   kind: EditKind;
@@ -371,6 +376,7 @@ async function reload(): Promise<void> {
           v-if="pipelineShown"
           :pipeline="pipelineShown"
           @rule="showRule"
+          @open="showObject"
         />
       </ListDetail>
       <p v-else class="text-sm text-ccf-500 dark:text-ccf-400">No pipelines.</p>

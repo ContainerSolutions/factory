@@ -2,6 +2,7 @@ import type { Schemas } from '@/api/client';
 
 export type Pipeline = Schemas['CatalogPipeline'];
 type Edge = Schemas['PipelineEdge'];
+type Rule = Schemas['PipelineRule'];
 
 export type NodeKind = 'provider' | 'rule' | 'taskspec';
 
@@ -406,6 +407,133 @@ export function gateText(g: Schemas['PipelineGate']): string {
       : 'when its where holds';
   const except = g.except?.length ? `, except on ${g.except.join(', ')}` : '';
   return `${g.name}${from}: ${when}, nothing below runs${except}`;
+}
+
+/** One line of a hover card: a label and its text, `code` for CEL and names as written. */
+export interface CardRow {
+  label: string;
+  text: string;
+  code?: boolean;
+}
+
+/** What a hover card says about a node or an edge of the drawing. */
+export interface Card {
+  title: string;
+  rows: CardRow[];
+}
+
+/** A rule's events in words: its on, or "every event" with its except. */
+export function onText(r: Pick<Rule, 'on' | 'except'>): string {
+  if (!r.on.includes('*')) return r.on.join(', ');
+  return r.except?.length
+    ? `every event except ${r.except.join(', ')}`
+    : 'every event';
+}
+
+const rowIf = (label: string, text: string | undefined, code = false) =>
+  text ? [{ label, text, code }] : [];
+
+/** A node's hover card: a rule, a TaskSpec or a provider, read from the pipeline. */
+export function nodeCard(p: Pipeline, n: PlacedNode): Card {
+  const [, name] = parseNode(nodeOf(n.id));
+  if (n.kind === 'taskspec') {
+    const t = p.taskSpecs.find((x) => x.name === name);
+    return {
+      title: `TaskSpec ${name}`,
+      rows: [
+        ...rowIf('Description', t?.description),
+        ...rowIf('Harness', t?.harness),
+        ...rowIf('Outcomes', t?.outcomes.join(', ')),
+        {
+          label: 'Environment',
+          text: t?.environment
+            ? `${t.environment} (shared)`
+            : 'inline, or none',
+        },
+        ...rowIf('File', t?.file, true),
+      ],
+    };
+  }
+  if (n.kind === 'provider') {
+    const pv = (p.providers ?? []).find((x) => x.type === name);
+    return {
+      title: `Provider ${name}`,
+      rows: [
+        {
+          label: 'Providers',
+          text: pv?.names.length
+            ? pv.names.join(', ')
+            : name === 'factory'
+              ? 'the factory itself'
+              : 'none named',
+          code: !!pv?.names.length,
+        },
+        ...rowIf('Events', pv?.events.join(', '), true),
+      ],
+    };
+  }
+  const r = p.rules.find((x) => x.name === name);
+  if (!r) return { title: `Rule ${name}`, rows: [] };
+  return {
+    title: `Rule ${name}`,
+    rows: [
+      ...rowIf('From RuleSet', r.from, true),
+      { label: 'On', text: onText(r), code: true },
+      { label: 'Where', text: r.where || 'always', code: !!r.where },
+      {
+        label: 'Phase',
+        text: `${r.phase} (priority ${r.priority})${r.final ? ', final: stops the rules after it' : ''}`,
+      },
+      ...rowIf('Actions', r.actions.map((a) => a.summary).join('\n')),
+      ...rowIf(
+        'Drawn',
+        n.copies
+          ? `${n.copies} times, once after each TaskSpec it reacts to`
+          : '',
+      ),
+      ...rowIf(
+        'File',
+        r.file ? `${r.file}${r.line ? `:${r.line}` : ''}` : '',
+        true,
+      ),
+    ],
+  };
+}
+
+/** An edge's hover card: on its events, where the rule it leads to says, and its caps. */
+export function edgeCard(p: Pipeline, e: PlacedEdge): Card {
+  const [, from] = parseNode(nodeOf(e.from));
+  const [, to] = parseNode(nodeOf(e.to));
+  const title = `${from} → ${to}`;
+  if (e.kind === 'dispatch') {
+    const r = p.rules.find((x) => x.name === from);
+    const a = r?.actions.find(
+      (x) => x.type === 'dispatch' && x.taskSpec === to,
+    );
+    return { title, rows: rowIf('Dispatch', a?.summary ?? `dispatch ${to}`) };
+  }
+  const r = p.rules.find((x) => x.name === to);
+  const events = e.edge.events ?? [];
+  return {
+    title,
+    rows: [
+      ...rowIf(
+        'On',
+        events.includes('*') && r ? onText(r) : events.join(', '),
+        true,
+      ),
+      ...rowIf(
+        'Outcomes',
+        e.kind === 'outcome' && events.includes('factory.run.completed')
+          ? e.edge.outcomes?.length
+            ? e.edge.outcomes.join(', ')
+            : 'any'
+          : '',
+      ),
+      { label: 'Where', text: r?.where || 'always', code: !!r?.where },
+      ...rowIf('Also', e.edge.detail),
+    ],
+  };
 }
 
 /** The pipelines an object shows up in: a RuleSet's own, the ones that select a Rule or use a TaskSpec. */

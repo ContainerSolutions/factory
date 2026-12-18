@@ -1,0 +1,38 @@
+/**
+ * The pipeline drawing's view: a translation (x, y) and a scale k, applied to the whole drawing.
+ * Only the canvas moves; boxes keep their places and nothing is stored.
+ */
+export interface View {
+  x: number;
+  y: number;
+  k: number;
+}
+
+export const MIN_SCALE = 0.2;
+export const MAX_SCALE = 2.5;
+/** How far one + or − button press zooms. */
+export const STEP = 1.25;
+
+const clamp = (k: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, k));
+
+/** The view zoomed by factor around the point (px, py) of the viewport: that point stays put. */
+export function zoomAt(v: View, factor: number, px: number, py: number): View {
+  const k = clamp(v.k * factor);
+  const f = k / v.k;
+  return { k, x: px - (px - v.x) * f, y: py - (py - v.y) * f };
+}
+
+/** A wheel or trackpad delta as a zoom factor: up zooms in. */
+export function wheelFactor(deltaY: number): number {
+  return Math.exp(-deltaY * 0.0015);
+}
+
+/**
+ * The view that shows a w×h drawing whole in a vw×vh viewport, never above its natural size:
+ * centred across, at the top. A viewport with no size (not laid out yet) gets the natural size.
+ */
+export function fit(w: number, h: number, vw: number, vh: number): View {
+  if (vw <= 0 || vh <= 0 || w <= 0 || h <= 0) return { x: 0, y: 0, k: 1 };
+  const k = clamp(Math.min(1, vw / w, vh / h));
+  return { k, x: Math.max(0, (vw - w * k) / 2), y: 0 };
+}

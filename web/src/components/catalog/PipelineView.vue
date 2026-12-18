@@ -5,6 +5,7 @@ import PipelineGraph from './PipelineGraph.vue';
 import {
   gateText,
   nodeOf,
+  onText,
   parseNode,
   readText,
   writeText,
@@ -18,16 +19,12 @@ import {
  * prints them. Picking a rule (in the drawing or the table) emits `rule`.
  */
 const props = defineProps<{ pipeline: Pipeline }>();
-const emit = defineEmits<{ rule: [name: string] }>();
+const emit = defineEmits<{
+  rule: [name: string];
+  open: [tab: string, item: string];
+}>();
 
 const headingId = computed(() => `pipeline-${props.pipeline.ruleSet}`);
-
-function on(r: Pipeline['rules'][number]): string {
-  if (!r.on.includes('*')) return r.on.join(', ');
-  return r.except?.length
-    ? `every event except ${r.except.join(', ')}`
-    : 'every event';
-}
 
 /** The flow as sentences, for reading without the drawing: the gates, then each edge. */
 const flow = computed(() => [
@@ -68,7 +65,11 @@ const flow = computed(() => [
       one's scope): they run on the same work items, in this order. Other
       RuleSets whose scope overlaps are listed under the drawing.
     </p>
-    <PipelineGraph :pipeline="pipeline" @select="emit('rule', $event)" />
+    <PipelineGraph
+      :pipeline="pipeline"
+      @select="emit('rule', $event)"
+      @open="(tab, item) => emit('open', tab, item)"
+    />
     <p
       v-if="pipeline.alsoEvaluated?.length"
       class="mt-2 flex flex-wrap items-center gap-1 text-xs text-ccf-500 dark:text-ccf-400"
@@ -138,7 +139,7 @@ const flow = computed(() => [
                 >(while {{ c.taskSpec }} &lt; {{ c.max }})</span
               >
             </td>
-            <td class="py-1 pe-2 font-mono">{{ on(r) }}</td>
+            <td class="py-1 pe-2 font-mono">{{ onText(r) }}</td>
             <td class="py-1 pe-2 font-mono break-all">
               {{ r.where || 'always' }}
             </td>
