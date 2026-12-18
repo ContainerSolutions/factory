@@ -1,0 +1,7 @@
+lisa-design:
+- The TaskSpec card reads workspace.environmentRef from the catalog API (CAT-E-3): "Environment: <name> (shared)" linking to the Environments tab, the resolved environment folded under a closed <details>, read-only; an inline one is marked "inline" and shown as before.
+- The editor needed no change: it edits the file as written, so its Environment picker already holds the ref; a spec pins that.
+- In the live catalog, bump-fix has no environment at all; release-docs and docs-review-verify name local-dev-slate. The screenshots use release-docs.
+
+lisa-selfreview:
+Self-review (1 pass, lenient): no findings. The resolved environment stays visible (folded) so nothing is hidden by the ref.
