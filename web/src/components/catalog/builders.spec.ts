@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   actionsYaml,
+  editMap,
+  listOf,
+  readLists,
+  readMaps,
+  renameKey,
   flowYaml,
   readActions,
   mapRows,
@@ -258,5 +263,55 @@ describe('action cards', () => {
       ok: false,
       reason: 'not a list',
     });
+  });
+});
+
+describe('RuleSet maps', () => {
+  const STATE = [
+    'bump: [running, fixed]   # what bump-fix sets',
+    'lifecycle: [closed]',
+  ].join('\n');
+
+  it('reads lists and maps by key, and says when a value is neither', () => {
+    expect(readLists(STATE)).toEqual({
+      ok: true,
+      value: [
+        { key: 'bump', values: ['running', 'fixed'] },
+        { key: 'lifecycle', values: ['closed'] },
+      ],
+    });
+    expect(readLists('{ a: x }')).toEqual({
+      ok: false,
+      reason: 'a is not a list of values',
+    });
+    expect(readMaps('{ review-bump-fix: { repoKind: ui }, x: }')).toEqual({
+      ok: true,
+      value: [
+        { key: 'review-bump-fix', rows: [{ key: 'repoKind', value: 'ui' }] },
+        { key: 'x', rows: [] },
+      ],
+    });
+    expect(readMaps('{ a: [1] }')).toEqual({
+      ok: false,
+      reason: 'a is not a map',
+    });
+  });
+
+  it('edits a map in place, keeping its block layout and comments', () => {
+    expect(
+      editMap(STATE, (m, doc) => {
+        listOf(m, 'lifecycle')!.add(doc.createNode('open'));
+        renameKey(m, 'bump', 'release');
+      }),
+    ).toBe(
+      [
+        'release: [running, fixed] # what bump-fix sets',
+        'lifecycle: [closed, open]',
+      ].join('\n'),
+    );
+    expect(
+      editMap('', (m, doc) => m.set('a', doc.createNode([], { flow: true }))),
+    ).toBe('{ a: [] }');
+    expect(editMap('{ a: [] }', (m) => m.delete('a'))).toBe('');
   });
 });

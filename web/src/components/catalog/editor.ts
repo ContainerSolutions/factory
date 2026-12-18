@@ -46,7 +46,7 @@ export interface Field {
   /** What a field that names other objects names: it gets a picker (free text stays allowed). */
   pick?: PickKind;
   /** A YAML-block field edited as rows (with an "Edit as YAML" toggle): which builder. */
-  builder?: 'selector' | 'map' | 'actions';
+  builder?: 'selector' | 'map' | 'actions' | 'overrides' | 'stateValues';
 }
 
 const name: Field = {
@@ -179,6 +179,7 @@ export const FIELDS: Record<EditKind, Field[]> = {
       path: ['spec', 'defaults'],
       type: 'yaml',
       hint: 'params for every selected rule',
+      builder: 'map',
     },
     {
       key: 'overrides',
@@ -186,6 +187,7 @@ export const FIELDS: Record<EditKind, Field[]> = {
       path: ['spec', 'overrides'],
       type: 'yaml',
       hint: 'params by rule name',
+      builder: 'overrides',
     },
     {
       key: 'stateKeys',
@@ -199,6 +201,7 @@ export const FIELDS: Record<EditKind, Field[]> = {
       path: ['spec', 'stateValues'],
       type: 'yaml',
       hint: 'key: [allowed, values]',
+      builder: 'stateValues',
     },
   ],
   TaskSpec: [

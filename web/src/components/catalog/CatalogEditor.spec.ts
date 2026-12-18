@@ -114,6 +114,39 @@ describe('CatalogEditor', () => {
     expect(env.props('modelValue')).toBe('local-dev-slate');
   });
 
+  it("offers a RuleSet's defaults keys from the params of the rules it selects", async () => {
+    const w = await mountEditor({
+      kind: 'RuleSet',
+      name: 'intake',
+      path: 'rulesets/intake.yaml',
+      source: [
+        'kind: RuleSet',
+        'metadata: { name: intake }',
+        'spec:',
+        '  rules:',
+        '    refs: [merge-approved]',
+        '    selector: { matchLabels: { pack: intake } }',
+        '  defaults: { queue: triage }',
+        '',
+      ].join('\n'),
+    });
+    await useCatalogStore().load();
+    await flushPromises();
+    const key = w
+      .findAllComponents(Select)
+      .find(
+        (s) =>
+          s.props('ariaLabel') === 'Default 1: key' &&
+          s.props('options') !== undefined,
+      )!;
+    expect(key.props('options')).toEqual([
+      'harness',
+      'mergeMethod',
+      'minApprovals',
+      'queue',
+    ]);
+  });
+
   it('reads a YAML edit back into the form, and pauses the form while the YAML is broken', async () => {
     const w = await mountEditor();
     await w
