@@ -1,0 +1,4 @@
+lisa-design:
+- Panel height: min(70vh, 720px), full width, for every pipeline (inline style on the viewport); expanded, the viewport is flex-1 in a fixed inset-0 overlay.
+- First view = firstView(): the fit if its scale >= FLOOR (0.9), else 0.9 anchored at (0,0) so the providers are in view. Fit button still fits the whole drawing, below the floor if needed.
+- Expand keeps the current view (no refit); a window keydown listener closes it on Escape (registered on mount, removed on unmount).
