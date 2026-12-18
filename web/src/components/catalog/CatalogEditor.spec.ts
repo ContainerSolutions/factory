@@ -129,8 +129,9 @@ describe('CatalogEditor', () => {
 
   it('says a bad form value without touching the YAML', async () => {
     const w = await mountEditor();
-    await w.get('[data-testid="field-params"]').setValue('a: [');
-    await w.get('[data-testid="field-params"]').trigger('change');
+    await w.get('[data-testid="field-params-toggle"]').trigger('click');
+    await w.get('[data-testid="field-params-yaml"]').setValue('a: [');
+    await w.get('[data-testid="field-params-yaml"]').trigger('change');
     expect(w.get('[data-testid="editor-form-error"]').text()).toMatch(
       /^Params:/,
     );

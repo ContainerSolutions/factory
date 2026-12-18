@@ -368,3 +368,75 @@ export function labelValues(
       .map((k) => [k, [...out[k]!].sort()]),
   );
 }
+
+/**
+ * A value typed in a row. Only a number, true, false, null, a quoted string, or a flow list or
+ * map (`[a, b]`, `{ a: 1 }`, not `{{ param }}`) is read as YAML; any other text is the string as
+ * typed, exactly (`Note: be careful`, `Fix #12`, `- a`, `=run.outcome`).
+ */
+export function rowValue(text: string): unknown {
+  const t = text.trim();
+  const yaml =
+    /^-?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$/.test(t) ||
+    /^(true|false|null)$/.test(t) ||
+    /^("[^]*"|'[^]*')$/.test(t) ||
+    /^\[[^]*\]$/.test(t) ||
+    (/^\{[^]*\}$/.test(t) && !t.startsWith('{{'));
+  if (!yaml) return text;
+  try {
+    const v: unknown = parse(t);
+    return v === undefined ? text : v;
+  } catch {
+    return text;
+  }
+}
+
+/** Rows as a map: a row whose text is unchanged keeps its value as the file had it. */
+export function rowsMap(
+  rows: readonly { key: string; value: string }[],
+  was: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return Object.fromEntries(
+    rows.map((r) => [
+      r.key,
+      r.key in was && rowText(was[r.key]) === r.value
+        ? was[r.key]
+        : rowValue(r.value),
+    ]),
+  );
+}
+
+/** A map as rows of text. */
+export function mapRows(v: unknown): { key: string; value: string }[] {
+  return Object.entries(isMap(v) ? v : {}).map(([key, x]) => ({
+    key,
+    value: rowText(x),
+  }));
+}
+
+/** A row's value as text: strings as they are, anything else as flow YAML. */
+export function rowText(v: unknown): string {
+  return typeof v === 'string' ? v : flowYaml(v);
+}
+
+/** Reads a map field's YAML as rows: each key with its value as text. */
+export function readMap(text: string): Read<{ key: string; value: string }[]> {
+  const y = readYaml(text);
+  if (!y.ok) return y;
+  if (y.value === undefined || y.value === null) return { ok: true, value: [] };
+  if (!isMap(y.value)) return { ok: false, reason: 'not a map' };
+  return { ok: true, value: mapRows(y.value) };
+}
+
+/** Rows as a map field's YAML, written over `was` in place (writeValue); no rows is ''. */
+export function mapYaml(
+  rows: readonly { key: string; value: string }[],
+  was: string,
+): string {
+  const y = readYaml(was);
+  const m = rowsMap(
+    rows.filter((r) => r.key),
+    y.ok && isMap(y.value) ? y.value : {},
+  );
+  return Object.keys(m).length ? writeValue(was, m) : '';
+}

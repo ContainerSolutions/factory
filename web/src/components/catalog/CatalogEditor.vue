@@ -12,6 +12,7 @@ import Textarea from '@/volt/Textarea.vue';
 import DiagnosticLine from './DiagnosticLine.vue';
 import PipelineView from './PipelineView.vue';
 import RuleHelpers from './RuleHelpers.vue';
+import MapBuilder from './MapBuilder.vue';
 import SelectorBuilder from './SelectorBuilder.vue';
 import { labelValues } from './builders';
 import TryDraft from './TryDraft.vue';
@@ -346,6 +347,15 @@ function count(n: number, noun: string): string {
             :rules="ruleList"
             :exclude="excluded"
             :data-testid="`field-${f.key}`"
+            @update:yaml="setField(f, $event)"
+          />
+          <MapBuilder
+            v-else-if="f.builder === 'map'"
+            :yaml="String(form[f.key] ?? '')"
+            :input-id="`editor-${f.key}`"
+            :disabled="!!yamlError"
+            :label="f.label.replace(/s$/, '')"
+            :testid="`field-${f.key}`"
             @update:yaml="setField(f, $event)"
           />
           <Textarea

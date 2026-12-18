@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   flowYaml,
+  mapRows,
+  mapYaml,
+  readMap,
+  rowsMap,
+  rowValue,
   labelValues,
   matches,
   readSelector,
@@ -136,6 +141,79 @@ describe('writeValue', () => {
     const aligned = 'a:    1   # x\nb: >-\n  long\n  text\nc: 3';
     expect(writeValue(aligned, { a: 1, b: 'long text', c: 4 })).toBe(
       'a:    1   # x\nb: >-\n  long\n  text\nc: 4',
+    );
+  });
+});
+
+describe('rows', () => {
+  it('reads row text as YAML, keeping expressions, params and unchanged values', () => {
+    expect(rowValue('3')).toBe(3);
+    expect(rowValue('[a, b]')).toEqual(['a', 'b']);
+    expect(rowValue("=vars.x ? 'a' : 'b'")).toBe("=vars.x ? 'a' : 'b'");
+    expect(rowValue('{{ params.mode }}')).toBe('{{ params.mode }}');
+    expect(rowValue('a: b: c')).toBe('a: b: c');
+    // Text that only looks like YAML is the string as typed.
+    for (const t of [
+      'Note: be careful',
+      'Fix #12',
+      'a: b # c',
+      '- a',
+      '&a b',
+      'x, y',
+    ])
+      expect(rowValue(t)).toBe(t);
+    expect(rowValue('null')).toBe(null);
+    expect(rowValue('-1.5')).toBe(-1.5);
+    expect(rowValue("'3'")).toBe('3');
+    expect(rowValue('{ a: 1 }')).toEqual({ a: 1 });
+    // "true" was a string in the file: unchanged, it stays one.
+    expect(
+      rowsMap(
+        [
+          { key: 'flag', value: 'true' },
+          { key: 'n', value: '4' },
+        ],
+        { flag: 'true', n: 3 },
+      ),
+    ).toEqual({ flag: 'true', n: 4 });
+    expect(mapRows({ a: [1], b: 'x' })).toEqual([
+      { key: 'a', value: '[1]' },
+      { key: 'b', value: 'x' },
+    ]);
+  });
+
+  it('reads a map field as rows and writes it back as one line', () => {
+    expect(readMap('{ repoKind: docs, reviewChecks: [rules] }')).toEqual({
+      ok: true,
+      value: [
+        { key: 'repoKind', value: 'docs' },
+        { key: 'reviewChecks', value: '[rules]' },
+      ],
+    });
+    expect(readMap('[a]')).toEqual({ ok: false, reason: 'not a map' });
+    expect(
+      mapYaml(
+        [
+          { key: 'repoKind', value: 'docs' },
+          { key: 'maxRounds', value: '3' },
+          { key: '', value: 'dropped' },
+        ],
+        '{ repoKind: docs }',
+      ),
+    ).toBe('{ repoKind: docs, maxRounds: 3 }');
+    expect(mapYaml([], '{ a: 1 }')).toBe('');
+    // A block map keeps its comments and layout; only the changed line changes, its comment
+    // at the column it was at.
+    expect(
+      mapYaml(
+        [
+          { key: 'repoKind', value: 'ui' },
+          { key: 'checks', value: '[rules]' },
+        ],
+        'repoKind: docs   # the docs repo\nchecks: [rules]   # what review runs',
+      ),
+    ).toBe(
+      'repoKind: ui     # the docs repo\nchecks: [rules]   # what review runs',
     );
   });
 });
