@@ -1,0 +1,2 @@
+lisa-selfreview:
+pass 1: approve, no findings. Digest is the :v0.11.0 index (imagetools inspect), the version comment matches, no other reference to the old digest in deploy/ or .github/, tofu fmt -check clean. tofu test is left to CI's tofu job (no provider download locally).
