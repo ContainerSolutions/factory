@@ -1,0 +1,6 @@
+lisa-design:
+- Pan and zoom are hand-rolled (panzoom.ts: zoomAt keeps the point under the pointer, fit never scales above 1): one transform on the drawing's group; boxes never move on their own and nothing is stored. Dragging pans only from the background (not a node or an arrow), so clicks and hovers keep working.
+- The viewport is as tall as the fitted drawing (160–620 px); the toolbar sits above it, not on it.
+- Hover cards are HTML next to the viewport (not clipped by it), shown on hover and on keyboard focus (nodes and arrows are focusable; aria-describedby points at the card; Escape hides it), and kept open while the pointer is on the card, so its text can be selected.
+- Clicks: a rule emits select (Rules tab), a TaskSpec opens the Task Specs tab, a provider its first catalog Provider on the Providers tab (CatalogView.showObject).
+- The TaskSpec card says "inline, or none" when no shared Environment is named: the pipeline doesn't carry whether an inline one exists.

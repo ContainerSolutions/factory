@@ -1,0 +1,8 @@
+lisa-design:
+- The key/value builders come first (before the actions cards) because the cards need the same rows (dispatch inputs, set); the brief's last PR (E9 key/value builders) is split: Rule params here, RuleSet maps and TaskSpec maps after the actions cards.
+- A row's value is read as YAML (3, true, [a, b]); "=CEL" and "{{ param }}" stay strings; a row left unchanged keeps the value the file had (a quoted "true" stays a string).
+- KVRows holds a new key-less row locally until it gets a key: a map has no key-less entry, so emitting it would drop it on the next read.
+- The field is written as one flow line, as the catalog writes small maps.
+
+lisa-selfreview:
+Self-review: deferred should-fix - MapBuilder rewrites the field as one flow line, so a block-style params/defaults loses comments inside it (no live catalog file has one; the RuleSet maps in CAT-E-11 edit in place).

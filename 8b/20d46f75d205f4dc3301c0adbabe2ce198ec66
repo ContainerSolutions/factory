@@ -1,0 +1,6 @@
+lisa-design:
+- Layout: the DFS from the provider nodes marks an edge back only when it reaches a node on the walk's own path (a real cycle); every other edge points right, layers being the longest path over the forward edges. The old breadth-first layering drew record-bump as a loop.
+- A rule with an anyRun edge becomes one box per TaskSpec it has outcome edges from (`rule:<name>@taskspec:<ts>`), marked ×N in violet; its provider edges go to the first box, its dispatches leave every box.
+- Gates are a line above the drawing (gateText): "when the item's <key> is <value>" only for the one-state-key shape, else "when its where holds"; the where is the hover. A click selects the rule.
+- The server's label is the arrow text; the web no longer derives it.
+- Test data: the live catalog's ccf-bumps pipeline JSON (factory catalog describe --format json with CAT-E-3's binary).

@@ -1,0 +1,3 @@
+lisa-design:
+- The ref's name lives beside the compiled TaskSpec (CompiledTaskSpec.EnvironmentRef), never in Spec: Spec, Digest and every Task stay as with the environment inline (TestCompileEnvironmentRef compares the dispatched Task's JSON byte for byte), and authored YAML keeps the "not both" check.
+- GET /catalog/objects/TaskSpec/<name> returns a copy of the workspace with both the resolved environment and environmentRef; PipelineTaskSpec.environment names it too.
