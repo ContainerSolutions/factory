@@ -4,7 +4,11 @@ import PrimeVue from 'primevue/config';
 import Select from 'primevue/select';
 import type { Schemas } from '@/api/client';
 import { examples } from '@/mocks/examples';
+import { parseDocument } from 'yaml';
 import ActionsBuilder from './ActionsBuilder.vue';
+import { parseFile, readFields } from './editor';
+import RELEASE_TRAIN from './testdata/live-docs-on-release-train.yaml?raw';
+import OUTSIDER from './testdata/live-review-outsider-prs.yaml?raw';
 
 const reference = examples.get(
   'getCatalogReference',
@@ -148,5 +152,57 @@ describe('ActionsBuilder', () => {
     expect(w.get('[data-testid="action-dispatch"]').text()).toContain(
       "Shown as YAML: retries isn't a dispatch field.",
     );
+  });
+});
+
+describe('ActionsBuilder on live rules', () => {
+  /** A live rule's actions field, as the editor's form reads it (comments included). */
+  const actionsOf = (file: string) => {
+    const p = parseFile(file, 'Rule', undefined);
+    if (!p.ok) throw new Error(p.error);
+    return String(readFields(p.docs[p.index]!, 'Rule', file).actions);
+  };
+  const comments = (t: string) => t.split('\n').filter((l) => l.includes('#'));
+
+  it('edits one card of docs-on-release-train, the multi-line set and every comment kept', () => {
+    const yaml = actionsOf(RELEASE_TRAIN);
+    const w = mountBuilder(yaml);
+    // The fourth card: set { docsGroup: … }; its value changes, nothing else does.
+    select(w, 'Key 1: value').vm.$emit('update:modelValue', 'docs');
+    const out = w.emitted('update:yaml')!.at(-1)![0] as string;
+    expect(parseDocument(out).errors).toEqual([]);
+    expect(comments(out)).toEqual(comments(yaml));
+    const changed = out
+      .split('\n')
+      .filter((l) => !yaml.split('\n').includes(l));
+    expect(changed).toHaveLength(1);
+  });
+
+  it('removes and moves whole actions with their comments, and keeps [] when none is left', async () => {
+    const yaml = actionsOf(OUTSIDER);
+    const w = mountBuilder(yaml);
+    // The two cancels are one card: moved down, both go after the dispatch, comments along.
+    await w.get('[aria-label="Move action 1 down"]').trigger('click');
+    const out = last(w);
+    expect(out[0]).toMatch(/^- dispatch: \{ taskSpec: review-comment/);
+    expect(out.slice(1)).toEqual([
+      "- cancel: { taskSpec: review }               # one a member's push started",
+      '- cancel: { taskSpec: review-comment }       # a newer commit supersedes an in-flight review',
+    ]);
+    await w.setProps({ yaml: '- cancel: { taskSpec: review }   # why' });
+    await w.get('[aria-label="Remove action 1"]').trigger('click');
+    expect(last(w)).toEqual(['[]']);
+  });
+
+  it('reads a field typed as a map ({ … } but not {{ }}) as a map, not a string', async () => {
+    const w = mountBuilder(
+      '- dispatch: { taskSpec: review, queue: q, target: { repo: "{{ params.docsRepo }}" } }',
+    );
+    const target = w.get('[data-testid="action-field-target"]');
+    await target.setValue('{ repo: "{{ params.other }}" }');
+    await target.trigger('change');
+    expect(last(w)).toEqual([
+      '- dispatch: { taskSpec: review, queue: q, target: { repo: "{{ params.other }}" } }',
+    ]);
   });
 });

@@ -1,0 +1,18 @@
+# A PR from outside CCF (tier anyone, not a draft, not a bot or the factory) gets comments only:
+# review-comment's effects allow COMMENT reviews and thread replies, so the Effector refuses an
+# approve or a request-changes, and a maintainer decides. The where skips factory-authored and
+# bot PRs, as review-member-prs' does.
+kind: Rule
+metadata: { name: review-outsider-prs, labels: { pack: review-human } }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  on: [pr.opened, pr.updated, pr.ready_for_review]
+  phase: act
+  params: { repoKind: docs, reviewChecks: [style, versioning, build] }   # a RuleSet's defaults can override them
+  where: >
+    !actor.isFactory && !actor.isBot && !item.pr.draft && actor.tier == 'anyone' &&
+    !item.pr.author.isFactory && !(has(item.state.bot) && item.state.bot == true)
+  actions:
+    - cancel: { taskSpec: review }               # one a member's push started
+    - cancel: { taskSpec: review-comment }       # a newer commit supersedes an in-flight review
+    - dispatch: { taskSpec: review-comment, queue: impl, inputs: { target: pr, repoKind: "{{ params.repoKind }}", checks: "{{ params.reviewChecks }}" } }

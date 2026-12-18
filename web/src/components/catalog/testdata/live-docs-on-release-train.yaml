@@ -1,0 +1,58 @@
+# The release-docs flow's trigger: a finished release train in workflows starts its docs,
+# one group of repos at a time. The work item's primary link is the train issue in workflows,
+# so the dispatch names the docs repo as its target: release-docs' rw workspace repo, and so
+# its write token, come from task.target.repo. docsRepo is compliance-framework/docs unless a
+# RuleSet's defaults override it.
+#
+# Groups: a train releases every CCF repo, too many for one agent run, so the train's released
+# repos (those with a root package version, '.' in the release-please manifest) are split by
+# name, in this order:
+#   core      every repo that isn't a plugin (api, ui, agent, gooci, agent-action, ...)
+#   plugins   plugin-*, but not plugin-*-policies
+#   policies  plugin-*-policies (their docs are rows in their plugin's pages, so after plugins)
+# docsRepos keeps each group's repos, docsGroups the groups that released something, in order.
+# This rule starts the first one (docsStep 0); next-release-docs-group starts each next one once
+# the previous group's docs PR merged or its run documented nothing. One group at a time: the
+# release-docs rules read the item's last linked PR (item.pr), so only one docs PR is open, and
+# each group's branch is cut from a main that has the previous group's docs.
+#
+# versions: the core group's releases, repo name → version, which release-docs' environment
+# runs as FACTORY_VERSION_<REPO> (api, ui and agent pin local-dev's images). Only core: a Task's
+# spec.versions holds at most 50 components, and the plugins' docs don't pin the stack to them.
+kind: Rule
+metadata: { name: docs-on-release-train, labels: { pack: release-docs } }
+spec:
+  providerSelector: { matchLabels: { family: github } }
+  on: [issue.closed]
+  phase: act
+  params: { trainManifest: repos.yaml, allowDryRun: false, docsRepo: compliance-framework/docs }   # a RuleSet's defaults can override these
+  where: >
+    event.repo == 'compliance-framework/workflows' && has(event.train) &&
+    event.train.manifest == params.trainManifest &&
+    (('train:done' in event.issue.labels && !event.train.dryRun) ||
+     (params.allowDryRun && 'train:dry-run' in event.issue.labels)) &&
+    event.train.repos.exists(r, r.versions[?'.'].hasValue())
+  actions:
+    - set:
+        release: drafting
+        train: "=event.object.ref"
+        manifest: "=event.train.manifest"   # binds the item to this RuleSet's trains
+        versions: "=event.train.repos.transformMapEntry(i, r, r.versions[?'.'].hasValue() && !r.name.startsWith('plugin-'), {r.name: r.versions['.']})"   # also for review-release-docs' docs-review-verify
+    - set:
+        docsRepos: >-
+          ={'core': event.train.repos.filter(r, item.state.versions[?r.name].hasValue()).map(r, r.name),
+            'plugins': event.train.repos.filter(r, r.versions[?'.'].hasValue() && r.name.startsWith('plugin-') && !r.name.endsWith('-policies')).map(r, r.name),
+            'policies': event.train.repos.filter(r, r.versions[?'.'].hasValue() && r.name.endsWith('-policies') && r.name.startsWith('plugin-')).map(r, r.name)}
+    - set:
+        docsGroups: "=['core', 'plugins', 'policies'].filter(g, size(item.state.docsRepos[g]) > 0)"
+        docsStep: 0
+    - set: { docsGroup: "=item.state.docsGroups[0]" }
+    - dispatch:
+        taskSpec: release-docs
+        queue: impl
+        target: { repo: "{{ params.docsRepo }}" }
+        inputs:
+          train: "=item.state.train"
+          group: "=item.state.docsGroup"
+          repos: "=item.state.docsRepos[item.state.docsGroup]"
+          versions: "=item.state.versions"

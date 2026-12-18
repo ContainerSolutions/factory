@@ -162,6 +162,11 @@ export function writeValue(text: string, next: unknown): string {
   const doc = parseDocument(text.trim() ? text : 'null');
   if (doc.errors.length) return flowYaml(next);
   doc.contents = reconcile(doc, doc.contents, next) as typeof doc.contents;
+  // A new list of maps is a block list, one item a line (`- dispatch: { … }`).
+  if (!text.trim() && isSeq(doc.contents) && doc.contents.items.length) {
+    doc.contents.flow = false;
+    for (const n of doc.contents.items) if (isYamlMap(n)) n.flow = false;
+  }
   return asWritten(text, doc.toString({ lineWidth: 0 }));
 }
 
@@ -457,6 +462,8 @@ export interface ActionCard {
   /** An action the card can't show as fields: its YAML, and why. */
   yaml?: string;
   why?: string;
+  /** A YAML card's action as a value: written back as is. */
+  raw?: unknown;
 }
 
 /**
@@ -491,6 +498,7 @@ export function readActions(
         fields: {},
         yaml: actionYaml(item),
         why,
+        raw: item,
       });
       continue;
     }
@@ -518,15 +526,22 @@ export function actionYaml(action: unknown): string {
     : flowYaml(action);
 }
 
-/** The cards as the actions field's YAML: a block list, one action per line. */
-export function actionsYaml(cards: readonly ActionCard[]): string {
-  const lines: string[] = [];
-  for (const c of cards) {
-    if (c.yaml !== undefined) lines.push(`- ${c.yaml}`);
-    else if (c.specs)
-      for (const s of c.specs)
-        lines.push(`- cancel: ${flowYaml({ taskSpec: s })}`);
-    else lines.push(`- ${actionYaml({ [c.type]: c.fields })}`);
-  }
-  return lines.join('\n');
+/** The cards as the actions they stand for, in order: a cancel card is one action per TaskSpec. */
+export function actionsValue(cards: readonly ActionCard[]): unknown[] {
+  return cards.flatMap((c) =>
+    c.yaml !== undefined
+      ? [c.raw]
+      : c.specs
+        ? c.specs.map((s) => ({ cancel: { taskSpec: s } }))
+        : [{ [c.type]: c.fields }],
+  );
+}
+
+/**
+ * The cards as the actions field's YAML, written over `was` in place (writeValue): an action
+ * no card changed keeps its node, comments and layout; moved or removed actions take their
+ * comments along. No cards is `[]` (the loader requires actions).
+ */
+export function actionsYaml(cards: readonly ActionCard[], was = ''): string {
+  return writeValue(was, actionsValue(cards));
 }

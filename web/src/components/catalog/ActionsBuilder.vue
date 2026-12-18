@@ -59,7 +59,7 @@ const read = computed(() => readActions(props.yaml, known.value));
 const cards = computed(() => (read.value.ok ? read.value.value : []));
 
 function write(next: ActionCard[]): void {
-  emit('update:yaml', actionsYaml(next));
+  emit('update:yaml', actionsYaml(next, props.yaml));
 }
 function edit(i: number, f: (c: ActionCard) => void): void {
   const next = structuredClone(cards.value);
@@ -104,14 +104,15 @@ const absent = (c: ActionCard) =>
     (k) => !(k in c.fields) && !(own[c.type] ?? []).includes(k),
   );
 
-/** A YAML card's text, written back as one flow line when it parses. */
+/** A YAML card's text, written back as its action when it parses. */
 function setYaml(i: number, text: string): void {
   const y = readYaml(text);
-  edit(
-    i,
-    (c) =>
-      (c.yaml = y.ok && y.value !== undefined ? actionYaml(y.value) : text),
-  );
+  // YAML that doesn't parse isn't written: the card shows the action as it is.
+  if (!y.ok || y.value === undefined) return;
+  edit(i, (c) => {
+    c.raw = y.value;
+    c.yaml = actionYaml(y.value);
+  });
 }
 </script>
 
