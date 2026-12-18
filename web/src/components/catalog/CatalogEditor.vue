@@ -15,7 +15,9 @@ import RuleHelpers from './RuleHelpers.vue';
 import ActionsBuilder from './ActionsBuilder.vue';
 import MapBuilder from './MapBuilder.vue';
 import SelectorBuilder from './SelectorBuilder.vue';
-import { labelValues } from './builders';
+import OverridesBuilder from './OverridesBuilder.vue';
+import StateValuesBuilder from './StateValuesBuilder.vue';
+import { labelValues, matches, readSelector } from './builders';
 import TryDraft from './TryDraft.vue';
 import {
   diagnosticsByField,
@@ -160,12 +162,36 @@ const ruleList = computed(() =>
     labels: r.metadata.labels,
   })),
 );
-const excluded = computed(() =>
-  String(form.value.exclude ?? '')
+const listField = (key: string) =>
+  String(form.value[key] ?? '')
     .split(',')
     .map((x) => x.trim())
-    .filter(Boolean),
-);
+    .filter(Boolean);
+const excluded = computed(() => listField('exclude'));
+
+// The RuleSet's maps: the rules the draft selects (refs ∪ selector − exclude) and their params.
+const selectedRules = computed(() => {
+  const refs = listField('refs');
+  const sel = readSelector(String(form.value.selector ?? ''));
+  const s = sel.ok ? sel.value : { labels: [], expressions: [] };
+  const any = s.labels.length + s.expressions.length > 0;
+  return store.rules
+    .filter(
+      (r) =>
+        refs.includes(r.metadata.name) ||
+        (any && matches(s, r.metadata.labels)),
+    )
+    .map((r) => r.metadata.name)
+    .filter((n) => !excluded.value.includes(n));
+});
+const paramsOf = (rule: string) =>
+  Object.keys(
+    store.rules.find((r) => r.metadata.name === rule)?.spec.params ?? {},
+  );
+const mapKeys = (key: string) =>
+  key === 'defaults'
+    ? [...new Set(selectedRules.value.flatMap(paramsOf))].sort()
+    : undefined;
 
 /** Adds a picked name to a list field. */
 function addToList(f: Field, v: unknown): void {
@@ -375,7 +401,27 @@ function count(n: number, noun: string): string {
             :input-id="`editor-${f.key}`"
             :disabled="!!yamlError"
             :label="f.label.replace(/s$/, '')"
+            :keys="mapKeys(f.key)"
             :testid="`field-${f.key}`"
+            @update:yaml="setField(f, $event)"
+          />
+          <OverridesBuilder
+            v-else-if="f.builder === 'overrides'"
+            :yaml="String(form[f.key] ?? '')"
+            :input-id="`editor-${f.key}`"
+            :disabled="!!yamlError"
+            :rules="selectedRules"
+            :params-of="paramsOf"
+            :data-testid="`field-${f.key}`"
+            @update:yaml="setField(f, $event)"
+          />
+          <StateValuesBuilder
+            v-else-if="f.builder === 'stateValues'"
+            :yaml="String(form[f.key] ?? '')"
+            :input-id="`editor-${f.key}`"
+            :disabled="!!yamlError"
+            :keys="listField('stateKeys')"
+            :data-testid="`field-${f.key}`"
             @update:yaml="setField(f, $event)"
           />
           <Textarea

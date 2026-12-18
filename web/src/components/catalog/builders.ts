@@ -552,3 +552,69 @@ export function actionsValue(cards: readonly ActionCard[]): unknown[] {
 export function actionsYaml(cards: readonly ActionCard[], was = ''): string {
   return writeValue(was, actionsValue(cards));
 }
+
+/**
+ * A map field's YAML with one change made to its document, so the rest keeps its layout and
+ * comments (a block map stays a block, a key's line comment stays). Empty is ''.
+ */
+export function editMap(
+  text: string,
+  change: (m: YAMLMap, doc: Document) => void,
+): string {
+  const doc = parseDocument(text.trim() ? text : '{}');
+  if (doc.errors.length || !isYamlMap(doc.contents)) return text;
+  change(doc.contents, doc);
+  if (!doc.contents.items.length) return '';
+  return doc
+    .toString({ lineWidth: 0, flowCollectionPadding: true })
+    .trimEnd()
+    .split('\n')
+    .map(unpadSeqs)
+    .join('\n');
+}
+
+/** Each key of a map field with its list of values: a RuleSet's stateValues. */
+export function readLists(
+  text: string,
+): Read<{ key: string; values: string[] }[]> {
+  const y = readYaml(text);
+  if (!y.ok) return y;
+  if (y.value === undefined || y.value === null) return { ok: true, value: [] };
+  if (!isMap(y.value)) return { ok: false, reason: 'not a map' };
+  const out: { key: string; values: string[] }[] = [];
+  for (const [key, v] of Object.entries(y.value)) {
+    if (!Array.isArray(v) || v.some((x) => isMap(x) || Array.isArray(x)))
+      return { ok: false, reason: `${key} is not a list of values` };
+    out.push({ key, values: v.map(String) });
+  }
+  return { ok: true, value: out };
+}
+
+/** Each key of a map field with its own map as rows: a RuleSet's overrides. */
+export function readMaps(
+  text: string,
+): Read<{ key: string; rows: { key: string; value: string }[] }[]> {
+  const y = readYaml(text);
+  if (!y.ok) return y;
+  if (y.value === undefined || y.value === null) return { ok: true, value: [] };
+  if (!isMap(y.value)) return { ok: false, reason: 'not a map' };
+  const out: { key: string; rows: { key: string; value: string }[] }[] = [];
+  for (const [key, v] of Object.entries(y.value)) {
+    if (v !== null && !isMap(v))
+      return { ok: false, reason: `${key} is not a map` };
+    out.push({ key, rows: mapRows(v) });
+  }
+  return { ok: true, value: out };
+}
+
+/** Renames a key of a map, keeping its value and comments. */
+export function renameKey(m: YAMLMap, from: string, to: string): void {
+  for (const p of m.items)
+    if (isScalar(p.key) && String(p.key.value) === from) p.key.value = to;
+}
+
+/** A key's list in a map, as a YAML sequence node (undefined when it isn't one). */
+export function listOf(m: YAMLMap, key: string) {
+  const v = m.get(key, true);
+  return isSeq(v) ? v : undefined;
+}
