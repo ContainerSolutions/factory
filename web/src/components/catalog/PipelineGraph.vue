@@ -1,10 +1,21 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue';
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
 import {
-  arrowText,
+  fit as fitView,
+  STEP,
+  wheelFactor,
+  zoomAt,
+  type View,
+} from './panzoom';
+import {
+  edgeCard,
   gateText,
   layout,
   NODE_H,
+  nodeCard,
+  nodeOf,
+  parseNode,
+  type Card,
   type Pipeline,
   type PlacedEdge,
   type PlacedNode,
@@ -16,15 +27,117 @@ import {
  * the edges → the next rules. Arrows say the events. A rule that reacts to any run is drawn
  * once after each TaskSpec, its boxes marked ×N. Real loops curve below. Another RuleSet's
  * rules (`from`) and their edges are grey and dotted, the RuleSet on hover. The gates are a
- * line above the drawing, a legend sits under it. A rule (or gate) is a button: clicking it
- * emits `select` with its name.
+ * line above the drawing, a legend sits under it.
+ *
+ * Drag the background to pan, wheel or pinch to zoom around the pointer, or use the toolbar
+ * (+, −, fit, actual size); the drawing fits on first render. Hovering or focusing a node or an
+ * arrow shows its card (text, selectable). Clicking a rule (or gate) emits `select` with its
+ * name; a TaskSpec or a provider emits `open` with the catalog tab and the object.
  */
 const props = defineProps<{ pipeline: Pipeline }>();
-const emit = defineEmits<{ select: [rule: string] }>();
+const emit = defineEmits<{
+  select: [rule: string];
+  open: [tab: string, item: string];
+}>();
 
 const id = useId();
 const drawn = computed(() => layout(props.pipeline));
 const title = computed(() => `Flow of RuleSet ${props.pipeline.ruleSet}`);
+
+// Pan and zoom: the whole drawing moves; nothing is stored.
+const viewport = ref<HTMLElement | null>(null);
+const view = ref<View>({ x: 0, y: 0, k: 1 });
+/** The tallest the viewport gets; a drawing that fits by its width gets a shorter one. */
+const MAX_H = 620;
+const fitScale = ref(1);
+const viewH = computed(() =>
+  Math.min(Math.max(drawn.value.height * fitScale.value + 8, 160), MAX_H),
+);
+const zoom = computed(() => `${Math.round(view.value.k * 100)}%`);
+function fitToView(): void {
+  const el = viewport.value;
+  view.value = fitView(
+    drawn.value.width,
+    drawn.value.height,
+    el?.clientWidth ?? 0,
+    MAX_H,
+  );
+  fitScale.value = view.value.k;
+}
+onMounted(fitToView);
+watch(drawn, () => nextTick(fitToView));
+function actualSize(): void {
+  view.value = { x: 0, y: 0, k: 1 };
+}
+function zoomBy(factor: number): void {
+  const el = viewport.value;
+  view.value = zoomAt(
+    view.value,
+    factor,
+    (el?.clientWidth ?? 0) / 2,
+    viewH.value / 2,
+  );
+}
+function onWheel(ev: WheelEvent): void {
+  const r = viewport.value!.getBoundingClientRect();
+  view.value = zoomAt(
+    view.value,
+    wheelFactor(ev.deltaY),
+    ev.clientX - r.left,
+    ev.clientY - r.top,
+  );
+}
+let drag: { x: number; y: number; view: View } | null = null;
+function onPointerDown(ev: PointerEvent): void {
+  // Only the background pans: a node or an arrow keeps its click and hover.
+  if (
+    (ev.target as Element).closest(
+      '[data-node],[data-edge-hit],[data-edge-label]',
+    )
+  )
+    return;
+  drag = { x: ev.clientX, y: ev.clientY, view: view.value };
+  (ev.currentTarget as Element).setPointerCapture?.(ev.pointerId);
+}
+function onPointerMove(ev: PointerEvent): void {
+  if (!drag) return;
+  view.value = {
+    ...drag.view,
+    x: drag.view.x + ev.clientX - drag.x,
+    y: drag.view.y + ev.clientY - drag.y,
+  };
+}
+function onPointerUp(): void {
+  drag = null;
+}
+
+// Hover cards: one at a time, next to what it is about, kept open while the pointer is on it.
+const card = ref<(Card & { left: number; top: number; key: string }) | null>(
+  null,
+);
+const cardId = `${id}-card`;
+let hideTimer: ReturnType<typeof setTimeout> | undefined;
+function show(key: string, c: Card, x: number, y: number): void {
+  clearTimeout(hideTimer);
+  const v = view.value;
+  // Inside the viewport: a card past its right edge moves left.
+  const vw = viewport.value?.clientWidth || Infinity;
+  const left = Math.max(0, Math.min(v.x + x * v.k + 8, vw - 340));
+  card.value = { ...c, key, left, top: Math.max(0, v.y + y * v.k) };
+}
+function showNode(n: PlacedNode): void {
+  show(n.id, nodeCard(props.pipeline, n), n.x + n.w, n.y);
+}
+function showEdge(e: PlacedEdge, i: number): void {
+  show(`e${i}`, edgeCard(props.pipeline, e), e.labelX, e.labelY);
+}
+function hideSoon(): void {
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => (card.value = null), 150);
+}
+function keep(): void {
+  clearTimeout(hideTimer);
+}
 
 function nodeClass(n: PlacedNode): string {
   switch (n.kind) {
@@ -137,17 +250,22 @@ const legend: {
   },
 ];
 
+/** A click (or Enter) on a node: a rule's name, else its catalog tab and object. */
 function select(n: PlacedNode): void {
-  if (n.kind === 'rule') emit('select', n.label);
+  const [, name] = parseNode(nodeOf(n.id));
+  if (n.kind === 'rule') emit('select', name);
+  else if (n.kind === 'taskspec') emit('open', 'taskspecs', name);
+  else {
+    const pv = props.pipeline.providers?.find((x) => x.type === name);
+    if (pv?.names[0]) emit('open', 'providers', pv.names[0]);
+  }
 }
 
 const gates = computed(() => props.pipeline.gates ?? []);
 </script>
 
 <template>
-  <div
-    class="overflow-x-auto rounded-lg border border-ccf-200 dark:border-ccf-800"
-  >
+  <div class="rounded-lg border border-ccf-200 dark:border-ccf-800">
     <ul
       v-if="gates.length"
       class="border-b border-ccf-200 px-3 py-2 text-xs dark:border-ccf-800"
@@ -166,131 +284,226 @@ const gates = computed(() => props.pipeline.gates ?? []);
         </button>
       </li>
     </ul>
-    <svg
-      :viewBox="`0 0 ${drawn.width} ${drawn.height}`"
-      :width="drawn.width"
-      :height="drawn.height"
-      role="img"
-      :aria-labelledby="`${id}-title`"
-      class="text-ccf-700 dark:text-ccf-300"
-      data-testid="pipeline-graph"
+    <div
+      role="toolbar"
+      aria-label="Zoom"
+      class="flex items-center justify-end gap-1 border-b border-ccf-200 px-3 py-1 text-xs dark:border-ccf-800"
+      data-testid="pipeline-zoom"
     >
-      <title :id="`${id}-title`">{{ title }}</title>
-      <defs>
-        <marker
-          :id="`${id}-arrow`"
-          viewBox="0 0 10 10"
-          refX="9"
-          refY="5"
-          markerWidth="7"
-          markerHeight="7"
-          orient="auto-start-reverse"
-        >
-          <path d="M0,0 L10,5 L0,10 z" class="fill-current" />
-        </marker>
-      </defs>
-      <g fill="none">
-        <path
-          v-for="(e, i) in drawn.edges"
-          :key="`e${i}`"
-          :d="e.path"
-          :class="edgeClass(e)"
-          :stroke-dasharray="edgeDash(e)"
-          stroke-width="1.4"
-          :marker-end="`url(#${id}-arrow)`"
-          :data-edge="`${e.from} -> ${e.to}`"
-        />
-      </g>
-      <g
-        v-for="n in drawn.nodes"
-        :key="n.id"
-        :transform="`translate(${n.x},${n.y})`"
-        :data-node="n.id"
-        :data-from="n.from"
-        :class="[
-          n.kind === 'rule' ? 'cursor-pointer' : '',
-          n.from ? 'text-ccf-500 dark:text-ccf-400' : '',
+      <span class="me-1 text-ccf-600 dark:text-ccf-400" aria-live="polite">{{
+        zoom
+      }}</span>
+      <button
+        v-for="b in [
+          { label: '+', aria: 'Zoom in', act: () => zoomBy(STEP) },
+          { label: '−', aria: 'Zoom out', act: () => zoomBy(1 / STEP) },
+          { label: 'Fit', aria: 'Fit the drawing', act: fitToView },
+          { label: '1:1', aria: 'Actual size', act: actualSize },
         ]"
-        :role="n.kind === 'rule' ? 'button' : undefined"
-        :tabindex="n.kind === 'rule' ? 0 : undefined"
-        :aria-label="n.kind === 'rule' ? `Rule ${n.label}` : undefined"
-        @click="select(n)"
-        @keydown.enter.prevent="select(n)"
-        @keydown.space.prevent="select(n)"
+        :key="b.label"
+        type="button"
+        class="min-w-7 rounded border border-ccf-300 bg-white px-1.5 py-0.5 text-ccf-700 dark:border-ccf-600 dark:bg-ccf-900 dark:text-ccf-200"
+        :aria-label="b.aria"
+        :data-testid="`zoom-${b.aria.split(' ').pop()!.toLowerCase()}`"
+        @click="b.act()"
       >
-        <title>{{ nodeTitle(n) }}</title>
-        <rect
-          :width="n.w"
-          :height="n.h"
-          :rx="n.kind === 'provider' ? NODE_H / 2 : 6"
-          :class="nodeClass(n)"
-          :stroke-dasharray="n.from ? '3 2' : undefined"
-          stroke-width="1.4"
-        />
-        <rect
-          v-if="n.kind === 'taskspec'"
-          x="4"
-          y="4"
-          :width="n.w - 8"
-          :height="n.h - 8"
-          rx="4"
-          fill="none"
-          class="stroke-sky-400 dark:stroke-sky-500"
-        />
-        <text
-          :x="n.w / 2"
-          :y="n.h / 2 + 4"
-          text-anchor="middle"
-          class="fill-current font-mono text-[11px]"
+        {{ b.label }}
+      </button>
+    </div>
+    <!-- The card sits outside the clipped viewport, so it can overhang it. -->
+    <div class="relative">
+      <div
+        ref="viewport"
+        class="relative overflow-hidden"
+        :style="{ height: `${viewH}px` }"
+      >
+        <svg
+          width="100%"
+          :height="viewH"
+          role="group"
+          :aria-labelledby="`${id}-title`"
+          class="cursor-grab touch-none text-ccf-700 select-none active:cursor-grabbing dark:text-ccf-300"
+          data-testid="pipeline-graph"
+          @pointerdown="onPointerDown"
+          @pointermove="onPointerMove"
+          @pointerup="onPointerUp"
+          @pointercancel="onPointerUp"
+          @wheel.prevent="onWheel"
         >
-          {{ fit(n.label, 24) }}
-        </text>
-        <text
-          v-if="n.phase"
-          x="6"
-          y="-3"
-          class="fill-ccf-500 text-[9px] font-semibold uppercase dark:fill-ccf-400"
-          data-testid="rule-phase"
-        >
-          {{ n.phase }}
-        </text>
-        <text
-          v-if="n.final || n.copies"
-          :x="n.w - 6"
-          y="-3"
-          text-anchor="end"
-          class="text-[9px] font-semibold uppercase"
-          :class="
-            n.copies
-              ? 'fill-violet-700 dark:fill-violet-300'
-              : 'fill-amber-700 dark:fill-amber-300'
-          "
-          data-testid="rule-badge"
-        >
-          {{
-            [n.final ? 'final' : '', n.copies ? `×${n.copies}` : '']
-              .filter(Boolean)
-              .join(' ')
-          }}
-        </text>
-      </g>
-      <g>
-        <text
-          v-for="(e, i) in drawn.edges.filter((x) => x.label)"
-          :key="`l${i}`"
-          :x="e.labelX"
-          :y="e.labelY"
-          :text-anchor="e.anchor"
-          paint-order="stroke"
-          class="fill-current stroke-white text-[10px] dark:stroke-ccf-950"
-          stroke-width="3"
-          data-testid="edge-label"
-        >
-          <title>{{ arrowText(e.edge, Infinity) }}</title>
-          <tspan>{{ e.label }}</tspan>
-        </text>
-      </g>
-    </svg>
+          <title :id="`${id}-title`">{{ title }}</title>
+          <defs>
+            <marker
+              :id="`${id}-arrow`"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
+            >
+              <path d="M0,0 L10,5 L0,10 z" class="fill-current" />
+            </marker>
+          </defs>
+          <g
+            :transform="`translate(${view.x},${view.y}) scale(${view.k})`"
+            data-testid="pipeline-canvas"
+          >
+            <g fill="none">
+              <path
+                v-for="(e, i) in drawn.edges"
+                :key="`e${i}`"
+                :d="e.path"
+                :class="edgeClass(e)"
+                :stroke-dasharray="edgeDash(e)"
+                stroke-width="1.4"
+                :marker-end="`url(#${id}-arrow)`"
+                :data-edge="`${e.from} -> ${e.to}`"
+              />
+              <!-- A wider, invisible stroke to hover or focus an arrow by. -->
+              <path
+                v-for="(e, i) in drawn.edges"
+                :key="`h${i}`"
+                :d="e.path"
+                stroke="transparent"
+                stroke-width="10"
+                class="cursor-help focus:outline-none"
+                :class="card?.key === `e${i}` ? 'stroke-ccf-300/40' : ''"
+                tabindex="0"
+                :aria-label="`${e.from} to ${e.to}${e.label ? `: ${e.label}` : ''}`"
+                :aria-describedby="card?.key === `e${i}` ? cardId : undefined"
+                :data-edge-hit="`${e.from} -> ${e.to}`"
+                @mouseenter="showEdge(e, i)"
+                @mouseleave="hideSoon"
+                @focus="showEdge(e, i)"
+                @blur="hideSoon"
+                @keydown.esc="card = null"
+              />
+            </g>
+            <g
+              v-for="n in drawn.nodes"
+              :key="n.id"
+              :transform="`translate(${n.x},${n.y})`"
+              :data-node="n.id"
+              :data-from="n.from"
+              :class="[
+                'cursor-pointer focus:outline-none',
+                n.from ? 'text-ccf-500 dark:text-ccf-400' : '',
+              ]"
+              role="button"
+              tabindex="0"
+              :aria-label="nodeTitle(n)"
+              :aria-describedby="card?.key === n.id ? cardId : undefined"
+              @click="select(n)"
+              @keydown.enter.prevent="select(n)"
+              @keydown.space.prevent="select(n)"
+              @keydown.esc="card = null"
+              @mouseenter="showNode(n)"
+              @mouseleave="hideSoon"
+              @focus="showNode(n)"
+              @blur="hideSoon"
+            >
+              <rect
+                :width="n.w"
+                :height="n.h"
+                :rx="n.kind === 'provider' ? NODE_H / 2 : 6"
+                :class="nodeClass(n)"
+                :stroke-dasharray="n.from ? '3 2' : undefined"
+                :stroke-width="card?.key === n.id ? 2.4 : 1.4"
+              />
+              <rect
+                v-if="n.kind === 'taskspec'"
+                x="4"
+                y="4"
+                :width="n.w - 8"
+                :height="n.h - 8"
+                rx="4"
+                fill="none"
+                class="stroke-sky-400 dark:stroke-sky-500"
+              />
+              <text
+                :x="n.w / 2"
+                :y="n.h / 2 + 4"
+                text-anchor="middle"
+                class="fill-current font-mono text-[11px]"
+              >
+                {{ fit(n.label, 24) }}
+              </text>
+              <text
+                v-if="n.phase"
+                x="6"
+                y="-3"
+                class="fill-ccf-500 text-[9px] font-semibold uppercase dark:fill-ccf-400"
+                data-testid="rule-phase"
+              >
+                {{ n.phase }}
+              </text>
+              <text
+                v-if="n.final || n.copies"
+                :x="n.w - 6"
+                y="-3"
+                text-anchor="end"
+                class="text-[9px] font-semibold uppercase"
+                :class="
+                  n.copies
+                    ? 'fill-violet-700 dark:fill-violet-300'
+                    : 'fill-amber-700 dark:fill-amber-300'
+                "
+                data-testid="rule-badge"
+              >
+                {{
+                  [n.final ? 'final' : '', n.copies ? `×${n.copies}` : '']
+                    .filter(Boolean)
+                    .join(' ')
+                }}
+              </text>
+            </g>
+            <g>
+              <template v-for="(e, i) in drawn.edges" :key="`l${i}`">
+                <!-- The arrow's text shows its card too, as its line does. -->
+                <text
+                  v-if="e.label"
+                  :x="e.labelX"
+                  :y="e.labelY"
+                  :text-anchor="e.anchor"
+                  paint-order="stroke"
+                  class="cursor-default fill-current stroke-white text-[10px] dark:stroke-ccf-950"
+                  stroke-width="3"
+                  data-testid="edge-label"
+                  :data-edge-label="`${e.from} -> ${e.to}`"
+                  @mouseenter="showEdge(e, i)"
+                  @mouseleave="hideSoon"
+                >
+                  <tspan>{{ e.label }}</tspan>
+                </text>
+              </template>
+            </g>
+          </g>
+        </svg>
+      </div>
+      <div
+        v-if="card"
+        :id="cardId"
+        role="tooltip"
+        class="absolute z-20 max-w-md rounded-lg border border-ccf-300 bg-white p-3 text-xs shadow-lg select-text dark:border-ccf-600 dark:bg-ccf-900"
+        :style="{ left: `${card.left}px`, top: `${card.top}px` }"
+        data-testid="pipeline-card"
+        @mouseenter="keep"
+        @mouseleave="hideSoon"
+      >
+        <p class="mb-1 font-mono font-semibold">{{ card.title }}</p>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          <template v-for="r in card.rows" :key="r.label">
+            <dt class="text-ccf-600 dark:text-ccf-400">{{ r.label }}</dt>
+            <dd
+              class="break-words whitespace-pre-wrap"
+              :class="r.code ? 'font-mono' : ''"
+            >
+              {{ r.text }}
+            </dd>
+          </template>
+        </dl>
+      </div>
+    </div>
     <ul
       class="flex flex-wrap gap-x-4 gap-y-1 border-t border-ccf-200 px-3 py-2 text-[11px] text-ccf-600 dark:border-ccf-800 dark:text-ccf-400"
       data-testid="pipeline-legend"
