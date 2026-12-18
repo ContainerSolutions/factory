@@ -1,0 +1,4 @@
+lisa-design:
+- valueString (pipeline.go) is the one place a value is turned into display text; the empty string becomes '' there, so the action summary, the state write's value (API + web + PIPELINES.md) and the dispatch literal inputs all show it.
+- State reads use valueString too (was fmt.Sprint): `!= ''` instead of `!= `. Same output for every other value the CEL reader yields (strings, ints, bools).
+- Write.Values keeps the raw literal ("" stays ""): it's data for the outcomes list, and only shown for =CEL writes.
