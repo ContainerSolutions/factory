@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
+	"github.com/ContainerSolutions/factory/internal/cel"
 )
 
 func TestPipelines(t *testing.T) {
@@ -410,7 +411,8 @@ func TestActionSummary(t *testing.T) {
 	}
 }
 
-// TestPipelineStateEmptyString: a write and a read of the empty string show it as ”.
+// TestPipelineStateEmptyString: a write and a read of the empty string show it as a pair
+// of single quotes.
 func TestPipelineStateEmptyString(t *testing.T) {
 	c, errs := LoadDir(fsWith(map[string]string{"rules/forget.yaml": `kind: Rule
 metadata: { name: forget, labels: { pack: p } }
@@ -434,4 +436,23 @@ spec:
 		return
 	}
 	t.Errorf("no work key in %+v", ps[0].State)
+}
+
+func TestInputsDetail(t *testing.T) {
+	tests := []struct {
+		name string
+		cl   cel.Clause
+		want string
+	}{
+		{"pinned", cel.Clause{{Path: "run.inputs.mode", Op: cel.OpEq, Values: []any{"new"}}, {Path: "run.inputs.target", Op: cel.OpEq, Values: []any{"stack"}}}, "mode=new, target=stack"},
+		{"empty string", cel.Clause{{Path: "run.inputs.note", Op: cel.OpEq, Values: []any{""}}}, "note=''"},
+		{"not pinned", cel.Clause{{Path: "run.inputs.mode", Op: cel.OpNe, Values: []any{"new"}}, {Path: "run.outcome", Op: cel.OpEq, Values: []any{"done"}}}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := inputsDetail(tt.cl); got != tt.want {
+				t.Errorf("inputsDetail %q, want %q", got, tt.want)
+			}
+		})
+	}
 }

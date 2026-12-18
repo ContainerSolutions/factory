@@ -751,7 +751,7 @@ func inputsDetail(cl cel.Clause) string {
 		if !ok || c.Op != cel.OpEq || len(c.Values) != 1 {
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("%s=%v", in, c.Values[0]))
+		parts = append(parts, in+"="+valueString(c.Values[0]))
 	}
 	return strings.Join(parts, ", ")
 }
