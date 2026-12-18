@@ -229,7 +229,11 @@ func (s *Server) getEffect(ctx context.Context, id string) (*v1alpha1.Effect, er
 }
 
 // applyError maps a provider's Apply error: retryable is 429 with the provider's Retry-After,
-// an invalid or unsupported request 400, a missing target 404, anything else 502.
+// an invalid or unsupported request 400, a missing target 404, anything else 502. The 400's and
+// the 404's detail carry the provider's reason (a missing App permission, a closed PR), so the
+// agent can tell a configuration problem from a refusal. Those errors never hold a credential:
+// the adapters' refusals name ops, args, repos, identities and permissions, and GitHub's
+// *tokens.APIError carries its truncated message, not the request.
 func applyError(err error) error {
 	var re *provider.RetryableError
 	switch {
@@ -240,9 +244,9 @@ func applyError(err error) error {
 		return &apiError{status: http.StatusTooManyRequests, code: CodeProviderRetryable,
 			detail: "the provider is rate limiting or unavailable; retry with the same idempotency key", retryAfter: time.Second, err: err}
 	case errors.Is(err, provider.ErrInvalid), errors.Is(err, provider.ErrUnsupported):
-		return &apiError{status: http.StatusBadRequest, code: CodeInvalid, detail: "the provider refused the effect", err: err}
+		return &apiError{status: http.StatusBadRequest, code: CodeInvalid, detail: "the provider refused the effect: " + err.Error(), err: err}
 	case errors.Is(err, provider.ErrNotFound):
-		return &apiError{status: http.StatusNotFound, code: CodeNotFound, detail: "the effect's target doesn't exist", err: err}
+		return &apiError{status: http.StatusNotFound, code: CodeNotFound, detail: "the effect's target doesn't exist: " + err.Error(), err: err}
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return err
 	}

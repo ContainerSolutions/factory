@@ -576,6 +576,9 @@ func TestDispatcherErrors(t *testing.T) {
 	}{
 		{400, `{"status": 400, "title": "Bad Request", "code": "invalid", "detail": "the provider refused the effect", "errors": [{"field": "args.title", "message": "required"}]}`,
 			"comment was refused as invalid: the provider refused the effect (args.title: required)"},
+		// The provider's reason, in the detail, reaches the agent unchanged.
+		{400, `{"status": 400, "title": "Bad Request", "code": "invalid", "detail": "the provider refused the effect: ci.rerun needs the author identity's App to have Actions: write on o/r: permissions beyond the identity's installation: actions: write (granted read): provider: invalid request"}`,
+			"comment was refused as invalid: the provider refused the effect: ci.rerun needs the author identity's App to have Actions: write on o/r: permissions beyond the identity's installation: actions: write (granted read): provider: invalid request"},
 		{401, `{"status": 401, "title": "Unauthorized"}`, "the dispatcher refused the run's credentials"},
 		{403, `{"status": 403, "title": "Forbidden", "code": "not-lease-holder", "detail": "the agent doesn't hold the task's lease"}`, "comment is not allowed: the agent doesn't hold"},
 		{404, `{"status": 404, "title": "Not Found", "detail": "the effect's target doesn't exist"}`, "comment: not found: the effect's target"},

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -220,23 +221,56 @@ func TestEffectGitSide(t *testing.T) {
 }
 
 func TestEffectProviderErrors(t *testing.T) {
+	const refused = "the provider refused the effect: "
+	ciRerun := fmt.Errorf("ci.rerun needs the author identity's App to have Actions: write on %s: "+
+		"permissions beyond the identity's installation: actions: write (granted read): %w", docsRepo, provider.ErrInvalid)
+	tests := []struct {
+		name   string
+		err    error
+		status int
+		code   string
+		// detail is the problem's detail; "" is none (a 5xx keeps the error in the logs).
+		detail     string
+		retryAfter string
+	}{
+		{"a retryable provider error", &provider.RetryableError{RetryAfter: 30 * time.Second, Err: fmt.Errorf("secondary rate limit")},
+			http.StatusTooManyRequests, CodeProviderRetryable, "the provider is rate limiting or unavailable; retry with the same idempotency key", "30"},
+		{"a refusal carries the provider's reason", ciRerun,
+			http.StatusBadRequest, CodeInvalid, refused + ciRerun.Error(), ""},
+		{"an unsupported op carries the provider's reason", fmt.Errorf("a channel target: %w", provider.ErrUnsupported),
+			http.StatusBadRequest, CodeInvalid, refused + "a channel target: provider: unsupported", ""},
+		{"a missing target carries the provider's reason", fmt.Errorf("%s#9: %w", docsRepo, provider.ErrNotFound),
+			http.StatusNotFound, CodeNotFound, "the effect's target doesn't exist: " + docsRepo + "#9: provider: not found", ""},
+		{"a provider failure", fmt.Errorf("boom"), http.StatusBadGateway, CodeProviderError, "", ""},
+	}
 	e, tok, _ := leased(t, nil)
-	e.gh.FailNext(fake.MethodApply, &provider.RetryableError{RetryAfter: 30 * time.Second, Err: fmt.Errorf("secondary rate limit")})
-	r := e.effect(tok, apiclient.EffectRequest{Op: v1alpha1.OpComment, IdempotencyKey: "k1"})
-	wantProblem(t, "a retryable provider error", r.HTTPResponse, r.Body, http.StatusTooManyRequests, CodeProviderRetryable)
-	if ra := r.HTTPResponse.Header.Get("Retry-After"); ra != "30" {
-		t.Errorf("Retry-After %q", ra)
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			key := fmt.Sprintf("k%d", i)
+			e.gh.FailNext(fake.MethodApply, tt.err)
+			r := e.effect(tok, apiclient.EffectRequest{Op: v1alpha1.OpComment, IdempotencyKey: key})
+			wantProblem(t, tt.name, r.HTTPResponse, r.Body, tt.status, tt.code)
+			var p struct {
+				Detail string `json:"detail"`
+			}
+			if err := json.Unmarshal(r.Body, &p); err != nil {
+				t.Fatal(err)
+			}
+			if p.Detail != tt.detail {
+				t.Errorf("detail %q, want %q", p.Detail, tt.detail)
+			}
+			if tt.status >= 500 && strings.Contains(string(r.Body), tt.err.Error()) {
+				t.Errorf("a %d shows the provider's error: %s", tt.status, r.Body)
+			}
+			if ra := r.HTTPResponse.Header.Get("Retry-After"); ra != tt.retryAfter {
+				t.Errorf("Retry-After %q, want %q", ra, tt.retryAfter)
+			}
+			// Nothing was recorded: the retry with the same key applies.
+			if r := e.effect(tok, apiclient.EffectRequest{Op: v1alpha1.OpComment, IdempotencyKey: key}); r.JSON200 == nil {
+				t.Fatalf("retry: %s %s", r.Status(), r.Body)
+			}
+		})
 	}
-	// Nothing was recorded: the retry with the same key applies.
-	if r := e.effect(tok, apiclient.EffectRequest{Op: v1alpha1.OpComment, IdempotencyKey: "k1"}); r.JSON200 == nil {
-		t.Fatalf("retry: %s %s", r.Status(), r.Body)
-	}
-	e.gh.FailNext(fake.MethodApply, fmt.Errorf("boom: %w", provider.ErrNotFound))
-	r = e.effect(tok, apiclient.EffectRequest{Op: v1alpha1.OpComment, IdempotencyKey: "k2"})
-	wantProblem(t, "a missing target", r.HTTPResponse, r.Body, http.StatusNotFound, CodeNotFound)
-	e.gh.FailNext(fake.MethodApply, fmt.Errorf("boom"))
-	r = e.effect(tok, apiclient.EffectRequest{Op: v1alpha1.OpComment, IdempotencyKey: "k3"})
-	wantProblem(t, "a provider failure", r.HTTPResponse, r.Body, http.StatusBadGateway, CodeProviderError)
 }
 
 func TestEffectRateLimits(t *testing.T) {
