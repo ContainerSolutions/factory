@@ -4,3 +4,6 @@ lisa-design:
 - A base RuleSet's rule brings no TaskSpec of its own through its where's run.spec pins: the pipeline's TaskSpecs are those its rules dispatch and its own wheres pin. Otherwise escalate-needs-human pulled implement, plan-issue and docs-review-verify into ccf-bumps.
 - Edges merge by (from, to, kind): events unioned, completed outcomes merged (none is any), anyRun or-ed, detail parts unioned. Labels are computed once at the end from events and outcomes; outcomes sorted by the TaskSpec's declared order.
 - Gates (final, no actions, on *) go to Pipeline.gates with no edges; any other wildcard rule gets an "every event" edge from each provider node (the RuleSet's Providers' types plus those of its events).
+
+lisa-selfreview:
+- pass 1 (self): a gate's except list isn't in PipelineGate; the web hover can read it from the rule. Deferred (closed-gate in the live catalog has none).
