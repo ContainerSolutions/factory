@@ -60,6 +60,8 @@ export const NODE_W = 168;
 export const NODE_H = 36;
 const COL_GAP = 168;
 const ROW_GAP = 22;
+/** The height of a waypoint's row: an edge passing a layer it doesn't stop at. */
+const WAYPOINT_H = 6;
 const PAD = 16;
 
 /** The kind and name of a node id: `rule:build-single` → ['rule', 'build-single']. */
@@ -77,6 +79,38 @@ function copyId(rule: string, taskSpec: string): string {
 export function nodeOf(id: string): string {
   const at = id.indexOf('@');
   return at < 0 ? id : id.slice(0, at);
+}
+
+/** Items joined by `sep`, as many as fit in `max` characters, then `+N`; never cut in a word. */
+function fitList(items: readonly string[], max: number, sep = ', '): string {
+  for (let n = items.length; n > 1; n--) {
+    const s =
+      items.slice(0, n).join(sep) +
+      (n < items.length ? ` +${items.length - n}` : '');
+    if (s.length <= max) return s;
+  }
+  return items.length > 1
+    ? `${items[0]} +${items.length - 1}`
+    : (items[0] ?? '');
+}
+
+/**
+ * An arrow's text, at most about `max` characters: a trigger's events (`pr.review.submitted +1`),
+ * or a run's endings, every ending kept (`completed: blocked +1; failed`). Lists are shortened
+ * with `+N`, never cut inside a word; the whole edge is on hover.
+ */
+export function arrowText(e: Edge, max = 30): string {
+  const events = e.events ?? [];
+  if (e.kind === 'dispatch' || !events.length) return '';
+  if (e.kind !== 'outcome') return fitList(events, max);
+  const heads = events.map((ev) => ev.replace(/^factory\.run\./, ''));
+  const others = heads.filter((h) => h !== 'completed');
+  if (!heads.includes('completed')) return others.join(', ');
+  const outs = e.outcomes ?? [];
+  // As the API writes it: `completed, failed`, or `completed: a, b; failed`.
+  if (!outs.length) return ['completed', ...others].join(', ');
+  const tail = others.length ? `; ${others.join(', ')}` : '';
+  return `completed: ${fitList(outs, max - 'completed: '.length - tail.length)}${tail}`;
 }
 
 /**
@@ -202,41 +236,76 @@ export function layout(p: Pipeline): Layout {
   const first = order.length ? Math.min(...order.map((n) => n.layer)) : 0;
   for (const n of order) n.layer -= first;
 
-  const layers: PlacedNode[][] = [];
-  for (const n of order) (layers[n.layer] ??= []).push(n);
+  // An edge that skips layers passes one waypoint per layer between its ends, each in a row of
+  // its own there (a slot without a box): its line never crosses a box.
+  interface Slot {
+    id: string;
+    h: number;
+    y: number;
+    node?: PlacedNode;
+  }
+  const layers: Slot[][] = [];
+  const slots = new Map<string, Slot>();
+  const put = (layer: number, slot: Slot) => {
+    (layers[layer] ??= []).push(slot);
+    slots.set(slot.id, slot);
+  };
+  for (const n of order) put(n.layer, { id: n.id, h: n.h, y: 0, node: n });
+  const slotPreds = new Map<string, string[]>();
+  const waypoints = new Map<number, Slot[]>();
+  edges.forEach((e, i) => {
+    if (back.has(i)) return;
+    const a = nodes.get(e.from)!;
+    const b = nodes.get(e.to)!;
+    let prev = a.id;
+    const via: Slot[] = [];
+    for (let l = a.layer + 1; l < b.layer; l++) {
+      const w: Slot = { id: `~${i}@${l}`, h: WAYPOINT_H, y: 0 };
+      put(l, w);
+      slotPreds.set(w.id, [prev]);
+      prev = w.id;
+      via.push(w);
+    }
+    slotPreds.set(b.id, [...(slotPreds.get(b.id) ?? []), prev]);
+    waypoints.set(i, via);
+  });
   // Fewer crossings: each layer after the first sorted by the mean row of what leads to it.
   const row = new Map<string, number>();
   layers.forEach((layer, i) => {
     if (i > 0) {
-      const rank = (n: PlacedNode) => {
-        const from = (preds.get(n.id) ?? [])
+      const rank = (s: Slot) => {
+        const from = (slotPreds.get(s.id) ?? [])
           .map((id) => row.get(id))
           .filter((r): r is number => r !== undefined);
         return from.length
           ? from.reduce((a, b) => a + b, 0) / from.length
           : Infinity;
       };
-      const ranked = layer.map((n, j) => ({ n, r: rank(n), j }));
+      const ranked = layer.map((s, j) => ({ s, r: rank(s), j }));
       ranked.sort((a, b) => a.r - b.r || a.j - b.j);
-      layer.splice(0, layer.length, ...ranked.map((x) => x.n));
+      layer.splice(0, layer.length, ...ranked.map((x) => x.s));
     }
-    layer.forEach((n, j) => row.set(n.id, j));
+    layer.forEach((s, j) => row.set(s.id, j));
   });
+  const colX = (layer: number) => PAD + layer * (NODE_W + COL_GAP);
   let height = 0;
   layers.forEach((layer, i) => {
-    layer.forEach((n, j) => {
-      n.x = PAD + i * (NODE_W + COL_GAP);
-      n.y = PAD + j * (NODE_H + ROW_GAP);
-    });
-    height = Math.max(
-      height,
-      PAD * 2 + layer.length * (NODE_H + ROW_GAP) - ROW_GAP,
-    );
+    let y = PAD;
+    for (const s of layer) {
+      s.y = y;
+      if (s.node) {
+        s.node.x = colX(i);
+        s.node.y = y;
+      }
+      y += s.h + ROW_GAP;
+    }
+    height = Math.max(height, y - ROW_GAP + PAD);
   });
   const width = PAD * 2 + layers.length * (NODE_W + COL_GAP) - COL_GAP;
 
   // Labels of edges that meet at one target stack up rather than overprint.
   const stacked = new Map<string, number>();
+  let loops = 0;
   const placed = edges.map((e, i): PlacedEdge => {
     const a = nodes.get(e.from)!;
     const b = nodes.get(e.to)!;
@@ -244,40 +313,69 @@ export function layout(p: Pipeline): Layout {
       from: e.from,
       to: e.to,
       kind: e.kind,
-      label: e.label,
+      label: arrowText(e),
       edge: e,
       back: back.has(i),
       applied: !!(a.from || b.from),
     };
     if (!base.back) {
-      const x1 = a.x + a.w;
-      const y1 = a.y + a.h / 2;
+      // Box to waypoint to waypoint to box: a curve across each gap, a straight line along
+      // each waypoint's row.
+      let x = a.x + a.w;
+      let y = a.y + a.h / 2;
+      let path = `M${x},${y}`;
+      const to = (x2: number, y2: number) => {
+        const dx = (x2 - x) / 2;
+        path += ` C${x + dx},${y} ${x2 - dx},${y2} ${x2},${y2}`;
+      };
+      (waypoints.get(i) ?? []).forEach((w, n) => {
+        const wx = colX(a.layer + 1 + n);
+        const wy = w.y + w.h / 2;
+        to(wx, wy);
+        x = wx + NODE_W;
+        y = wy;
+        path += ` L${x},${y}`;
+      });
       const x2 = b.x;
       const y2 = b.y + b.h / 2;
-      const dx = (x2 - x1) / 2;
+      to(x2, y2);
       const k = stacked.get(e.to) ?? 0;
       if (base.label) stacked.set(e.to, k + 1);
       // The label just before the arrowhead, above the line: clear of the crossings mid-gap.
       return {
         ...base,
-        path: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`,
+        path,
         labelX: x2 - 8,
         labelY: y2 - 6 - k * 11,
         anchor: 'end',
       };
     }
-    // A loop: out of the bottom of the source, round below both, into the bottom of the target.
-    const x1 = a.x + a.w / 2 + (a === b ? -a.w / 4 : 0);
-    const y1 = a.y + a.h;
-    const x2 = b.x + b.w / 2 + (a === b ? b.w / 4 : 0);
-    const y2 = b.y + b.h;
-    const dip = Math.max(y1, y2) + ROW_GAP + 18;
+    // A loop: out of the source's right side, down its gap to below every box of the layers it
+    // spans, along there, and up the gap before the target into its left side.
+    const lo = Math.min(a.layer, b.layer);
+    const hi = Math.max(a.layer, b.layer);
+    let bottom = 0;
+    for (let l = lo; l <= hi; l++)
+      for (const s of layers[l] ?? []) bottom = Math.max(bottom, s.y + s.h);
+    const dip = bottom + ROW_GAP / 2 + 10 * loops++;
     height = Math.max(height, dip + PAD);
+    const x1 = a.x + a.w;
+    const y1 = a.y + a.h / 2;
+    const x2 = b.x;
+    const y2 = b.y + b.h / 2;
+    const g1 = x1 + COL_GAP / 4;
+    const g2 = Math.max(4, x2 - COL_GAP / 4);
+    const r = 8;
+    const path =
+      `M${x1},${y1} L${g1 - r},${y1} Q${g1},${y1} ${g1},${y1 + r}` +
+      ` L${g1},${dip - r} Q${g1},${dip} ${g1 - r},${dip}` +
+      ` L${g2 + r},${dip} Q${g2},${dip} ${g2},${dip - r}` +
+      ` L${g2},${y2 + r} Q${g2},${y2} ${g2 + r},${y2} L${x2},${y2}`;
     return {
       ...base,
-      path: `M${x1},${y1} C${x1},${dip} ${x2},${dip} ${x2},${y2}`,
-      labelX: (x1 + x2) / 2,
-      labelY: dip - 6,
+      path,
+      labelX: (g1 + g2) / 2,
+      labelY: dip - 4,
       anchor: 'middle',
     };
   });
@@ -306,7 +404,8 @@ export function gateText(g: Schemas['PipelineGate']): string {
     : m && (!m[1] || m[1] === m[2])
       ? `when the item's ${m[2]} is ${m[3]}`
       : 'when its where holds';
-  return `${g.name}${from}: ${when}, nothing below runs`;
+  const except = g.except?.length ? `, except on ${g.except.join(', ')}` : '';
+  return `${g.name}${from}: ${when}, nothing below runs${except}`;
 }
 
 /** The pipelines an object shows up in: a RuleSet's own, the ones that select a Rule or use a TaskSpec. */

@@ -1,0 +1,1709 @@
+{
+  "alsoEvaluated": [
+    {
+      "ruleSet": "ccf-bumps",
+      "rules": 12
+    },
+    {
+      "ruleSet": "ccf-release-docs",
+      "rules": 10
+    },
+    {
+      "ruleSet": "ccf-review-human",
+      "rules": 2
+    },
+    {
+      "ruleSet": "ccf-triage",
+      "rules": 5
+    }
+  ],
+  "edges": [
+    {
+      "anyRun": true,
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:implement",
+      "kind": "outcome",
+      "label": "completed",
+      "to": "rule:forget-needs-human-escalation"
+    },
+    {
+      "anyRun": true,
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:merge",
+      "kind": "outcome",
+      "label": "completed",
+      "to": "rule:forget-needs-human-escalation"
+    },
+    {
+      "anyRun": true,
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:plan-issue",
+      "kind": "outcome",
+      "label": "completed",
+      "to": "rule:forget-needs-human-escalation"
+    },
+    {
+      "anyRun": true,
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:review",
+      "kind": "outcome",
+      "label": "completed",
+      "to": "rule:forget-needs-human-escalation"
+    },
+    {
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:merge",
+      "kind": "outcome",
+      "label": "completed",
+      "to": "rule:record-impl-merge"
+    },
+    {
+      "events": [
+        "pr.merged"
+      ],
+      "from": "provider:github",
+      "kind": "trigger",
+      "label": "pr.merged",
+      "to": "rule:record-impl-pr-merged"
+    },
+    {
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "from": "taskspec:review",
+      "kind": "outcome",
+      "label": "completed, failed",
+      "to": "rule:record-impl-review"
+    },
+    {
+      "events": [
+        "factory.run.failed"
+      ],
+      "from": "taskspec:plan-issue",
+      "kind": "outcome",
+      "label": "failed",
+      "to": "rule:record-plan-failed"
+    },
+    {
+      "events": [
+        "issue.closed",
+        "pr.closed"
+      ],
+      "from": "provider:github",
+      "kind": "trigger",
+      "label": "issue.closed, pr.closed",
+      "to": "rule:close-on-primary-closed"
+    },
+    {
+      "anyRun": true,
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "from": "taskspec:implement",
+      "kind": "outcome",
+      "label": "completed: blocked, needs-info; failed",
+      "outcomes": [
+        "blocked",
+        "needs-info"
+      ],
+      "to": "rule:escalate-needs-human"
+    },
+    {
+      "anyRun": true,
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "from": "taskspec:merge",
+      "kind": "outcome",
+      "label": "completed: blocked, needs-human; failed",
+      "outcomes": [
+        "blocked",
+        "needs-human"
+      ],
+      "to": "rule:escalate-needs-human"
+    },
+    {
+      "anyRun": true,
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "from": "taskspec:review",
+      "kind": "outcome",
+      "label": "completed: changes-requested, needs-human; failed",
+      "outcomes": [
+        "changes-requested",
+        "needs-human"
+      ],
+      "to": "rule:escalate-needs-human"
+    },
+    {
+      "anyRun": true,
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "from": "taskspec:plan-issue",
+      "kind": "outcome",
+      "label": "completed: needs-info; failed",
+      "outcomes": [
+        "needs-info"
+      ],
+      "to": "rule:escalate-needs-human"
+    },
+    {
+      "events": [
+        "issue.unlabeled",
+        "pr.unlabeled"
+      ],
+      "from": "provider:github",
+      "kind": "trigger",
+      "label": "issue.unlabeled, pr.unlabeled",
+      "to": "rule:resume-on-needs-human-removed"
+    },
+    {
+      "events": [
+        "pr.merged"
+      ],
+      "from": "provider:github",
+      "kind": "trigger",
+      "label": "pr.merged",
+      "to": "rule:build-next-issue"
+    },
+    {
+      "from": "rule:build-next-issue",
+      "kind": "dispatch",
+      "label": "",
+      "to": "taskspec:implement"
+    },
+    {
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:plan-issue",
+      "kind": "outcome",
+      "label": "completed: single",
+      "outcomes": [
+        "single"
+      ],
+      "to": "rule:build-single"
+    },
+    {
+      "from": "rule:build-single",
+      "kind": "dispatch",
+      "label": "",
+      "to": "taskspec:implement"
+    },
+    {
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:plan-issue",
+      "kind": "outcome",
+      "label": "completed: decomposed",
+      "outcomes": [
+        "decomposed"
+      ],
+      "to": "rule:build-stack-start"
+    },
+    {
+      "from": "rule:build-stack-start",
+      "kind": "dispatch",
+      "label": "",
+      "to": "taskspec:implement"
+    },
+    {
+      "events": [
+        "pr.checks.completed"
+      ],
+      "from": "provider:github",
+      "kind": "trigger",
+      "label": "pr.checks.completed",
+      "to": "rule:escalate-impl-pr-checks"
+    },
+    {
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:review",
+      "kind": "outcome",
+      "label": "completed",
+      "to": "rule:escalate-impl-pr-checks"
+    },
+    {
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:merge",
+      "kind": "outcome",
+      "label": "completed: rebased-with-conflicts",
+      "outcomes": [
+        "rebased-with-conflicts"
+      ],
+      "to": "rule:escalate-impl-pr-conflicts"
+    },
+    {
+      "events": [
+        "pr.checks.completed"
+      ],
+      "from": "provider:github",
+      "kind": "trigger",
+      "label": "pr.checks.completed",
+      "to": "rule:fix-impl-pr-checks"
+    },
+    {
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:review",
+      "kind": "outcome",
+      "label": "completed",
+      "to": "rule:fix-impl-pr-checks"
+    },
+    {
+      "from": "rule:fix-impl-pr-checks",
+      "kind": "dispatch",
+      "label": "",
+      "to": "taskspec:implement"
+    },
+    {
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:merge",
+      "kind": "outcome",
+      "label": "completed: rebased-with-conflicts",
+      "outcomes": [
+        "rebased-with-conflicts"
+      ],
+      "to": "rule:fix-impl-pr-conflicts"
+    },
+    {
+      "from": "rule:fix-impl-pr-conflicts",
+      "kind": "dispatch",
+      "label": "",
+      "to": "taskspec:implement"
+    },
+    {
+      "detail": "target=pr",
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:review",
+      "kind": "outcome",
+      "label": "completed: changes-requested",
+      "outcomes": [
+        "changes-requested"
+      ],
+      "to": "rule:fix-impl-pr-review"
+    },
+    {
+      "from": "rule:fix-impl-pr-review",
+      "kind": "dispatch",
+      "label": "",
+      "to": "taskspec:implement"
+    },
+    {
+      "events": [
+        "pr.review.submitted",
+        "pr.checks.completed"
+      ],
+      "from": "provider:github",
+      "kind": "trigger",
+      "label": "pr.review.submitted, pr.checks.completed",
+      "to": "rule:merge-impl-pr"
+    },
+    {
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:review",
+      "kind": "outcome",
+      "label": "completed",
+      "to": "rule:merge-impl-pr"
+    },
+    {
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:merge",
+      "kind": "outcome",
+      "label": "completed: pending",
+      "outcomes": [
+        "pending"
+      ],
+      "to": "rule:merge-impl-pr"
+    },
+    {
+      "from": "rule:merge-impl-pr",
+      "kind": "dispatch",
+      "label": "",
+      "to": "taskspec:merge"
+    },
+    {
+      "events": [
+        "issue.opened"
+      ],
+      "from": "provider:github",
+      "kind": "trigger",
+      "label": "issue.opened",
+      "to": "rule:plan-member-issues"
+    },
+    {
+      "from": "rule:plan-member-issues",
+      "kind": "dispatch",
+      "label": "",
+      "to": "taskspec:plan-issue"
+    },
+    {
+      "events": [
+        "issue.labeled"
+      ],
+      "from": "provider:github",
+      "kind": "trigger",
+      "label": "issue.labeled",
+      "to": "rule:plan-queued-issues"
+    },
+    {
+      "from": "rule:plan-queued-issues",
+      "kind": "dispatch",
+      "label": "",
+      "to": "taskspec:plan-issue"
+    },
+    {
+      "detail": "target=pr",
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:implement",
+      "kind": "outcome",
+      "label": "completed: pr-updated",
+      "outcomes": [
+        "pr-updated"
+      ],
+      "to": "rule:rereview-impl-pr"
+    },
+    {
+      "from": "rule:rereview-impl-pr",
+      "kind": "dispatch",
+      "label": "",
+      "to": "taskspec:review"
+    },
+    {
+      "detail": "mode=new",
+      "events": [
+        "factory.run.completed"
+      ],
+      "from": "taskspec:implement",
+      "kind": "outcome",
+      "label": "completed: pr-opened",
+      "outcomes": [
+        "pr-opened"
+      ],
+      "to": "rule:review-impl-pr"
+    },
+    {
+      "from": "rule:review-impl-pr",
+      "kind": "dispatch",
+      "label": "",
+      "to": "taskspec:review"
+    }
+  ],
+  "events": [
+    "issue.opened",
+    "issue.labeled",
+    "issue.closed",
+    "issue.unlabeled",
+    "pr.review.submitted",
+    "pr.checks.completed",
+    "pr.merged",
+    "pr.closed",
+    "pr.unlabeled",
+    "factory.run.completed",
+    "factory.run.failed",
+    "*"
+  ],
+  "file": "rulesets/ccf-issue-impl.yaml",
+  "gates": [
+    {
+      "from": "ccf-base",
+      "name": "closed-gate",
+      "where": "has(item.state.lifecycle) && item.state.lifecycle == 'closed'"
+    }
+  ],
+  "providers": [
+    {
+      "events": [
+        "issue.opened",
+        "issue.labeled",
+        "issue.closed",
+        "issue.unlabeled",
+        "pr.review.submitted",
+        "pr.checks.completed",
+        "pr.merged",
+        "pr.closed",
+        "pr.unlabeled"
+      ],
+      "names": [
+        "github-public"
+      ],
+      "type": "github"
+    }
+  ],
+  "ruleSet": "ccf-issue-impl",
+  "rules": [
+    {
+      "actions": [],
+      "file": "rules/shared/closed-gate.yaml",
+      "final": true,
+      "from": "ccf-base",
+      "gate": true,
+      "line": 19,
+      "name": "closed-gate",
+      "on": [
+        "*"
+      ],
+      "pack": "shared",
+      "phase": "gate",
+      "priority": 1000,
+      "where": "has(item.state.lifecycle) && item.state.lifecycle == 'closed'"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "escalatedSpec": "",
+            "escalatedTask": "",
+            "resumed": false
+          },
+          "summary": "set escalatedSpec = , escalatedTask = , resumed = false",
+          "type": "set"
+        }
+      ],
+      "file": "rules/shared/forget-needs-human-escalation.yaml",
+      "final": false,
+      "from": "ccf-base",
+      "gate": false,
+      "line": 9,
+      "name": "forget-needs-human-escalation",
+      "on": [
+        "factory.run.completed"
+      ],
+      "pack": "shared",
+      "phase": "record",
+      "priority": 100,
+      "where": "has(item.state.escalatedSpec) && item.state.escalatedSpec != '' && run.spec == item.state.escalatedSpec"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "merge": "=run.outcome"
+          },
+          "summary": "set merge \u2190 run.outcome",
+          "type": "set"
+        }
+      ],
+      "file": "rules/issue-impl/record-impl-merge.yaml",
+      "final": false,
+      "gate": false,
+      "line": 1,
+      "name": "record-impl-merge",
+      "on": [
+        "factory.run.completed"
+      ],
+      "pack": "issue-impl",
+      "phase": "record",
+      "priority": 100,
+      "where": "run.spec == 'merge'"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "stackMerged": "=item.state.stackPR"
+          },
+          "summary": "set stackMerged \u2190 item.state.stackPR",
+          "type": "set"
+        }
+      ],
+      "file": "rules/issue-impl/record-impl-pr-merged.yaml",
+      "final": false,
+      "gate": false,
+      "line": 7,
+      "name": "record-impl-pr-merged",
+      "on": [
+        "pr.merged"
+      ],
+      "pack": "issue-impl",
+      "phase": "record",
+      "priority": 100,
+      "where": "has(item.state.stackPR) && event.object.ref == item.state.stackPR"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "review": "=event.type == 'factory.run.failed' ? 'failed' : run.outcome"
+          },
+          "summary": "set review \u2190 event.type == 'factory.run.failed' ? 'failed' :\u2026",
+          "type": "set"
+        }
+      ],
+      "file": "rules/issue-impl/record-impl-review.yaml",
+      "final": false,
+      "gate": false,
+      "line": 7,
+      "name": "record-impl-review",
+      "on": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "pack": "issue-impl",
+      "phase": "record",
+      "priority": 100,
+      "where": "run.spec == 'review' && (event.type == 'factory.run.completed' || run.status != 'cancelled')"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "plan": "failed"
+          },
+          "summary": "set plan = failed",
+          "type": "set"
+        }
+      ],
+      "file": "rules/issue-impl/record-plan-failed.yaml",
+      "final": false,
+      "gate": false,
+      "line": 7,
+      "name": "record-plan-failed",
+      "on": [
+        "factory.run.failed"
+      ],
+      "pack": "issue-impl",
+      "phase": "record",
+      "priority": 100,
+      "where": "run.spec == 'plan-issue'"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "lifecycle": "closed"
+          },
+          "summary": "set lifecycle = closed",
+          "type": "set"
+        },
+        {
+          "summary": "cancel bump-fix",
+          "taskSpec": "bump-fix",
+          "type": "cancel"
+        },
+        {
+          "summary": "cancel docs-review-verify",
+          "taskSpec": "docs-review-verify",
+          "type": "cancel"
+        },
+        {
+          "summary": "cancel implement",
+          "taskSpec": "implement",
+          "type": "cancel"
+        },
+        {
+          "summary": "cancel merge",
+          "taskSpec": "merge",
+          "type": "cancel"
+        },
+        {
+          "summary": "cancel plan-issue",
+          "taskSpec": "plan-issue",
+          "type": "cancel"
+        },
+        {
+          "summary": "cancel release-docs",
+          "taskSpec": "release-docs",
+          "type": "cancel"
+        },
+        {
+          "summary": "cancel review",
+          "taskSpec": "review",
+          "type": "cancel"
+        },
+        {
+          "summary": "cancel review-comment",
+          "taskSpec": "review-comment",
+          "type": "cancel"
+        },
+        {
+          "summary": "cancel triage",
+          "taskSpec": "triage",
+          "type": "cancel"
+        }
+      ],
+      "file": "rules/shared/close-on-primary-closed.yaml",
+      "final": false,
+      "from": "ccf-base",
+      "gate": false,
+      "line": 9,
+      "name": "close-on-primary-closed",
+      "on": [
+        "issue.closed",
+        "pr.closed"
+      ],
+      "pack": "shared",
+      "phase": "act",
+      "priority": 0,
+      "where": "!has(event.train) && item.links.exists(l, l.primary == true && l.ref == event.object.ref)"
+    },
+    {
+      "actions": [
+        {
+          "op": "label.add",
+          "summary": "effect label.add on primary",
+          "type": "effect"
+        },
+        {
+          "summary": "notify needs-human",
+          "template": "needs-human",
+          "type": "notify"
+        },
+        {
+          "set": {
+            "escalatedSpec": "=vars.storesTask ? run.spec : ''",
+            "escalatedTask": "=vars.storesTask ? run.result.task : ''",
+            "resumed": false
+          },
+          "summary": "set escalatedSpec \u2190 vars.storesTask ? run.spec : '', escalatedTask \u2190 vars.storesTask ? run.result.task : '', resumed = false",
+          "type": "set"
+        }
+      ],
+      "file": "rules/shared/escalate-needs-human.yaml",
+      "final": false,
+      "from": "ccf-base",
+      "gate": false,
+      "line": 45,
+      "name": "escalate-needs-human",
+      "on": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "pack": "shared",
+      "phase": "act",
+      "priority": 0,
+      "where": "event.type == 'factory.run.failed' ? (\n  run.status != 'cancelled' &&\n  ((has(item.state.resumed) && item.state.resumed == true) || !vars.repeatFailure)\n) : (\n  run.outcome in ['needs-human', 'blocked'] ||\n  (run.spec in ['plan-issue', 'implement'] && run.outcome == 'needs-info') ||\n  (run.spec in ['review', 'docs-review-verify'] && run.outcome == 'changes-requested' &&\n   (has(run.inputs.round) ? run.inputs.round >= 3 : item.count('review') + item.count('docs-review-verify') >= 3)))"
+    },
+    {
+      "actions": [
+        {
+          "summary": "redispatch",
+          "type": "redispatch"
+        },
+        {
+          "set": {
+            "escalatedSpec": "",
+            "escalatedTask": "",
+            "resumed": true
+          },
+          "summary": "set escalatedSpec = , escalatedTask = , resumed = true",
+          "type": "set"
+        }
+      ],
+      "file": "rules/shared/resume-on-needs-human-removed.yaml",
+      "final": false,
+      "from": "ccf-base",
+      "gate": false,
+      "line": 23,
+      "name": "resume-on-needs-human-removed",
+      "on": [
+        "issue.unlabeled",
+        "pr.unlabeled"
+      ],
+      "pack": "shared",
+      "phase": "act",
+      "priority": 0,
+      "where": "event.label == 'needs-human' && !actor.isFactory && !actor.isBot && actor.tier in ['maintainer', 'member'] && has(item.state.escalatedTask) && item.state.escalatedTask != ''"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "stackNext": "=item.state.stackNext + 1"
+          },
+          "summary": "set stackNext \u2190 item.state.stackNext + 1",
+          "type": "set"
+        },
+        {
+          "inputs": {
+            "base": "main",
+            "issue": "=item.state.plan[item.state.stackNext].issue",
+            "mode": "new",
+            "repoKind": "docs",
+            "target": "pr"
+          },
+          "queue": "impl",
+          "summary": "dispatch implement on impl (base main, mode new, repoKind docs, target pr)",
+          "taskSpec": "implement",
+          "type": "dispatch"
+        }
+      ],
+      "file": "rules/issue-impl/build-next-issue.yaml",
+      "final": false,
+      "gate": false,
+      "line": 9,
+      "name": "build-next-issue",
+      "on": [
+        "pr.merged"
+      ],
+      "pack": "issue-impl",
+      "params": {
+        "repoKind": "docs"
+      },
+      "phase": "act",
+      "priority": 0,
+      "where": "has(item.state.stackPR) && event.object.ref == item.state.stackPR && has(item.state.stackTotal) && item.state.stackNext + 1 < item.state.stackTotal"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "plan": "=[{'issue': vars.issue, 'title': 'the issue as one PR', 'dependsOn': []}]",
+            "stackNext": 0,
+            "stackTotal": 1
+          },
+          "summary": "set plan \u2190 [{'issue': vars.issue, 'title': 'the issue as o\u2026, stackNext = 0, stackTotal = 1",
+          "type": "set"
+        },
+        {
+          "inputs": {
+            "base": "main",
+            "issue": "=vars.issue",
+            "mode": "new",
+            "repoKind": "docs",
+            "target": "pr"
+          },
+          "queue": "impl",
+          "summary": "dispatch implement on impl (base main, mode new, repoKind docs, target pr)",
+          "taskSpec": "implement",
+          "type": "dispatch"
+        }
+      ],
+      "file": "rules/issue-impl/build-single.yaml",
+      "final": false,
+      "gate": false,
+      "line": 5,
+      "name": "build-single",
+      "on": [
+        "factory.run.completed"
+      ],
+      "pack": "issue-impl",
+      "params": {
+        "repoKind": "docs"
+      },
+      "phase": "act",
+      "priority": 0,
+      "where": "run.spec == 'plan-issue' && run.outcome == 'single'"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "plan": "=run.result.plan",
+            "stackNext": 0,
+            "stackTotal": "=size(run.result.plan)"
+          },
+          "summary": "set plan \u2190 run.result.plan, stackNext = 0, stackTotal \u2190 size(run.result.plan)",
+          "type": "set"
+        },
+        {
+          "summary": "notify issue-plan",
+          "template": "issue-plan",
+          "type": "notify"
+        },
+        {
+          "inputs": {
+            "base": "main",
+            "issue": "=item.state.plan[0].issue",
+            "mode": "new",
+            "repoKind": "docs",
+            "target": "pr"
+          },
+          "queue": "impl",
+          "summary": "dispatch implement on impl (base main, mode new, repoKind docs, target pr)",
+          "taskSpec": "implement",
+          "type": "dispatch"
+        }
+      ],
+      "file": "rules/issue-impl/build-stack-start.yaml",
+      "final": false,
+      "gate": false,
+      "line": 4,
+      "name": "build-stack-start",
+      "on": [
+        "factory.run.completed"
+      ],
+      "pack": "issue-impl",
+      "params": {
+        "repoKind": "docs"
+      },
+      "phase": "act",
+      "priority": 0,
+      "where": "run.spec == 'plan-issue' && run.outcome == 'decomposed'"
+    },
+    {
+      "actions": [
+        {
+          "op": "label.add",
+          "summary": "effect label.add on primary",
+          "type": "effect"
+        },
+        {
+          "summary": "notify impl-checks-needs-human",
+          "template": "impl-checks-needs-human",
+          "type": "notify"
+        },
+        {
+          "set": {
+            "review": "needs-human"
+          },
+          "summary": "set review = needs-human",
+          "type": "set"
+        }
+      ],
+      "file": "rules/issue-impl/escalate-impl-pr-checks.yaml",
+      "final": false,
+      "gate": false,
+      "line": 7,
+      "name": "escalate-impl-pr-checks",
+      "on": [
+        "pr.checks.completed",
+        "factory.run.completed"
+      ],
+      "pack": "issue-impl",
+      "phase": "act",
+      "priority": 0,
+      "where": "has(item.state.plan) && has(item.state.stackPR) && has(item.pr) && (!has(item.state.stackMerged) || item.state.stackMerged != item.state.stackPR) && (event.type != 'factory.run.completed' || run.spec == 'review') && has(item.state.review) && item.state.review == 'approved' && item.pr.checks.state == 'failure' && has(item.state.checksFixes) && item.state.checksFixes >= 2"
+    },
+    {
+      "actions": [
+        {
+          "op": "label.add",
+          "summary": "effect label.add on primary",
+          "type": "effect"
+        },
+        {
+          "summary": "notify impl-conflicts-needs-human",
+          "template": "impl-conflicts-needs-human",
+          "type": "notify"
+        },
+        {
+          "set": {
+            "review": "needs-human"
+          },
+          "summary": "set review = needs-human",
+          "type": "set"
+        }
+      ],
+      "file": "rules/issue-impl/escalate-impl-pr-conflicts.yaml",
+      "final": false,
+      "gate": false,
+      "line": 8,
+      "name": "escalate-impl-pr-conflicts",
+      "on": [
+        "factory.run.completed"
+      ],
+      "pack": "issue-impl",
+      "phase": "act",
+      "priority": 0,
+      "where": "run.spec == 'merge' && run.outcome == 'rebased-with-conflicts' && has(run.inputs.pr) && has(item.state.plan) && has(item.state.stackPR) && run.inputs.pr == item.state.stackPR && (!has(item.state.stackMerged) || item.state.stackMerged != item.state.stackPR) && has(item.state.conflictFixes) && item.state.conflictFixes >= 2"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "checksFixes": "=(has(item.state.checksFixes) ? item.state.checksFixes : 0) + 1",
+            "review": "running"
+          },
+          "summary": "set checksFixes \u2190 (has(item.state.checksFixes) ? item.state.check\u2026, review = running",
+          "type": "set"
+        },
+        {
+          "inputs": {
+            "base": "=item.state.stackBranch",
+            "mode": "address-review",
+            "pr": "=item.state.stackPR",
+            "repoKind": "docs",
+            "target": "pr"
+          },
+          "queue": "impl",
+          "summary": "dispatch implement on impl (mode address-review, repoKind docs, target pr)",
+          "taskSpec": "implement",
+          "type": "dispatch"
+        }
+      ],
+      "file": "rules/issue-impl/fix-impl-pr-checks.yaml",
+      "final": false,
+      "gate": false,
+      "line": 25,
+      "name": "fix-impl-pr-checks",
+      "on": [
+        "pr.checks.completed",
+        "factory.run.completed"
+      ],
+      "pack": "issue-impl",
+      "params": {
+        "repoKind": "docs"
+      },
+      "phase": "act",
+      "priority": 0,
+      "where": "has(item.state.plan) && has(item.state.stackPR) && has(item.pr) && (!has(item.state.stackMerged) || item.state.stackMerged != item.state.stackPR) && (event.type != 'factory.run.completed' || run.spec == 'review') && has(item.state.review) && item.state.review == 'approved' && item.pr.checks.state == 'failure' && (has(item.state.checksFixes) ? item.state.checksFixes : 0) < 2"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "conflictFixes": "=(has(item.state.conflictFixes) ? item.state.conflictFixes : 0) + 1",
+            "review": "running"
+          },
+          "summary": "set conflictFixes \u2190 (has(item.state.conflictFixes) ? item.state.con\u2026, review = running",
+          "type": "set"
+        },
+        {
+          "inputs": {
+            "base": "=item.state.stackBranch",
+            "mode": "resolve-conflicts",
+            "pr": "=item.state.stackPR",
+            "repoKind": "docs",
+            "target": "pr"
+          },
+          "queue": "impl",
+          "summary": "dispatch implement on impl (mode resolve-conflicts, repoKind docs, target pr)",
+          "taskSpec": "implement",
+          "type": "dispatch"
+        }
+      ],
+      "file": "rules/issue-impl/fix-impl-pr-conflicts.yaml",
+      "final": false,
+      "gate": false,
+      "line": 23,
+      "name": "fix-impl-pr-conflicts",
+      "on": [
+        "factory.run.completed"
+      ],
+      "pack": "issue-impl",
+      "params": {
+        "repoKind": "docs"
+      },
+      "phase": "act",
+      "priority": 0,
+      "where": "run.spec == 'merge' && run.outcome == 'rebased-with-conflicts' && has(run.inputs.pr) && has(item.state.plan) && has(item.state.stackPR) && run.inputs.pr == item.state.stackPR && (!has(item.state.stackMerged) || item.state.stackMerged != item.state.stackPR) && (has(item.state.conflictFixes) ? item.state.conflictFixes : 0) < 2"
+    },
+    {
+      "actions": [
+        {
+          "inputs": {
+            "base": "=item.state.stackBranch",
+            "mode": "address-review",
+            "pr": "=item.state.stackPR",
+            "repoKind": "docs",
+            "target": "pr"
+          },
+          "queue": "impl",
+          "summary": "dispatch implement on impl (mode address-review, repoKind docs, target pr)",
+          "taskSpec": "implement",
+          "type": "dispatch"
+        }
+      ],
+      "file": "rules/issue-impl/fix-impl-pr-review.yaml",
+      "final": false,
+      "gate": false,
+      "line": 6,
+      "name": "fix-impl-pr-review",
+      "on": [
+        "factory.run.completed"
+      ],
+      "pack": "issue-impl",
+      "params": {
+        "repoKind": "docs"
+      },
+      "phase": "act",
+      "priority": 0,
+      "where": "run.spec == 'review' && run.inputs.target == 'pr' && has(run.inputs.round) && run.outcome == 'changes-requested' && run.inputs.round < 3 && has(item.state.stackPR) && run.inputs.pr == item.state.stackPR"
+    },
+    {
+      "actions": [
+        {
+          "inputs": {
+            "pr": "=item.state.stackPR",
+            "requiredCheck": "build",
+            "target": "pr"
+          },
+          "queue": "impl",
+          "summary": "dispatch merge on impl (requiredCheck build, target pr)",
+          "taskSpec": "merge",
+          "type": "dispatch"
+        }
+      ],
+      "file": "rules/issue-impl/merge-impl-pr.yaml",
+      "final": false,
+      "gate": false,
+      "line": 37,
+      "name": "merge-impl-pr",
+      "on": [
+        "factory.run.completed",
+        "pr.checks.completed",
+        "pr.review.submitted"
+      ],
+      "pack": "issue-impl",
+      "params": {
+        "requiredCheck": "build"
+      },
+      "phase": "act",
+      "priority": 0,
+      "where": "has(item.state.plan) && has(item.state.stackPR) && has(item.pr) && (!has(item.state.stackMerged) || item.state.stackMerged != item.state.stackPR) && (event.type != 'factory.run.completed' || run.spec == 'review' || (run.spec == 'merge' && run.outcome == 'pending')) && item.pr.approvedBy.exists(a, a.identity == 'reviewer' && a.commit == item.pr.head) && item.pr.checks.state == 'success' && !item.pr.labels.exists(l, l in ['do-not-merge', 'factory:hold', 'factory:stop'])"
+    },
+    {
+      "actions": [
+        {
+          "inputs": {
+            "repoKind": "docs"
+          },
+          "queue": "impl",
+          "summary": "dispatch plan-issue on impl (repoKind docs)",
+          "taskSpec": "plan-issue",
+          "type": "dispatch"
+        },
+        {
+          "set": {
+            "plan": "planning"
+          },
+          "summary": "set plan = planning",
+          "type": "set"
+        }
+      ],
+      "file": "rules/issue-impl/plan-member-issues.yaml",
+      "final": false,
+      "gate": false,
+      "line": 5,
+      "name": "plan-member-issues",
+      "on": [
+        "issue.opened"
+      ],
+      "pack": "issue-impl",
+      "params": {
+        "repoKind": "docs"
+      },
+      "phase": "act",
+      "priority": 0,
+      "where": "actor.tier in ['maintainer', 'member'] && !actor.isBot && !('factory:skip' in event.issue.labels)"
+    },
+    {
+      "actions": [
+        {
+          "inputs": {
+            "repoKind": "docs"
+          },
+          "queue": "impl",
+          "summary": "dispatch plan-issue on impl (repoKind docs)",
+          "taskSpec": "plan-issue",
+          "type": "dispatch"
+        },
+        {
+          "set": {
+            "plan": "planning"
+          },
+          "summary": "set plan = planning",
+          "type": "set"
+        }
+      ],
+      "file": "rules/issue-impl/plan-queued-issues.yaml",
+      "final": false,
+      "gate": false,
+      "line": 6,
+      "name": "plan-queued-issues",
+      "on": [
+        "issue.labeled"
+      ],
+      "pack": "issue-impl",
+      "params": {
+        "repoKind": "docs"
+      },
+      "phase": "act",
+      "priority": 0,
+      "where": "event.label == 'factory:queue' && actor.tier in ['maintainer', 'member'] && (!has(item.state.plan) || (type(item.state.plan) == string && item.state.plan == 'failed'))"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "review": "running",
+            "round": "=run.inputs.mode == 'resolve-conflicts' ? item.state.round : item.state.round + 1"
+          },
+          "summary": "set review = running, round \u2190 run.inputs.mode == 'resolve-conflicts' ? item.s\u2026",
+          "type": "set"
+        },
+        {
+          "inputs": {
+            "checks": [
+              "i18n",
+              "versioning",
+              "style",
+              "build"
+            ],
+            "pr": "=item.state.stackPR",
+            "repoKind": "docs",
+            "round": "=double(item.state.round)",
+            "target": "pr"
+          },
+          "queue": "impl",
+          "summary": "dispatch review on impl (repoKind docs, target pr)",
+          "taskSpec": "review",
+          "type": "dispatch"
+        }
+      ],
+      "file": "rules/issue-impl/rereview-impl-pr.yaml",
+      "final": false,
+      "gate": false,
+      "line": 9,
+      "name": "rereview-impl-pr",
+      "on": [
+        "factory.run.completed"
+      ],
+      "pack": "issue-impl",
+      "params": {
+        "repoKind": "docs",
+        "reviewChecks": [
+          "i18n",
+          "versioning",
+          "style",
+          "build"
+        ]
+      },
+      "phase": "act",
+      "priority": 0,
+      "where": "run.spec == 'implement' && run.inputs.mode in ['address-review', 'resolve-conflicts'] && run.inputs.target == 'pr' && run.outcome == 'pr-updated' && has(item.state.stackPR) && run.inputs.pr == item.state.stackPR"
+    },
+    {
+      "actions": [
+        {
+          "set": {
+            "checksFixes": 0,
+            "conflictFixes": 0,
+            "review": "running",
+            "round": 1,
+            "stackBranch": "=run.result.branch",
+            "stackPR": "=run.result.pr"
+          },
+          "summary": "set checksFixes = 0, conflictFixes = 0, review = running, round = 1, stackBranch \u2190 run.result.branch, stackPR \u2190 run.result.pr",
+          "type": "set"
+        },
+        {
+          "inputs": {
+            "checks": [
+              "i18n",
+              "versioning",
+              "style",
+              "build"
+            ],
+            "pr": "=item.state.stackPR",
+            "repoKind": "docs",
+            "round": "=double(item.state.round)",
+            "target": "pr"
+          },
+          "queue": "impl",
+          "summary": "dispatch review on impl (repoKind docs, target pr)",
+          "taskSpec": "review",
+          "type": "dispatch"
+        }
+      ],
+      "file": "rules/issue-impl/review-impl-pr.yaml",
+      "final": false,
+      "gate": false,
+      "line": 13,
+      "name": "review-impl-pr",
+      "on": [
+        "factory.run.completed"
+      ],
+      "pack": "issue-impl",
+      "params": {
+        "repoKind": "docs",
+        "reviewChecks": [
+          "i18n",
+          "versioning",
+          "style",
+          "build"
+        ]
+      },
+      "phase": "act",
+      "priority": 0,
+      "where": "run.spec == 'implement' && run.inputs.mode == 'new' && run.outcome == 'pr-opened'"
+    }
+  ],
+  "state": [
+    {
+      "declared": true,
+      "key": "checksFixes",
+      "reads": [
+        {
+          "op": "has",
+          "rule": "escalate-impl-pr-checks"
+        }
+      ],
+      "values": [],
+      "writes": [
+        {
+          "rule": "fix-impl-pr-checks",
+          "value": "=(has(item.state.checksFixes) ? item.state.checksFixes : 0) + 1"
+        },
+        {
+          "rule": "review-impl-pr",
+          "value": "0",
+          "values": [
+            "0"
+          ]
+        }
+      ]
+    },
+    {
+      "declared": true,
+      "key": "conflictFixes",
+      "reads": [
+        {
+          "op": "has",
+          "rule": "escalate-impl-pr-conflicts"
+        }
+      ],
+      "values": [],
+      "writes": [
+        {
+          "rule": "fix-impl-pr-conflicts",
+          "value": "=(has(item.state.conflictFixes) ? item.state.conflictFixes : 0) + 1"
+        },
+        {
+          "rule": "review-impl-pr",
+          "value": "0",
+          "values": [
+            "0"
+          ]
+        }
+      ]
+    },
+    {
+      "declared": true,
+      "key": "lifecycle",
+      "reads": [],
+      "values": [
+        "closed"
+      ],
+      "writes": []
+    },
+    {
+      "declared": true,
+      "key": "merge",
+      "reads": [],
+      "values": [
+        "merged",
+        "labelled-for-merge",
+        "rebased-with-conflicts",
+        "pending",
+        "blocked",
+        "needs-human"
+      ],
+      "writes": [
+        {
+          "rule": "record-impl-merge",
+          "value": "=run.outcome",
+          "values": [
+            "merged",
+            "labelled-for-merge",
+            "rebased-with-conflicts",
+            "pending",
+            "blocked",
+            "needs-human"
+          ]
+        }
+      ]
+    },
+    {
+      "declared": true,
+      "key": "plan",
+      "reads": [
+        {
+          "op": "has",
+          "rule": "escalate-impl-pr-checks"
+        },
+        {
+          "op": "has",
+          "rule": "escalate-impl-pr-conflicts"
+        },
+        {
+          "op": "has",
+          "rule": "fix-impl-pr-checks"
+        },
+        {
+          "op": "has",
+          "rule": "fix-impl-pr-conflicts"
+        },
+        {
+          "op": "has",
+          "rule": "merge-impl-pr"
+        },
+        {
+          "op": "!has",
+          "rule": "plan-queued-issues"
+        },
+        {
+          "op": "==",
+          "rule": "plan-queued-issues",
+          "values": [
+            "failed"
+          ]
+        }
+      ],
+      "values": [],
+      "writes": [
+        {
+          "rule": "record-plan-failed",
+          "value": "failed",
+          "values": [
+            "failed"
+          ]
+        },
+        {
+          "rule": "build-single",
+          "value": "=[{'issue': vars.issue, 'title': 'the issue as one PR', 'dependsOn': []}]"
+        },
+        {
+          "rule": "build-stack-start",
+          "value": "=run.result.plan"
+        },
+        {
+          "rule": "plan-member-issues",
+          "value": "planning",
+          "values": [
+            "planning"
+          ]
+        },
+        {
+          "rule": "plan-queued-issues",
+          "value": "planning",
+          "values": [
+            "planning"
+          ]
+        }
+      ]
+    },
+    {
+      "declared": true,
+      "key": "review",
+      "reads": [
+        {
+          "op": "has",
+          "rule": "escalate-impl-pr-checks"
+        },
+        {
+          "op": "==",
+          "rule": "escalate-impl-pr-checks",
+          "values": [
+            "approved"
+          ]
+        },
+        {
+          "op": "has",
+          "rule": "fix-impl-pr-checks"
+        },
+        {
+          "op": "==",
+          "rule": "fix-impl-pr-checks",
+          "values": [
+            "approved"
+          ]
+        }
+      ],
+      "values": [
+        "running",
+        "approved",
+        "changes-requested",
+        "commented",
+        "needs-human",
+        "failed"
+      ],
+      "writes": [
+        {
+          "rule": "record-impl-review",
+          "value": "=event.type == 'factory.run.failed' ? 'failed' : run.outcome"
+        },
+        {
+          "rule": "escalate-impl-pr-checks",
+          "value": "needs-human",
+          "values": [
+            "needs-human"
+          ]
+        },
+        {
+          "rule": "escalate-impl-pr-conflicts",
+          "value": "needs-human",
+          "values": [
+            "needs-human"
+          ]
+        },
+        {
+          "rule": "fix-impl-pr-checks",
+          "value": "running",
+          "values": [
+            "running"
+          ]
+        },
+        {
+          "rule": "fix-impl-pr-conflicts",
+          "value": "running",
+          "values": [
+            "running"
+          ]
+        },
+        {
+          "rule": "rereview-impl-pr",
+          "value": "running",
+          "values": [
+            "running"
+          ]
+        },
+        {
+          "rule": "review-impl-pr",
+          "value": "running",
+          "values": [
+            "running"
+          ]
+        }
+      ]
+    },
+    {
+      "declared": true,
+      "key": "round",
+      "reads": [],
+      "values": [],
+      "writes": [
+        {
+          "rule": "rereview-impl-pr",
+          "value": "=run.inputs.mode == 'resolve-conflicts' ? item.state.round : item.state.round + 1"
+        },
+        {
+          "rule": "review-impl-pr",
+          "value": "1",
+          "values": [
+            "1"
+          ]
+        }
+      ]
+    },
+    {
+      "declared": true,
+      "key": "stackBranch",
+      "reads": [],
+      "values": [],
+      "writes": [
+        {
+          "rule": "review-impl-pr",
+          "value": "=run.result.branch"
+        }
+      ]
+    },
+    {
+      "declared": true,
+      "key": "stackMerged",
+      "reads": [
+        {
+          "op": "!has",
+          "rule": "escalate-impl-pr-checks"
+        },
+        {
+          "op": "!has",
+          "rule": "escalate-impl-pr-conflicts"
+        },
+        {
+          "op": "!has",
+          "rule": "fix-impl-pr-checks"
+        },
+        {
+          "op": "!has",
+          "rule": "fix-impl-pr-conflicts"
+        },
+        {
+          "op": "!has",
+          "rule": "merge-impl-pr"
+        }
+      ],
+      "values": [],
+      "writes": [
+        {
+          "rule": "record-impl-pr-merged",
+          "value": "=item.state.stackPR"
+        }
+      ]
+    },
+    {
+      "declared": true,
+      "key": "stackNext",
+      "reads": [],
+      "values": [],
+      "writes": [
+        {
+          "rule": "build-next-issue",
+          "value": "=item.state.stackNext + 1"
+        },
+        {
+          "rule": "build-single",
+          "value": "0",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "rule": "build-stack-start",
+          "value": "0",
+          "values": [
+            "0"
+          ]
+        }
+      ]
+    },
+    {
+      "declared": true,
+      "key": "stackPR",
+      "reads": [
+        {
+          "op": "has",
+          "rule": "record-impl-pr-merged"
+        },
+        {
+          "op": "has",
+          "rule": "build-next-issue"
+        },
+        {
+          "op": "has",
+          "rule": "escalate-impl-pr-checks"
+        },
+        {
+          "op": "has",
+          "rule": "escalate-impl-pr-conflicts"
+        },
+        {
+          "op": "has",
+          "rule": "fix-impl-pr-checks"
+        },
+        {
+          "op": "has",
+          "rule": "fix-impl-pr-conflicts"
+        },
+        {
+          "op": "has",
+          "rule": "fix-impl-pr-review"
+        },
+        {
+          "op": "has",
+          "rule": "merge-impl-pr"
+        },
+        {
+          "op": "has",
+          "rule": "rereview-impl-pr"
+        }
+      ],
+      "values": [],
+      "writes": [
+        {
+          "rule": "review-impl-pr",
+          "value": "=run.result.pr"
+        }
+      ]
+    },
+    {
+      "declared": true,
+      "key": "stackTotal",
+      "reads": [
+        {
+          "op": "has",
+          "rule": "build-next-issue"
+        }
+      ],
+      "values": [],
+      "writes": [
+        {
+          "rule": "build-single",
+          "value": "1",
+          "values": [
+            "1"
+          ]
+        },
+        {
+          "rule": "build-stack-start",
+          "value": "=size(run.result.plan)"
+        }
+      ]
+    }
+  ],
+  "taskSpecs": [
+    {
+      "description": "Implement one issue as a PR (optionally stacked), address review feedback on a PR or stack, or resolve a PR's conflicts with its base.",
+      "file": "taskspecs/implement.yaml",
+      "harness": "codex | claude-code | opencode",
+      "name": "implement",
+      "outcomes": [
+        "pr-opened",
+        "pr-updated",
+        "blocked",
+        "needs-info"
+      ]
+    },
+    {
+      "description": "Re-verify gates and merge a PR (the one the pr input names, on a work item with several), or a whole stack bottom-up. If the reviewer App's approval doesn't count toward required reviews, add the merge label instead. The merge label is ready-to-merge: a signal for a person to merge, with no automation behind it.",
+      "file": "taskspecs/merge.yaml",
+      "harness": "codex | claude-code | opencode",
+      "name": "merge",
+      "outcomes": [
+        "merged",
+        "labelled-for-merge",
+        "rebased-with-conflicts",
+        "pending",
+        "blocked",
+        "needs-human"
+      ]
+    },
+    {
+      "description": "Plan an issue as one pull request, or as ordered, independently reviewable sub-issues, each a pull request merged into main before the next is built.",
+      "file": "taskspecs/plan-issue.yaml",
+      "harness": "codex | claude-code | opencode",
+      "name": "plan-issue",
+      "outcomes": [
+        "decomposed",
+        "single",
+        "needs-info"
+      ]
+    },
+    {
+      "description": "Review a PR or stack of any CCF repo kind against the ccf-review rules and the checks its dispatch asks for.",
+      "file": "taskspecs/review.yaml",
+      "harness": "codex | claude-code | opencode",
+      "name": "review",
+      "outcomes": [
+        "approved",
+        "changes-requested",
+        "commented",
+        "needs-human"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 import {
+  arrowText,
   gateText,
   layout,
   NODE_H,
@@ -285,8 +286,8 @@ const gates = computed(() => props.pipeline.gates ?? []);
           stroke-width="3"
           data-testid="edge-label"
         >
-          <title>{{ e.label }}</title>
-          <tspan>{{ fit(e.label, 30) }}</tspan>
+          <title>{{ arrowText(e.edge, Infinity) }}</title>
+          <tspan>{{ e.label }}</tspan>
         </text>
       </g>
     </svg>

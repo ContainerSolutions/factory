@@ -27,7 +27,7 @@ describe('PipelineView', () => {
     // The gate is a line above the drawing, its where on hover.
     const gate = wrapper.get('[data-testid="pipeline-gate"]');
     expect(gate.text()).toBe(
-      "Gate closed-gate: when the item's lifecycle is closed, nothing below runs",
+      "Gate closed-gate: when the item's lifecycle is closed, nothing below runs, except on issue.reopened, pr.reopened",
     );
     expect(gate.attributes('title')).toBe(
       "where has(item.state.lifecycle) && item.state.lifecycle == 'closed'",
@@ -35,7 +35,7 @@ describe('PipelineView', () => {
     expect(
       wrapper.findAll('[data-testid="pipeline-flow"] li').map((l) => l.text()),
     ).toEqual([
-      "gate closed-gate: when the item's lifecycle is closed, nothing below runs",
+      "gate closed-gate: when the item's lifecycle is closed, nothing below runs, except on issue.reopened, pr.reopened",
       'github (issue.opened) → plan-maintainer-epics',
       'plan-maintainer-epics dispatches plan-epic',
       'docs-review completed: changes-requested → fix-stack-review',
