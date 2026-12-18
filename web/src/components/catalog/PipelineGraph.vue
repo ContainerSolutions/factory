@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useId, watch } from 'vue';
 import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  watch,
+} from 'vue';
+import {
+  firstView,
   fit as fitView,
   STEP,
   wheelFactor,
@@ -30,8 +39,10 @@ import {
  * edges are grey and dotted, the RuleSet on hover. The gates are a line above the drawing; a
  * legend of what this drawing uses sits under it.
  *
- * Drag the background to pan, wheel or pinch to zoom around the pointer, or use the toolbar
- * (+, −, fit, actual size); the drawing fits on first render. Hovering or focusing a node or an
+ * The panel is the same size for every pipeline. It opens at the fit, or, when that would be
+ * smaller than readable (FLOOR), at FLOOR from the left. Drag the background to pan, wheel or
+ * pinch to zoom around the pointer, or use the toolbar (+, −, fit, actual size, and expand: the
+ * panel fills the window until Escape). Hovering or focusing a node or an
  * arrow shows its card (text, selectable); on a rule, every box of that rule and the arrows
  * into them light up, so a rule drawn after each TaskSpec reads as one. Clicking a rule (or gate) emits `select` with its
  * name; a TaskSpec or a provider emits `open` with the catalog tab and the object.
@@ -50,36 +61,37 @@ const title = computed(() => `Flow of RuleSet ${props.pipeline.ruleSet}`);
 // Pan and zoom: the whole drawing moves; nothing is stored.
 const viewport = ref<HTMLElement | null>(null);
 const view = ref<View>({ x: 0, y: 0, k: 1 });
-/** The tallest the viewport gets; a drawing that fits by its width gets a shorter one. */
-const MAX_H = 620;
-const fitScale = ref(1);
-const viewH = computed(() =>
-  Math.min(Math.max(drawn.value.height * fitScale.value + 8, 160), MAX_H),
-);
+/** The viewport's height, whatever the drawing's: the same panel for every pipeline. */
+const PANEL_H = 'min(70vh, 720px)';
 const zoom = computed(() => `${Math.round(view.value.k * 100)}%`);
+const size = () => ({
+  w: viewport.value?.clientWidth ?? 0,
+  h: viewport.value?.clientHeight ?? 0,
+});
 function fitToView(): void {
-  const el = viewport.value;
-  view.value = fitView(
-    drawn.value.width,
-    drawn.value.height,
-    el?.clientWidth ?? 0,
-    MAX_H,
-  );
-  fitScale.value = view.value.k;
+  const { w, h } = size();
+  view.value = fitView(drawn.value.width, drawn.value.height, w, h);
 }
-onMounted(fitToView);
-watch(drawn, () => nextTick(fitToView));
+function open(): void {
+  const { w, h } = size();
+  view.value = firstView(drawn.value.width, drawn.value.height, w, h);
+}
+onMounted(open);
+watch(drawn, () => nextTick(open));
+
+// Expanded: the panel fills the window, the view as it was; Escape closes it.
+const expanded = ref(false);
+function onKey(ev: KeyboardEvent): void {
+  if (ev.key === 'Escape' && expanded.value) expanded.value = false;
+}
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 function actualSize(): void {
   view.value = { x: 0, y: 0, k: 1 };
 }
 function zoomBy(factor: number): void {
-  const el = viewport.value;
-  view.value = zoomAt(
-    view.value,
-    factor,
-    (el?.clientWidth ?? 0) / 2,
-    viewH.value / 2,
-  );
+  const { w, h } = size();
+  view.value = zoomAt(view.value, factor, w / 2, h / 2);
 }
 function onWheel(ev: WheelEvent): void {
   const r = viewport.value!.getBoundingClientRect();
@@ -289,7 +301,14 @@ const gates = computed(() => props.pipeline.gates ?? []);
 </script>
 
 <template>
-  <div class="rounded-lg border border-ccf-200 dark:border-ccf-800">
+  <div
+    :class="
+      expanded
+        ? 'fixed inset-0 z-50 flex flex-col bg-white dark:bg-ccf-950'
+        : 'rounded-lg border border-ccf-200 dark:border-ccf-800'
+    "
+    :data-testid="expanded ? 'pipeline-expanded' : undefined"
+  >
     <ul
       v-if="gates.length"
       class="border-b border-ccf-200 px-3 py-2 text-xs dark:border-ccf-800"
@@ -333,17 +352,28 @@ const gates = computed(() => props.pipeline.gates ?? []);
       >
         {{ b.label }}
       </button>
+      <button
+        type="button"
+        class="min-w-7 rounded border border-ccf-300 bg-white px-1.5 py-0.5 text-ccf-700 dark:border-ccf-600 dark:bg-ccf-900 dark:text-ccf-200"
+        :aria-label="expanded ? 'Close the full-window view' : 'Expand'"
+        :aria-pressed="expanded"
+        data-testid="pipeline-expand"
+        @click="expanded = !expanded"
+      >
+        {{ expanded ? 'Close (Esc)' : 'Expand' }}
+      </button>
     </div>
     <!-- The card sits outside the clipped viewport, so it can overhang it. -->
-    <div class="relative">
+    <div :class="expanded ? 'relative min-h-0 flex-1' : 'relative'">
       <div
         ref="viewport"
-        class="relative overflow-hidden"
-        :style="{ height: `${viewH}px` }"
+        class="relative h-full overflow-hidden"
+        :style="expanded ? undefined : { height: PANEL_H }"
+        data-testid="pipeline-viewport"
       >
         <svg
           width="100%"
-          :height="viewH"
+          height="100%"
           role="group"
           :aria-label="title"
           class="cursor-grab touch-none text-ccf-700 select-none active:cursor-grabbing dark:text-ccf-300"

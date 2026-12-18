@@ -36,3 +36,21 @@ export function fit(w: number, h: number, vw: number, vh: number): View {
   const k = clamp(Math.min(1, vw / w, vh / h));
   return { k, x: Math.max(0, (vw - w * k) / 2), y: 0 };
 }
+
+/** The smallest scale a pipeline opens at: its text stays readable. */
+export const FLOOR = 0.9;
+
+/**
+ * The view a drawing opens at: the fit, when that keeps it at `floor` or larger; otherwise
+ * `floor`, anchored at the top left (where the providers are), to read left to right and pan.
+ */
+export function firstView(
+  w: number,
+  h: number,
+  vw: number,
+  vh: number,
+  floor = FLOOR,
+): View {
+  const v = fit(w, h, vw, vh);
+  return v.k >= floor ? v : { x: 0, y: 0, k: floor };
+}

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { fit, MAX_SCALE, MIN_SCALE, wheelFactor, zoomAt } from './panzoom';
+import {
+  firstView,
+  fit,
+  FLOOR,
+  MAX_SCALE,
+  MIN_SCALE,
+  wheelFactor,
+  zoomAt,
+} from './panzoom';
 
 describe('panzoom', () => {
   it('zooms around the pointer: the point under it stays put', () => {
@@ -21,5 +29,16 @@ describe('panzoom', () => {
     expect(fit(2000, 500, 1000, 600)).toEqual({ k: 0.5, x: 0, y: 0 });
     expect(fit(400, 300, 1000, 600)).toEqual({ k: 1, x: 300, y: 0 });
     expect(fit(400, 300, 0, 0)).toEqual({ k: 1, x: 0, y: 0 });
+  });
+
+  it('opens at the fit, or at the floor from the left when the fit is smaller', () => {
+    expect(firstView(400, 300, 1000, 600)).toEqual(fit(400, 300, 1000, 600));
+    expect(firstView(1050, 300, 1000, 600)).toEqual({
+      k: 1000 / 1050,
+      x: 0,
+      y: 0,
+    });
+    expect(firstView(3000, 500, 1000, 600)).toEqual({ k: FLOOR, x: 0, y: 0 });
+    expect(firstView(800, 1200, 1000, 600)).toEqual({ k: FLOOR, x: 0, y: 0 });
   });
 });
