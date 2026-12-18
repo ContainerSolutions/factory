@@ -28,6 +28,9 @@ func TestEnvironmentRef(t *testing.T) {
 	if !reflect.DeepEqual(a.Spec, b.Spec) || a.Digest != b.Digest {
 		t.Errorf("the TaskSpecs differ:\ninline %+v %s\nshared %+v %s", a.Spec.Spec.Workspace, a.Digest, b.Spec.Spec.Workspace, b.Digest)
 	}
+	if a.EnvironmentRef != "" || b.EnvironmentRef != "stack" {
+		t.Errorf("EnvironmentRef: inline %q, shared %q, want none and stack", a.EnvironmentRef, b.EnvironmentRef)
+	}
 	if shared.Environments["stack"] == nil || shared.Environments["stack"].Spec.Up != "make up\n" {
 		t.Errorf("Environments %+v", shared.Environments)
 	}

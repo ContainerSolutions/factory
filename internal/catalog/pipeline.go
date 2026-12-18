@@ -105,8 +105,10 @@ type PipelineTaskSpec struct {
 	File        string `json:"file,omitzero"`
 	Description string `json:"description,omitzero"`
 	// Harness is the harness in one line: the default, else the allowed harnesses.
-	Harness  string   `json:"harness,omitzero"`
-	Outcomes []string `json:"outcomes"`
+	Harness string `json:"harness,omitzero"`
+	// Environment is the shared Environment the TaskSpec names; empty when inline or none.
+	Environment string   `json:"environment,omitzero"`
+	Outcomes    []string `json:"outcomes"`
 }
 
 // Edge kinds.
@@ -353,7 +355,8 @@ func pipeline(c *Catalog, name string, rs *CompiledRuleSet) Pipeline {
 		ts := c.TaskSpecs[s]
 		pts := PipelineTaskSpec{
 			Name: s, File: c.Sources[ObjectKey{Kind: v1alpha1.KindTaskSpec, Name: s}].File,
-			Description: ts.Spec.Spec.Description, Harness: harnessSummary(ts.Spec.Spec.Harness), Outcomes: []string{},
+			Description: ts.Spec.Spec.Description, Harness: harnessSummary(ts.Spec.Spec.Harness), Environment: ts.EnvironmentRef,
+			Outcomes: []string{},
 		}
 		if o := ts.Spec.Spec.Output; o != nil {
 			pts.Outcomes = append(pts.Outcomes, o.Outcomes...)

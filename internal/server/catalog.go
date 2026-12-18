@@ -193,6 +193,13 @@ func (s *Server) GetCatalogObject(_ context.Context, req gen.GetCatalogObjectReq
 		if o := cat.TaskSpecs[req.Name]; o != nil {
 			v := *o.Spec
 			v.Kind = v1alpha1.KindTaskSpec
+			// The resolved environment, and the shared Environment it came from: the reader sees
+			// both, the Tasks only the first (catalog.CompiledTaskSpec.EnvironmentRef).
+			if ws := v.Spec.Workspace; ws != nil && o.EnvironmentRef != "" {
+				w := *ws
+				w.EnvironmentRef = o.EnvironmentRef
+				v.Spec.Workspace = &w
+			}
 			found, err = true, obj.FromTaskSpec(v)
 		}
 	case gen.CatalogKindEnvironment:

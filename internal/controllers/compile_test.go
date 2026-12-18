@@ -1,10 +1,13 @@
 package controllers
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ContainerSolutions/factory/internal/apis/v1alpha1"
@@ -170,6 +173,65 @@ func withEnvironment(c *catalog.Catalog, env *v1alpha1.EnvironmentSpec, def any)
 		ts.Spec.Spec.Inputs = maps.Clone(ts.Spec.Spec.Inputs)
 		ts.Spec.Spec.Inputs["versions"] = v1alpha1.InputSpec{Type: "object", Default: def}
 	})
+}
+
+// TestCompileEnvironmentRef: a TaskSpec whose environment is a shared Environment
+// (workspace.environmentRef) dispatches the same Task, byte for byte, as with the environment
+// written inline; the catalog keeps the ref's name beside it for readers only.
+func TestCompileEnvironmentRef(t *testing.T) {
+	e := newEnv(t)
+	wi, _ := e.startPlan()
+	const env = `{ setup: "corepack enable", up: "make up", exposes: { FACTORY_STACK_URL: "http://localhost:8000" } }`
+	ws := "  workspace: { checkout: read-only }\n"
+	src := string(e.cat.Files["taskspecs/docs-review.yaml"])
+	if !strings.Contains(src, ws) {
+		t.Fatalf("docs-review.yaml has no %q", ws)
+	}
+	load := func(drafts map[string]string) *catalog.Catalog {
+		t.Helper()
+		files := map[string][]byte{}
+		for p, s := range drafts {
+			files[p] = []byte(s)
+		}
+		c, errs := catalog.LoadDir(catalog.Overlay(e.cat.Files, files), catalog.Options{})
+		if c == nil || catalog.HasErrors(errs) {
+			t.Fatalf("load: %v", errs)
+		}
+		return c
+	}
+	inline := load(map[string]string{
+		"taskspecs/docs-review.yaml": strings.Replace(src, ws, "  workspace: { checkout: read-only, environment: "+env+" }\n", 1),
+	})
+	shared := load(map[string]string{
+		"environments/stack.yaml":    "kind: Environment\nmetadata: { name: stack }\nspec: " + env + "\n",
+		"taskspecs/docs-review.yaml": strings.Replace(src, ws, "  workspace: { checkout: read-only, environmentRef: stack }\n", 1),
+	})
+	if got := shared.TaskSpecs["docs-review"].EnvironmentRef; got != "stack" {
+		t.Errorf("EnvironmentRef = %q, want stack", got)
+	}
+	if got := inline.TaskSpecs["docs-review"].EnvironmentRef; got != "" {
+		t.Errorf("inline EnvironmentRef = %q, want none", got)
+	}
+	task := func(cat *catalog.Catalog) []byte {
+		t.Helper()
+		// Both catalogs' SHAs are their files': the Task's provenance names it, so it is set alike.
+		cat.SHA = "sha"
+		task, _, err := compileTask(e.ctx, compileInput{
+			cat: cat, wi: wi, ev: v1alpha1.Event{ID: "ev"}, taskID: "tsk_e", now: e.clk.Now(),
+			d: &rules.Dispatch{TaskSpec: "docs-review", Queue: "poc"},
+		}, KeepSkills{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := json.Marshal(task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	if a, b := task(inline), task(shared); !bytes.Equal(a, b) || !bytes.Contains(b, []byte(`"up":"make up"`)) {
+		t.Errorf("the Tasks differ:\ninline %s\nshared %s", a, b)
+	}
 }
 
 func TestCompileEnvironment(t *testing.T) {
