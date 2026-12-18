@@ -17,6 +17,7 @@ import MapBuilder from './MapBuilder.vue';
 import SelectorBuilder from './SelectorBuilder.vue';
 import OverridesBuilder from './OverridesBuilder.vue';
 import StateValuesBuilder from './StateValuesBuilder.vue';
+import TypedBuilder from './TypedBuilder.vue';
 import { labelValues, matches, readSelector } from './builders';
 import TryDraft from './TryDraft.vue';
 import {
@@ -188,6 +189,18 @@ const paramsOf = (rule: string) =>
   Object.keys(
     store.rules.find((r) => r.metadata.name === rule)?.spec.params ?? {},
   );
+/** A typed builder's fields: the reference's fields one level under the field (or each entry). */
+function typedFields(f: Field) {
+  const prefix = f.path.join('.') + (f.each ? '.*.' : '.');
+  return (
+    store.reference?.kinds.find((k) => k.kind === props.kind)?.fields ?? []
+  )
+    .filter(
+      (r) =>
+        r.path.startsWith(prefix) && !/[.[]/.test(r.path.slice(prefix.length)),
+    )
+    .map((r) => ({ name: r.path.slice(prefix.length), field: r }));
+}
 const mapKeys = (key: string) =>
   key === 'defaults'
     ? [...new Set(selectedRules.value.flatMap(paramsOf))].sort()
@@ -413,6 +426,17 @@ function count(n: number, noun: string): string {
             :rules="selectedRules"
             :params-of="paramsOf"
             :data-testid="`field-${f.key}`"
+            @update:yaml="setField(f, $event)"
+          />
+          <TypedBuilder
+            v-else-if="f.builder === 'typed'"
+            :yaml="String(form[f.key] ?? '')"
+            :input-id="`editor-${f.key}`"
+            :disabled="!!yamlError"
+            :fields="typedFields(f)"
+            :each="f.each"
+            :label="f.each ? f.label.replace(/s$/, '') : f.label"
+            :testid="`field-${f.key}`"
             @update:yaml="setField(f, $event)"
           />
           <StateValuesBuilder

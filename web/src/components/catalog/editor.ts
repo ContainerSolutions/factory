@@ -46,7 +46,15 @@ export interface Field {
   /** What a field that names other objects names: it gets a picker (free text stays allowed). */
   pick?: PickKind;
   /** A YAML-block field edited as rows (with an "Edit as YAML" toggle): which builder. */
-  builder?: 'selector' | 'map' | 'actions' | 'overrides' | 'stateValues';
+  builder?:
+    | 'selector'
+    | 'map'
+    | 'actions'
+    | 'overrides'
+    | 'stateValues'
+    | 'typed';
+  /** A typed builder's field is a map of objects (TaskSpec inputs): one block per entry. */
+  each?: boolean;
 }
 
 const name: Field = {
@@ -212,12 +220,20 @@ export const FIELDS: Record<EditKind, Field[]> = {
       path: ['spec', 'description'],
       type: 'text',
     },
-    { key: 'inputs', label: 'Inputs', path: ['spec', 'inputs'], type: 'yaml' },
+    {
+      key: 'inputs',
+      label: 'Inputs',
+      path: ['spec', 'inputs'],
+      type: 'yaml',
+      builder: 'typed',
+      each: true,
+    },
     {
       key: 'harness',
       label: 'Harness',
       path: ['spec', 'harness'],
       type: 'yaml',
+      builder: 'typed',
     },
     {
       key: 'environmentRef',
@@ -227,7 +243,13 @@ export const FIELDS: Record<EditKind, Field[]> = {
       hint: 'a shared Environment, instead of workspace.environment',
       pick: 'Environment',
     },
-    { key: 'limits', label: 'Limits', path: ['spec', 'limits'], type: 'yaml' },
+    {
+      key: 'limits',
+      label: 'Limits',
+      path: ['spec', 'limits'],
+      type: 'yaml',
+      builder: 'typed',
+    },
     {
       key: 'outcomes',
       label: 'Outcomes',
