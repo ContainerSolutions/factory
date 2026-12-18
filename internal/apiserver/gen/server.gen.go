@@ -1411,6 +1411,9 @@ type PipelineEdgeKind string
 
 // PipelineGate A gate rule of a pipeline.
 type PipelineGate struct {
+	// Except The event types the gate does not stop (its except), sorted; absent when it stops every event.
+	Except []string `json:"except,omitempty"`
+
 	// From The base RuleSet the gate comes from; absent for the pipeline's own.
 	From *string `json:"from,omitempty"`
 	Name string  `json:"name"`

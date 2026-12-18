@@ -23,7 +23,8 @@
       "gates": [
         {
           "name": "closed-gate",
-          "where": "has(item.state.lifecycle) && item.state.lifecycle == 'closed'"
+          "where": "has(item.state.lifecycle) && item.state.lifecycle == 'closed'",
+          "except": ["issue.reopened", "pr.reopened"]
         }
       ],
       "rules": [

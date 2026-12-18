@@ -2757,6 +2757,11 @@ components:
         where:
           type: string
           description: The where as written; absent when the gate always holds.
+        except:
+          type: array
+          items:
+            type: string
+          description: The event types the gate does not stop (its except), sorted; absent when it stops every event.
     PipelineAlsoEvaluated:
       type: object
       description: Another flow RuleSet evaluated on this pipeline's events.

@@ -1578,6 +1578,8 @@ export interface components {
             from?: string;
             /** @description The where as written; absent when the gate always holds. */
             where?: string;
+            /** @description The event types the gate does not stop (its except), sorted; absent when it stops every event. */
+            except?: string[];
         };
         /** @description Another flow RuleSet evaluated on this pipeline's events. */
         PipelineAlsoEvaluated: {
