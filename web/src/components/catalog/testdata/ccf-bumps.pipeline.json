@@ -1,0 +1,1068 @@
+{
+  "ruleSet": "ccf-bumps",
+  "file": "rulesets/ccf-bumps.yaml",
+  "events": [
+    "issue.closed",
+    "issue.unlabeled",
+    "pr.opened",
+    "pr.updated",
+    "pr.labeled",
+    "pr.checks.completed",
+    "pr.merged",
+    "pr.closed",
+    "pr.unlabeled",
+    "factory.run.completed",
+    "factory.run.failed",
+    "*"
+  ],
+  "providers": [
+    {
+      "type": "github",
+      "names": [
+        "github-public"
+      ],
+      "events": [
+        "issue.closed",
+        "issue.unlabeled",
+        "pr.opened",
+        "pr.updated",
+        "pr.labeled",
+        "pr.checks.completed",
+        "pr.merged",
+        "pr.closed",
+        "pr.unlabeled"
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "name": "closed-gate",
+      "from": "ccf-base",
+      "where": "has(item.state.lifecycle) && item.state.lifecycle == 'closed'"
+    }
+  ],
+  "rules": [
+    {
+      "name": "closed-gate",
+      "pack": "shared",
+      "file": "rules/shared/closed-gate.yaml",
+      "line": 19,
+      "on": [
+        "*"
+      ],
+      "where": "has(item.state.lifecycle) && item.state.lifecycle == 'closed'",
+      "phase": "gate",
+      "priority": 1000,
+      "final": true,
+      "gate": true,
+      "params": {},
+      "actions": [],
+      "from": "ccf-base"
+    },
+    {
+      "name": "forget-needs-human-escalation",
+      "pack": "shared",
+      "file": "rules/shared/forget-needs-human-escalation.yaml",
+      "line": 9,
+      "on": [
+        "factory.run.completed"
+      ],
+      "where": "has(item.state.escalatedSpec) && item.state.escalatedSpec != '' && run.spec == item.state.escalatedSpec",
+      "phase": "record",
+      "priority": 100,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "set",
+          "summary": "set escalatedSpec = , escalatedTask = , resumed = false",
+          "set": {
+            "escalatedSpec": "",
+            "escalatedTask": "",
+            "resumed": false
+          }
+        }
+      ],
+      "from": "ccf-base"
+    },
+    {
+      "name": "record-bot-pr",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/record-bot-pr.yaml",
+      "line": 4,
+      "on": [
+        "pr.opened",
+        "pr.updated",
+        "pr.labeled"
+      ],
+      "where": "actor.tier == 'release-bot'",
+      "phase": "record",
+      "priority": 100,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "set",
+          "summary": "set bot = true",
+          "set": {
+            "bot": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "record-bump",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/record-bump.yaml",
+      "line": 9,
+      "on": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "where": "run.spec == 'bump-fix'",
+      "phase": "record",
+      "priority": 100,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "set",
+          "summary": "set bump ← event.type == 'factory.run.failed' ? (run.statu…",
+          "set": {
+            "bump": "=event.type == 'factory.run.failed' ? (run.status == 'cancelled' ? 'cancelled' : 'failed') : run.outcome"
+          }
+        }
+      ]
+    },
+    {
+      "name": "close-on-primary-closed",
+      "pack": "shared",
+      "file": "rules/shared/close-on-primary-closed.yaml",
+      "line": 9,
+      "on": [
+        "issue.closed",
+        "pr.closed"
+      ],
+      "where": "!has(event.train) && item.links.exists(l, l.primary == true && l.ref == event.object.ref)",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "set",
+          "summary": "set lifecycle = closed",
+          "set": {
+            "lifecycle": "closed"
+          }
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel bump-fix",
+          "taskSpec": "bump-fix"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel docs-review-verify",
+          "taskSpec": "docs-review-verify"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel implement",
+          "taskSpec": "implement"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel merge",
+          "taskSpec": "merge"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel plan-issue",
+          "taskSpec": "plan-issue"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel release-docs",
+          "taskSpec": "release-docs"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel review",
+          "taskSpec": "review"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel review-comment",
+          "taskSpec": "review-comment"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel triage",
+          "taskSpec": "triage"
+        }
+      ],
+      "from": "ccf-base"
+    },
+    {
+      "name": "escalate-needs-human",
+      "pack": "shared",
+      "file": "rules/shared/escalate-needs-human.yaml",
+      "line": 45,
+      "on": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "where": "event.type == 'factory.run.failed' ? (\n  run.status != 'cancelled' &&\n  ((has(item.state.resumed) && item.state.resumed == true) || !vars.repeatFailure)\n) : (\n  run.outcome in ['needs-human', 'blocked'] ||\n  (run.spec in ['plan-issue', 'implement'] && run.outcome == 'needs-info') ||\n  (run.spec in ['review', 'docs-review-verify'] && run.outcome == 'changes-requested' &&\n   (has(run.inputs.round) ? run.inputs.round >= 3 : item.count('review') + item.count('docs-review-verify') >= 3)))",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "effect",
+          "summary": "effect label.add on primary",
+          "op": "label.add"
+        },
+        {
+          "type": "notify",
+          "summary": "notify needs-human",
+          "template": "needs-human"
+        },
+        {
+          "type": "set",
+          "summary": "set escalatedSpec ← vars.storesTask ? run.spec : '', escalatedTask ← vars.storesTask ? run.result.task : '', resumed = false",
+          "set": {
+            "escalatedSpec": "=vars.storesTask ? run.spec : ''",
+            "escalatedTask": "=vars.storesTask ? run.result.task : ''",
+            "resumed": false
+          }
+        }
+      ],
+      "from": "ccf-base"
+    },
+    {
+      "name": "resume-on-needs-human-removed",
+      "pack": "shared",
+      "file": "rules/shared/resume-on-needs-human-removed.yaml",
+      "line": 23,
+      "on": [
+        "issue.unlabeled",
+        "pr.unlabeled"
+      ],
+      "where": "event.label == 'needs-human' && !actor.isFactory && !actor.isBot && actor.tier in ['maintainer', 'member'] && has(item.state.escalatedTask) && item.state.escalatedTask != ''",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "redispatch",
+          "summary": "redispatch"
+        },
+        {
+          "type": "set",
+          "summary": "set escalatedSpec = , escalatedTask = , resumed = true",
+          "set": {
+            "escalatedSpec": "",
+            "escalatedTask": "",
+            "resumed": true
+          }
+        }
+      ],
+      "from": "ccf-base"
+    },
+    {
+      "name": "assess-needs-human",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/assess-needs-human.yaml",
+      "line": 18,
+      "on": [
+        "pr.labeled"
+      ],
+      "where": "event.label == 'needs-human' && actor.tier == 'release-bot' && !(has(item.state.bump) && item.state.bump == 'running') && item.count('bump-fix') < 3",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {
+        "assessMode": "assess"
+      },
+      "actions": [
+        {
+          "type": "dispatch",
+          "summary": "dispatch bump-fix on bumps (mode assess)",
+          "taskSpec": "bump-fix",
+          "queue": "bumps",
+          "inputs": {
+            "mode": "assess"
+          }
+        },
+        {
+          "type": "set",
+          "summary": "set bump = running",
+          "set": {
+            "bump": "running"
+          }
+        }
+      ],
+      "caps": [
+        {
+          "taskSpec": "bump-fix",
+          "max": 3
+        }
+      ]
+    },
+    {
+      "name": "close-merged-bump",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/close-merged-bump.yaml",
+      "line": 20,
+      "on": [
+        "pr.merged"
+      ],
+      "where": "has(item.state.bot) && item.state.bot == true && item.links.exists(l, l.primary == true && l.ref == event.object.ref)",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "set",
+          "summary": "set bump = merged, lifecycle = closed",
+          "set": {
+            "bump": "merged",
+            "lifecycle": "closed"
+          }
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel bump-fix",
+          "taskSpec": "bump-fix"
+        },
+        {
+          "type": "cancel",
+          "summary": "cancel review",
+          "taskSpec": "review"
+        }
+      ]
+    },
+    {
+      "name": "fix-after-rerun",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/fix-after-rerun.yaml",
+      "line": 13,
+      "on": [
+        "factory.run.completed"
+      ],
+      "where": "run.spec == 'bump-fix' && run.outcome == 'rerun' && has(item.pr) && item.pr.checks.state == 'failure' && item.count('bump-fix') < 3",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "dispatch",
+          "summary": "dispatch bump-fix on bumps (mode fix)",
+          "taskSpec": "bump-fix",
+          "queue": "bumps",
+          "inputs": {
+            "mode": "fix"
+          }
+        },
+        {
+          "type": "set",
+          "summary": "set bump = running",
+          "set": {
+            "bump": "running"
+          }
+        }
+      ],
+      "caps": [
+        {
+          "taskSpec": "bump-fix",
+          "max": 3
+        }
+      ]
+    },
+    {
+      "name": "fix-bump-review",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/fix-bump-review.yaml",
+      "line": 3,
+      "on": [
+        "factory.run.completed"
+      ],
+      "where": "run.spec == 'review' && has(item.state.bot) && item.state.bot == true && run.outcome == 'changes-requested' && item.count('bump-fix') < 3",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "dispatch",
+          "summary": "dispatch bump-fix on bumps (mode address-review)",
+          "taskSpec": "bump-fix",
+          "queue": "bumps",
+          "inputs": {
+            "mode": "address-review"
+          }
+        },
+        {
+          "type": "set",
+          "summary": "set bump = running",
+          "set": {
+            "bump": "running"
+          }
+        }
+      ],
+      "caps": [
+        {
+          "taskSpec": "bump-fix",
+          "max": 3
+        }
+      ]
+    },
+    {
+      "name": "fix-failing-bump",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/fix-failing-bump.yaml",
+      "line": 7,
+      "on": [
+        "pr.checks.completed"
+      ],
+      "where": "has(item.state.bot) && item.state.bot == true && has(item.pr) && item.pr.checks.state == 'failure' && !('autorelease: pending' in item.pr.labels) && !(has(item.state.bump) && item.state.bump == 'running') && item.count('bump-fix') < 3",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "dispatch",
+          "summary": "dispatch bump-fix on bumps (mode fix)",
+          "taskSpec": "bump-fix",
+          "queue": "bumps",
+          "inputs": {
+            "mode": "fix"
+          }
+        },
+        {
+          "type": "set",
+          "summary": "set bump = running",
+          "set": {
+            "bump": "running"
+          }
+        }
+      ],
+      "caps": [
+        {
+          "taskSpec": "bump-fix",
+          "max": 3
+        }
+      ]
+    },
+    {
+      "name": "hold-after-factory-push",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/hold-after-factory-push.yaml",
+      "line": 8,
+      "on": [
+        "factory.run.completed"
+      ],
+      "where": "run.spec == 'bump-fix' && run.outcome == 'fixed'",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "effect",
+          "summary": "effect label.add on primary",
+          "op": "label.add"
+        },
+        {
+          "type": "effect",
+          "summary": "effect label.remove on primary",
+          "op": "label.remove"
+        },
+        {
+          "type": "notify",
+          "summary": "notify bump-report",
+          "template": "bump-report"
+        }
+      ]
+    },
+    {
+      "name": "redo-after-bot-push",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/redo-after-bot-push.yaml",
+      "line": 26,
+      "on": [
+        "pr.updated"
+      ],
+      "where": "actor.tier == 'release-bot' && has(item.state.bump) && item.state.bump == 'fixed' && item.count('bump-fix') < 3",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {
+        "assessMode": "assess"
+      },
+      "actions": [
+        {
+          "type": "dispatch",
+          "summary": "dispatch bump-fix on bumps (mode assess)",
+          "taskSpec": "bump-fix",
+          "queue": "bumps",
+          "inputs": {
+            "mode": "assess"
+          }
+        },
+        {
+          "type": "set",
+          "summary": "set bump = running",
+          "set": {
+            "bump": "running"
+          }
+        }
+      ],
+      "caps": [
+        {
+          "taskSpec": "bump-fix",
+          "max": 3
+        }
+      ]
+    },
+    {
+      "name": "review-bump-fix",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/review-bump-fix.yaml",
+      "line": 3,
+      "on": [
+        "factory.run.completed"
+      ],
+      "where": "run.spec == 'bump-fix' && run.outcome == 'fixed'",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {
+        "repoKind": "docs",
+        "reviewChecks": [
+          "rules"
+        ]
+      },
+      "actions": [
+        {
+          "type": "dispatch",
+          "summary": "dispatch review on bumps (repoKind docs, target pr)",
+          "taskSpec": "review",
+          "queue": "bumps",
+          "inputs": {
+            "checks": [
+              "rules"
+            ],
+            "repoKind": "docs",
+            "target": "pr"
+          }
+        }
+      ]
+    },
+    {
+      "name": "unhold-automerge-after-failed-run",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/unhold-automerge-after-failed-run.yaml",
+      "line": 9,
+      "on": [
+        "factory.run.failed"
+      ],
+      "where": "run.spec == 'bump-fix' && run.status != 'cancelled'",
+      "phase": "act",
+      "priority": 0,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "effect",
+          "summary": "effect label.remove on primary",
+          "op": "label.remove"
+        }
+      ]
+    },
+    {
+      "name": "report-no-impact",
+      "pack": "bump-fix",
+      "file": "rules/bump-fix/report-no-impact.yaml",
+      "line": 3,
+      "on": [
+        "factory.run.completed"
+      ],
+      "where": "run.spec == 'bump-fix' && run.outcome == 'no-impact'",
+      "phase": "notify",
+      "priority": -100,
+      "final": false,
+      "gate": false,
+      "params": {},
+      "actions": [
+        {
+          "type": "notify",
+          "summary": "notify bump-report",
+          "template": "bump-report"
+        }
+      ]
+    }
+  ],
+  "taskSpecs": [
+    {
+      "name": "bump-fix",
+      "file": "taskspecs/bump-fix.yaml",
+      "description": "Fix or assess a Renovate or ccf-bump PR (breaking changes, call sites, build, tests and integration tests; on a helm repo, the chart settings a new app version needs) and push the smallest fix.",
+      "harness": "codex | claude-code | opencode",
+      "outcomes": [
+        "fixed",
+        "no-impact",
+        "rerun",
+        "blocked",
+        "needs-human"
+      ]
+    },
+    {
+      "name": "review",
+      "file": "taskspecs/review.yaml",
+      "description": "Review a PR or stack of any CCF repo kind against the ccf-review rules and the checks its dispatch asks for.",
+      "harness": "codex | claude-code | opencode",
+      "outcomes": [
+        "approved",
+        "changes-requested",
+        "commented",
+        "needs-human"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "taskspec:bump-fix",
+      "to": "rule:forget-needs-human-escalation",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "anyRun": true,
+      "label": "completed"
+    },
+    {
+      "from": "taskspec:review",
+      "to": "rule:forget-needs-human-escalation",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "anyRun": true,
+      "label": "completed"
+    },
+    {
+      "from": "provider:github",
+      "to": "rule:record-bot-pr",
+      "kind": "trigger",
+      "events": [
+        "pr.opened",
+        "pr.updated",
+        "pr.labeled"
+      ],
+      "label": "pr.opened +2"
+    },
+    {
+      "from": "taskspec:bump-fix",
+      "to": "rule:record-bump",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "label": "completed, failed"
+    },
+    {
+      "from": "provider:github",
+      "to": "rule:close-on-primary-closed",
+      "kind": "trigger",
+      "events": [
+        "issue.closed",
+        "pr.closed"
+      ],
+      "label": "issue.closed, pr.closed"
+    },
+    {
+      "from": "taskspec:bump-fix",
+      "to": "rule:escalate-needs-human",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "outcomes": [
+        "blocked",
+        "needs-human"
+      ],
+      "anyRun": true,
+      "label": "completed: blocked, needs-human; failed"
+    },
+    {
+      "from": "taskspec:review",
+      "to": "rule:escalate-needs-human",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed",
+        "factory.run.failed"
+      ],
+      "outcomes": [
+        "changes-requested",
+        "needs-human"
+      ],
+      "anyRun": true,
+      "label": "completed: changes-requested, needs-human; failed"
+    },
+    {
+      "from": "provider:github",
+      "to": "rule:resume-on-needs-human-removed",
+      "kind": "trigger",
+      "events": [
+        "issue.unlabeled",
+        "pr.unlabeled"
+      ],
+      "label": "issue.unlabeled, pr.unlabeled"
+    },
+    {
+      "from": "provider:github",
+      "to": "rule:assess-needs-human",
+      "kind": "trigger",
+      "events": [
+        "pr.labeled"
+      ],
+      "label": "pr.labeled",
+      "detail": "while bump-fix < 3"
+    },
+    {
+      "from": "rule:assess-needs-human",
+      "to": "taskspec:bump-fix",
+      "kind": "dispatch",
+      "events": [],
+      "label": ""
+    },
+    {
+      "from": "provider:github",
+      "to": "rule:close-merged-bump",
+      "kind": "trigger",
+      "events": [
+        "pr.merged"
+      ],
+      "label": "pr.merged"
+    },
+    {
+      "from": "taskspec:bump-fix",
+      "to": "rule:fix-after-rerun",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "outcomes": [
+        "rerun"
+      ],
+      "label": "completed: rerun",
+      "detail": "while bump-fix < 3"
+    },
+    {
+      "from": "rule:fix-after-rerun",
+      "to": "taskspec:bump-fix",
+      "kind": "dispatch",
+      "events": [],
+      "label": ""
+    },
+    {
+      "from": "taskspec:review",
+      "to": "rule:fix-bump-review",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "outcomes": [
+        "changes-requested"
+      ],
+      "label": "completed: changes-requested",
+      "detail": "while bump-fix < 3"
+    },
+    {
+      "from": "rule:fix-bump-review",
+      "to": "taskspec:bump-fix",
+      "kind": "dispatch",
+      "events": [],
+      "label": ""
+    },
+    {
+      "from": "provider:github",
+      "to": "rule:fix-failing-bump",
+      "kind": "trigger",
+      "events": [
+        "pr.checks.completed"
+      ],
+      "label": "pr.checks.completed",
+      "detail": "while bump-fix < 3"
+    },
+    {
+      "from": "rule:fix-failing-bump",
+      "to": "taskspec:bump-fix",
+      "kind": "dispatch",
+      "events": [],
+      "label": ""
+    },
+    {
+      "from": "taskspec:bump-fix",
+      "to": "rule:hold-after-factory-push",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "outcomes": [
+        "fixed"
+      ],
+      "label": "completed: fixed"
+    },
+    {
+      "from": "provider:github",
+      "to": "rule:redo-after-bot-push",
+      "kind": "trigger",
+      "events": [
+        "pr.updated"
+      ],
+      "label": "pr.updated",
+      "detail": "while bump-fix < 3"
+    },
+    {
+      "from": "rule:redo-after-bot-push",
+      "to": "taskspec:bump-fix",
+      "kind": "dispatch",
+      "events": [],
+      "label": ""
+    },
+    {
+      "from": "taskspec:bump-fix",
+      "to": "rule:review-bump-fix",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "outcomes": [
+        "fixed"
+      ],
+      "label": "completed: fixed"
+    },
+    {
+      "from": "rule:review-bump-fix",
+      "to": "taskspec:review",
+      "kind": "dispatch",
+      "events": [],
+      "label": ""
+    },
+    {
+      "from": "taskspec:bump-fix",
+      "to": "rule:unhold-automerge-after-failed-run",
+      "kind": "outcome",
+      "events": [
+        "factory.run.failed"
+      ],
+      "label": "failed"
+    },
+    {
+      "from": "taskspec:bump-fix",
+      "to": "rule:report-no-impact",
+      "kind": "outcome",
+      "events": [
+        "factory.run.completed"
+      ],
+      "outcomes": [
+        "no-impact"
+      ],
+      "label": "completed: no-impact"
+    }
+  ],
+  "state": [
+    {
+      "key": "bot",
+      "declared": true,
+      "values": [],
+      "writes": [
+        {
+          "rule": "record-bot-pr",
+          "value": "true",
+          "values": [
+            "true"
+          ]
+        }
+      ],
+      "reads": [
+        {
+          "rule": "close-merged-bump",
+          "op": "has"
+        },
+        {
+          "rule": "close-merged-bump",
+          "op": "==",
+          "values": [
+            "true"
+          ]
+        },
+        {
+          "rule": "fix-bump-review",
+          "op": "has"
+        },
+        {
+          "rule": "fix-bump-review",
+          "op": "==",
+          "values": [
+            "true"
+          ]
+        },
+        {
+          "rule": "fix-failing-bump",
+          "op": "has"
+        },
+        {
+          "rule": "fix-failing-bump",
+          "op": "==",
+          "values": [
+            "true"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "bump",
+      "declared": true,
+      "values": [
+        "running",
+        "fixed",
+        "no-impact",
+        "rerun",
+        "blocked",
+        "needs-human",
+        "failed",
+        "cancelled",
+        "merged"
+      ],
+      "writes": [
+        {
+          "rule": "record-bump",
+          "value": "=event.type == 'factory.run.failed' ? (run.status == 'cancelled' ? 'cancelled' : 'failed') : run.outcome"
+        },
+        {
+          "rule": "assess-needs-human",
+          "value": "running",
+          "values": [
+            "running"
+          ]
+        },
+        {
+          "rule": "close-merged-bump",
+          "value": "merged",
+          "values": [
+            "merged"
+          ]
+        },
+        {
+          "rule": "fix-after-rerun",
+          "value": "running",
+          "values": [
+            "running"
+          ]
+        },
+        {
+          "rule": "fix-bump-review",
+          "value": "running",
+          "values": [
+            "running"
+          ]
+        },
+        {
+          "rule": "fix-failing-bump",
+          "value": "running",
+          "values": [
+            "running"
+          ]
+        },
+        {
+          "rule": "redo-after-bot-push",
+          "value": "running",
+          "values": [
+            "running"
+          ]
+        }
+      ],
+      "reads": [
+        {
+          "rule": "redo-after-bot-push",
+          "op": "has"
+        },
+        {
+          "rule": "redo-after-bot-push",
+          "op": "==",
+          "values": [
+            "fixed"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "lifecycle",
+      "declared": true,
+      "values": [
+        "closed"
+      ],
+      "writes": [
+        {
+          "rule": "close-merged-bump",
+          "value": "closed",
+          "values": [
+            "closed"
+          ]
+        }
+      ],
+      "reads": []
+    },
+    {
+      "key": "review",
+      "declared": true,
+      "values": [],
+      "writes": [],
+      "reads": []
+    }
+  ],
+  "alsoEvaluated": [
+    {
+      "ruleSet": "ccf-issue-impl",
+      "rules": 17
+    },
+    {
+      "ruleSet": "ccf-release-docs",
+      "rules": 10
+    },
+    {
+      "ruleSet": "ccf-review-human",
+      "rules": 2
+    },
+    {
+      "ruleSet": "ccf-triage",
+      "rules": 5
+    }
+  ]
+}
