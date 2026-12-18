@@ -1,0 +1,9 @@
+lisa-design:
+- A rule's actions are read from the field's YAML into cards and written back whole, one action per line in the catalog's style (`- dispatch: { … }`); comments inside the actions block are lost when a card changes (Edit as YAML keeps them).
+- Which fields a card type has comes from the catalog reference (spec.actions[].<type>.<field>), not a hard-coded list; a field it doesn't list, or a type without a card (link, redispatch, requestApproval, and until the next PR notify and effect), is a YAML card with the reason.
+- Consecutive `cancel: { taskSpec }` actions are one card with TaskSpec chips (the "multi-pick"); they are written back as one cancel action each, as the schema has no list form.
+- Adding an action reuses appendAction (the RuleHelpers' path), so helpers and the "Add an action…" picker produce the same YAML, and helper-added actions show up as cards.
+- The dispatch card's input keys come from the picked TaskSpec's declared inputs.
+
+lisa-selfreview:
+Self-review: deferred nit - the set card's skeleton key is taken from the state keys when the builder mounts, not reactively. Deferred should-fix (documented): comments inside the actions block are dropped on a card edit.
