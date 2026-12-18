@@ -2,3 +2,8 @@ lisa-design:
 - applyError puts err.Error() in the problem detail for the 400 (ErrInvalid/ErrUnsupported) and 404 (ErrNotFound) cases, prefixed with the old fixed text, so agents see the provider's reason (e.g. a missing App permission) and the CLI's "refused as invalid: <detail>" stays readable. 429 and 502 are unchanged: 429 already has a fixed actionable detail; 5xx details stay hidden (toProblem's rule).
 - Secret-leak audit: every error that reaches these branches (internal/provider/github/effects*.go, internal/provider/tokens/*, internal/provider/fake/*) names ops, args, repos, identity names, permissions, or carries GitHub's *tokens.APIError / *GraphQLError (op, status, truncated message, request ID). parseRSAKey's errors never carry key material; transport errors (which could hold URLs) are RetryableError → 429 with a fixed detail. No stripping needed.
 - Logging unchanged (apiError keeps err; no level changes).
+
+lisa-selfreview:
+pass 1 (rules: core, go, repo/factory): no blocker/must-fix/should-fix.
+- nit (deferred, dismissed): apiError.Error() appends both detail and err, so the server's log line for a refused effect now shows the provider's reason twice. Log-only and cosmetic; de-duplicating needs a change to the shared problem.go rendering, outside this PR's scope.
+- FACTORY-UNTRUST-001 checked: the detail is a tool response to the agent's own CLI call, not a prompt/rule/observation; GitHub's message was already the agent's to read. Not a finding.
