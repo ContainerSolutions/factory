@@ -79,13 +79,17 @@ function open(): void {
 onMounted(open);
 watch(drawn, () => nextTick(open));
 
-// Expanded: the panel fills the window, the view as it was; Escape closes it.
+// Expanded: the panel fills the window, the view as it was; Escape closes it. The listener
+// runs in the capture phase and stops the key, so a Dialog around the graph (the editor, the
+// wizard) doesn't close too and lose its edits.
 const expanded = ref(false);
 function onKey(ev: KeyboardEvent): void {
-  if (ev.key === 'Escape' && expanded.value) expanded.value = false;
+  if (ev.key !== 'Escape' || !expanded.value) return;
+  ev.stopPropagation();
+  expanded.value = false;
 }
-onMounted(() => window.addEventListener('keydown', onKey));
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
+onMounted(() => window.addEventListener('keydown', onKey, true));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true));
 function actualSize(): void {
   view.value = { x: 0, y: 0, k: 1 };
 }
@@ -139,6 +143,15 @@ function show(key: string, c: Card, x: number, y: number): void {
   const vw = viewport.value?.clientWidth || Infinity;
   const left = Math.max(0, Math.min(v.x + x * v.k + 8, vw - 340));
   card.value = { ...c, key, left, top: Math.max(0, v.y + y * v.k) };
+  // Expanded, nothing is below the viewport: a card past its bottom edge moves up.
+  if (expanded.value) void nextTick(keepInside);
+}
+const cardEl = ref<HTMLElement | null>(null);
+function keepInside(): void {
+  const vh = viewport.value?.clientHeight ?? 0;
+  const h = cardEl.value?.offsetHeight ?? 0;
+  if (card.value && vh > 0 && card.value.top + h > vh)
+    card.value = { ...card.value, top: Math.max(0, vh - h) };
 }
 function showNode(n: PlacedNode): void {
   show(n.id, nodeCard(props.pipeline, n), n.x + n.w, n.y);
@@ -540,8 +553,10 @@ const gates = computed(() => props.pipeline.gates ?? []);
       <div
         v-if="card"
         :id="cardId"
+        ref="cardEl"
         role="tooltip"
         class="absolute z-20 max-w-md rounded-lg border border-ccf-300 bg-white p-3 text-xs shadow-lg select-text dark:border-ccf-600 dark:bg-ccf-900"
+        :class="expanded ? 'max-h-full overflow-y-auto' : ''"
         :style="{ left: `${card.left}px`, top: `${card.top}px` }"
         data-testid="pipeline-card"
         @mouseenter="keep"

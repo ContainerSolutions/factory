@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
+import PrimeVue from 'primevue/config';
+import { defineComponent, h, ref } from 'vue';
+import Dialog from '@/volt/Dialog.vue';
 import type { Pipeline } from './pipeline';
 import PipelineGraph from './PipelineGraph.vue';
 import baseJSON from './testdata/ccf-base.pipeline.json';
@@ -255,6 +258,81 @@ describe('PipelineGraph panel', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await w.vm.$nextTick();
     expect(w.find('[data-testid="pipeline-expanded"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it('keeps the Dialog around it open when Escape closes the expanded view', async () => {
+    const open = ref(true);
+    // PrimeVue's Dialog reads the code, the graph the key.
+    const escape = () =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          bubbles: true,
+        }),
+      );
+    const Host = defineComponent(
+      () => () =>
+        h(
+          Dialog,
+          {
+            visible: open.value,
+            'onUpdate:visible': (v: boolean) => (open.value = v),
+            modal: true,
+            header: 'Edit Rule',
+          },
+          () => h(PipelineGraph, { pipeline: issueImpl }),
+        ),
+    );
+    const w = mount(Host, {
+      global: { plugins: [PrimeVue], stubs: { transition: false } },
+      attachTo: document.body,
+    });
+    await w.vm.$nextTick();
+    const expand = document.querySelector<HTMLElement>(
+      '[data-testid="pipeline-expand"]',
+    )!;
+    expand.click();
+    await w.vm.$nextTick();
+    expect(
+      document.querySelector('[data-testid="pipeline-expanded"]'),
+    ).not.toBe(null);
+    escape();
+    await w.vm.$nextTick();
+    expect(document.querySelector('[data-testid="pipeline-expanded"]')).toBe(
+      null,
+    );
+    expect(open.value).toBe(true);
+    // Not expanded, Escape is the Dialog's again.
+    escape();
+    await w.vm.$nextTick();
+    expect(open.value).toBe(false);
+    w.unmount();
+  });
+
+  it('keeps a card inside the expanded window', async () => {
+    sized();
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(200);
+    const w = mount(PipelineGraph, {
+      props: { pipeline: issueImpl },
+      attachTo: document.body,
+    });
+    await w.vm.$nextTick();
+    await w.get('[data-testid="pipeline-expand"]').trigger('click');
+    // Panned 500px down: a card at its box would start below 600 - 200.
+    const svg = w.get('[data-testid="pipeline-graph"]');
+    await svg.trigger('pointerdown', { clientX: 10, clientY: 10 });
+    await svg.trigger('pointermove', { clientX: 10, clientY: 510 });
+    await svg.trigger('pointerup');
+    const low = w.get('[data-node="provider:github"]');
+    await low.trigger('mouseenter');
+    await w.vm.$nextTick();
+    await w.vm.$nextTick();
+    const top = parseFloat(
+      (w.get('[data-testid="pipeline-card"]').element as HTMLElement).style.top,
+    );
+    expect(top).toBeLessThanOrEqual(400);
     w.unmount();
   });
 });
