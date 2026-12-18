@@ -1,3 +1,6 @@
 lisa-design:
 - notify: a Template picker; `to` (a list of destinations) is a YAML value on the card, as the reference gives it no simpler shape.
 - effect: an op picker from the reference's enum, target, and labels (comma-separated) for label.add/label.remove; any other op-specific field already in the file is a YAML value on the card. A new op-specific field goes through Edit as YAML: the reference lists only op and target for effect, so there is nothing to offer.
+
+lisa-selfreview:
+Self-review: deferred - an effect's new op-specific field needs Edit as YAML (documented in the body).
