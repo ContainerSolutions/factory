@@ -89,6 +89,31 @@ describe('CatalogEditor', () => {
     expect(yaml(w)).toBe(RULE);
   });
 
+  it("prefills a TaskSpec's Environment picker from its environmentRef", async () => {
+    const w = await mountEditor({
+      kind: 'TaskSpec',
+      name: 'release-docs',
+      path: 'taskspecs/release-docs.yaml',
+      source: [
+        'kind: TaskSpec',
+        'metadata: { name: release-docs }',
+        'spec:',
+        '  workspace:',
+        '    repos: [{ ref: compliance-framework/local-dev@main, mode: ro }]',
+        '    environmentRef: local-dev-slate   # catalog/environments/local-dev-slate.yaml',
+        '',
+      ].join('\n'),
+    });
+    const env = w
+      .findAllComponents(Select)
+      .find(
+        (s) =>
+          s.attributes('data-testid') === 'field-environmentRef' &&
+          s.props('options') !== undefined,
+      )!;
+    expect(env.props('modelValue')).toBe('local-dev-slate');
+  });
+
   it('reads a YAML edit back into the form, and pauses the form while the YAML is broken', async () => {
     const w = await mountEditor();
     await w

@@ -30,6 +30,8 @@ const permissions = computed(() =>
     .map(([k, v]) => `${k}: ${v}`),
 );
 const environment = computed(() => spec.value.workspace?.environment);
+/** The shared Environment the TaskSpec names; the catalog resolves it into environment. */
+const environmentRef = computed(() => spec.value.workspace?.environmentRef);
 
 function fileLink(tab: 'prompts' | 'schemas', file: string) {
   return { name: 'catalog', query: { tab, file } };
@@ -144,10 +146,44 @@ function fileLink(tab: 'prompts' | 'schemas', file: string) {
               public reads
             </li>
           </ul>
-          <div v-if="environment" class="mt-2">
+          <div
+            v-if="environmentRef"
+            class="mt-2"
+            data-testid="taskspec-environment"
+          >
+            <span class="text-xs text-ccf-600 dark:text-ccf-400"
+              >Environment:</span
+            >
+            <RouterLink
+              :to="{
+                name: 'catalog',
+                query: { tab: 'environments', item: environmentRef },
+              }"
+              class="ms-1 font-mono text-xs underline"
+              >{{ environmentRef }}</RouterLink
+            >
+            <StatusPill class="ms-1" label="shared" tone="neutral" />
+            <details v-if="environment" class="mt-1">
+              <summary
+                class="cursor-pointer text-xs text-ccf-600 dark:text-ccf-400"
+              >
+                What it resolves to (read-only; edit the Environment)
+              </summary>
+              <CodeBlock
+                :tokens="yamlTokens(environment)"
+                :label="`Environment of ${name}`"
+              />
+            </details>
+          </div>
+          <div
+            v-else-if="environment"
+            class="mt-2"
+            data-testid="taskspec-environment"
+          >
             <span class="text-xs text-ccf-600 dark:text-ccf-400"
               >Environment</span
             >
+            <StatusPill class="ms-1" label="inline" tone="neutral" />
             <CodeBlock
               :tokens="yamlTokens(environment)"
               :label="`Environment of ${name}`"

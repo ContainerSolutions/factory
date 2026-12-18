@@ -77,6 +77,32 @@ describe('TaskSpecCard', () => {
     );
   });
 
+  it('names a shared Environment, links it, and folds what it resolves to', () => {
+    const implement = taskSpecs.find((t) => t.metadata.name === 'implement')!;
+    const taskSpec = structuredClone(implement);
+    taskSpec.spec.workspace!.environmentRef = 'local-dev-slate';
+    const wrapper = mount(TaskSpecCard, {
+      props: { taskSpec },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    });
+    const env = wrapper.get('[data-testid="taskspec-environment"]');
+    expect(env.text()).toMatch(
+      /^Environment:\s*local-dev-slate\s*shared\s*What it resolves to/,
+    );
+    expect(env.getComponent(RouterLinkStub).props('to')).toEqual({
+      name: 'catalog',
+      query: { tab: 'environments', item: 'local-dev-slate' },
+    });
+    // Collapsed, read-only: the resolved content is under a closed details.
+    const details = env.get('details');
+    expect(details.attributes('open')).toBeUndefined();
+    expect(details.get('pre').text()).toContain('corepack enable');
+    // Written inline, it says so.
+    expect(
+      mountCard('implement').get('[data-testid="taskspec-environment"]').text(),
+    ).toMatch(/^Environment\s*inline/);
+  });
+
   it('says what a bare TaskSpec lacks', () => {
     const wrapper = mountCard('review');
     expect(text(wrapper, 'taskspec-prompt')).toBe('none');
