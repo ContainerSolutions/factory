@@ -1,0 +1,4 @@
+lisa-design:
+- applyError puts err.Error() in the problem detail for the 400 (ErrInvalid/ErrUnsupported) and 404 (ErrNotFound) cases, prefixed with the old fixed text, so agents see the provider's reason (e.g. a missing App permission) and the CLI's "refused as invalid: <detail>" stays readable. 429 and 502 are unchanged: 429 already has a fixed actionable detail; 5xx details stay hidden (toProblem's rule).
+- Secret-leak audit: every error that reaches these branches (internal/provider/github/effects*.go, internal/provider/tokens/*, internal/provider/fake/*) names ops, args, repos, identity names, permissions, or carries GitHub's *tokens.APIError / *GraphQLError (op, status, truncated message, request ID). parseRSAKey's errors never carry key material; transport errors (which could hold URLs) are RetryableError → 429 with a fixed detail. No stripping needed.
+- Logging unchanged (apiError keeps err; no level changes).
