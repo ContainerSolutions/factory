@@ -3,3 +3,6 @@ lisa-design:
 - Keys the reference doesn't list are key/value rows under the typed fields (the brief's "free key/value rows"); validation still reports them.
 - Every change edits the field's YAML document in place (editMap, CAT-E-11), so `limits: { maxWallClock: 90m }   # …` keeps its comment.
 - A new input is `inputN: { type: string }`; rename it in its name box.
+
+lisa-selfreview:
+Self-review: deferred - harness.allowed is one YAML line (documented).
