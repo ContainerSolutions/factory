@@ -113,10 +113,28 @@ const absent = (c: ActionCard) =>
     (k) => !(k in c.fields) && !(own[c.type] ?? []).includes(k),
   );
 const isLabelOp = (c: ActionCard) => /^label\./.test(String(c.fields.op));
-const labels = (c: ActionCard) =>
-  Array.isArray(c.fields.labels)
-    ? (c.fields.labels as unknown[]).map(String)
-    : [];
+/**
+ * An effect's labels as the box shows them: a list (or none) comma-separated; anything else
+ * (a `=` expression) as written.
+ */
+const labelsText = (c: ActionCard) => {
+  const l = c.fields.labels;
+  if (l === undefined) return '';
+  return Array.isArray(l) ? l.map(String).join(', ') : String(l);
+};
+/** The box's text as labels: `=…` stays the expression; else a list of names. */
+function setLabels(i: number, text: string): void {
+  const t = text.trim();
+  edit(i, (x) => {
+    if (!t) delete x.fields.labels;
+    else if (t.startsWith('=')) x.fields.labels = t;
+    else
+      x.fields.labels = t
+        .split(',')
+        .map((l) => l.trim())
+        .filter(Boolean);
+  });
+}
 
 /** A YAML card's text, written back as its action when it parses. */
 function setYaml(i: number, text: string): void {
@@ -348,22 +366,13 @@ function setYaml(i: number, text: string): void {
                 >labels</span
               >
               <InputText
-                :model-value="labels(c).join(', ')"
-                placeholder="comma-separated"
+                :model-value="labelsText(c)"
+                placeholder="comma-separated, or =CEL"
                 :aria-label="`Action ${i + 1}: labels`"
                 class="font-mono text-xs"
                 data-testid="action-labels"
                 @change="
-                  edit(
-                    i,
-                    (x) =>
-                      (x.fields.labels = (
-                        $event.target as HTMLInputElement
-                      ).value
-                        .split(',')
-                        .map((l) => l.trim())
-                        .filter(Boolean)),
-                  )
+                  setLabels(i, ($event.target as HTMLInputElement).value)
                 "
               />
             </label>

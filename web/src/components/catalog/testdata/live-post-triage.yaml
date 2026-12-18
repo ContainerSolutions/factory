@@ -1,0 +1,20 @@
+# The triage report: the triage-report Template on the issue, and the labels. factory:triaged
+# always; the Result's suggestedLabels only from the allow-list below. A rule's effect isn't
+# limited by a TaskSpec's effects.labels (that list binds the agent's Effector), so the rule
+# keeps its own list: the schema already limits suggestedLabels to it, and the filter holds
+# even if the schema changes. labels is one "=" expression, a list of strings
+# (catalog check CAT901 accepts a list of names or one expression).
+kind: Rule
+metadata: { name: post-triage, labels: { pack: triage } }
+spec:
+  on: [factory.run.completed]
+  phase: notify
+  where: "run.spec == 'triage' && run.outcome in ['triaged', 'needs-info', 'duplicate', 'invalid']"
+  actions:
+    - notify: { template: triage-report, to: [{ item: primary }] }
+    - effect:
+        op: label.add
+        target: primary
+        labels: >-
+          =['factory:triaged'] + (has(run.result.suggestedLabels) ? run.result.suggestedLabels.filter(l,
+          l in ['bug', 'enhancement', 'question', 'documentation', 'breaking-change', 'good first issue']) : [])

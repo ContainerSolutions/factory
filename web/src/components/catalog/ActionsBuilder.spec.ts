@@ -9,6 +9,7 @@ import ActionsBuilder from './ActionsBuilder.vue';
 import { parseFile, readFields } from './editor';
 import RELEASE_TRAIN from './testdata/live-docs-on-release-train.yaml?raw';
 import OUTSIDER from './testdata/live-review-outsider-prs.yaml?raw';
+import POST_TRIAGE from './testdata/live-post-triage.yaml?raw';
 
 const reference = examples.get(
   'getCatalogReference',
@@ -225,5 +226,26 @@ describe('ActionsBuilder on live rules', () => {
     expect(last(w)).toEqual([
       '- dispatch: { taskSpec: review, queue: q, target: { repo: "{{ params.other }}" } }',
     ]);
+  });
+
+  it("shows an effect's = labels as written, and keeps them an expression", async () => {
+    const yaml = actionsOf(POST_TRIAGE);
+    const w = mountBuilder(yaml);
+    const box = w.get('[data-testid="action-labels"]');
+    const expr = (box.element as HTMLInputElement).value;
+    expect(expr).toMatch(
+      /^=\['factory:triaged'\] \+ \(has\(run\.result\.suggestedLabels\)/,
+    );
+    // Another field changes: the folded expression stays as written.
+    const target = w.get('[aria-label="Action 2: target"]');
+    await target.setValue('item');
+    await target.trigger('change');
+    const out = last(w).join('\n');
+    expect(out).toContain('labels: >-\n');
+    expect(out).toContain('target: item');
+    await box.setValue("=['factory:triaged']");
+    await box.trigger('change');
+    expect(last(w).join('\n')).toContain("=['factory:triaged']");
+    expect(last(w).join('\n')).not.toContain('labels: [');
   });
 });
