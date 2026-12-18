@@ -162,14 +162,83 @@ export function writeValue(text: string, next: unknown): string {
   const doc = parseDocument(text.trim() ? text : 'null');
   if (doc.errors.length) return flowYaml(next);
   doc.contents = reconcile(doc, doc.contents, next) as typeof doc.contents;
-  // A line the yaml library only re-spaced (before a comment) is the line as written.
+  return asWritten(text, doc.toString({ lineWidth: 0 }));
+}
+
+/**
+ * The top-level entries of a field's text (a list's items, a map's keys), each with the
+ * comment and blank lines above it; trailing ones go with the last entry.
+ */
+function entries(text: string): string[] {
+  const out: string[][] = [];
+  let held: string[] = [];
+  for (const l of text.split('\n')) {
+    if (/^\s*(#.*)?$/.test(l)) held.push(l);
+    else if (/^\S/.test(l) || !out.length) {
+      out.push([...held, l]);
+      held = [];
+    } else {
+      out[out.length - 1]!.push(...held, l);
+      held = [];
+    }
+  }
+  if (held.length) {
+    if (out.length) out[out.length - 1]!.push(...held);
+    else out.push(held);
+  }
+  return out.map((e) => e.join('\n'));
+}
+
+const valueOf = (entry: string): unknown => {
+  try {
+    return parse(entry) as unknown;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * The yaml library's text of an edited field, with what the edit didn't touch as written: a
+ * top-level entry whose value didn't change is its text as written (a folded string keeps its
+ * line breaks, aligned values their spaces), a line only re-spaced before a comment is the line
+ * as written, and flow lists are unpadded as the catalog writes them.
+ */
+function asWritten(was: string, out: string): string {
   const norm = (l: string) => unpadSeqs(l).replace(/\s+#/, ' #').trimEnd();
-  const asWritten = new Map(text.split('\n').map((l) => [norm(l), l]));
-  return doc
-    .toString({ lineWidth: 0 })
+  const lines = new Map(was.split('\n').map((l) => [norm(l), l]));
+  // A changed line's comment stays at the column it was at, when the line leaves room.
+  const commented = /^(.*?\S)\s+(#.*)$/;
+  const columns = new Map<string, number>();
+  for (const l of was.split('\n')) {
+    const m = commented.exec(l);
+    if (m) columns.set(m[2]!, l.length - m[2]!.length);
+  }
+  const rendered = out
     .trimEnd()
     .split('\n')
-    .map((l) => asWritten.get(norm(l)) ?? unpadSeqs(l))
+    .map((l) => {
+      const kept = lines.get(norm(l));
+      if (kept !== undefined) return kept;
+      const line = unpadSeqs(l);
+      const m = commented.exec(line);
+      const at = m ? columns.get(m[2]!) : undefined;
+      return m && at !== undefined && m[1]!.length < at
+        ? m[1]!.padEnd(at) + m[2]
+        : line;
+    })
+    .join('\n');
+  const old = entries(was).map((e) => ({ e, v: valueOf(e) }));
+  const used = new Set<number>();
+  return entries(rendered)
+    .map((e) => {
+      const v = valueOf(e);
+      const j = old.findIndex(
+        (o, j) => !used.has(j) && v !== undefined && same(o.v, v),
+      );
+      if (j < 0) return e;
+      used.add(j);
+      return old[j]!.e;
+    })
     .join('\n');
 }
 

@@ -101,7 +101,7 @@ describe('writeValue', () => {
         { b: 'two lines\nof text\n', c: ['x', 'y'] },
         'three',
       ]),
-    ).toBe(text.replace('{ a: 1 }   # one', '{ a: 2 } # one'));
+    ).toBe(text.replace('{ a: 1 }   # one', '{ a: 2 }   # one'));
   });
 
   it('moves and removes whole items with their comments', () => {
@@ -121,7 +121,7 @@ describe('writeValue', () => {
 
   it('renames a key in its place, and adds new keys and items in the catalog style', () => {
     expect(writeValue('{ a: 1, b: 2 }   # c', { z: 1, b: 2 })).toBe(
-      '{ z: 1, b: 2 } # c',
+      '{ z: 1, b: 2 }   # c',
     );
     expect(writeValue('- x', ['x', { dispatch: { taskSpec: 't' } }])).toBe(
       '- x\n- dispatch: { taskSpec: t }',
@@ -132,5 +132,10 @@ describe('writeValue', () => {
       'a: 1   # one\nb: 3',
     );
     expect(writeValue('{ a: 1 }', undefined)).toBe('');
+    // An entry the edit didn't touch is as written: aligned values, a folded string's lines.
+    const aligned = 'a:    1   # x\nb: >-\n  long\n  text\nc: 3';
+    expect(writeValue(aligned, { a: 1, b: 'long text', c: 4 })).toBe(
+      'a:    1   # x\nb: >-\n  long\n  text\nc: 4',
+    );
   });
 });
