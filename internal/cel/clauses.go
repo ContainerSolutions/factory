@@ -46,7 +46,9 @@ type Clause []Comparison
 const maxClauses = 64
 
 // Clauses reads the where as a disjunction of conjunctions, through &&, || and parentheses,
-// keeping the comparisons of a field with literals. A test it can't read (a function call, a
+// keeping the comparisons of a field with literals. A ternary whose condition is one equality
+// (`event.type == 'factory.run.failed' ? a : b`) reads as `(cond && a) || (!cond && b)`, the
+// negated condition its inequality; any other ternary is unread. A test it can't read (a function call, a
 // macro over a list, a negated group, arithmetic) is left out of its clause, so a clause may
 // accept more than the where does: callers read a field the clause doesn't constrain as
 // "any". An empty where is one empty clause. Past maxClauses, the result is one empty clause.
@@ -94,16 +96,9 @@ func clauses(e ast.Expr) ([]Clause, bool) {
 			out := append(left, right...)
 			return out, len(out) <= maxClauses
 		}
-		if len(left)*len(right) > maxClauses {
-			return nil, false
-		}
-		out := make([]Clause, 0, len(left)*len(right))
-		for _, l := range left {
-			for _, r := range right {
-				out = append(out, append(append(Clause{}, l...), r...))
-			}
-		}
-		return out, true
+		return and(left, right)
+	case operators.Conditional:
+		return conditional(args)
 	case operators.LogicalNot:
 		if len(args) == 1 && args[0].Kind() == ast.SelectKind && args[0].AsSelect().IsTestOnly() {
 			if path, ok := fieldPath(args[0].AsSelect().Operand()); ok {
@@ -116,6 +111,53 @@ func clauses(e ast.Expr) ([]Clause, bool) {
 		return []Clause{{cmp}}, true
 	}
 	return unread(), true
+}
+
+// and is the conjunction of two disjunctions; false past maxClauses.
+func and(left, right []Clause) ([]Clause, bool) {
+	if len(left)*len(right) > maxClauses {
+		return nil, false
+	}
+	out := make([]Clause, 0, len(left)*len(right))
+	for _, l := range left {
+		for _, r := range right {
+			out = append(out, append(append(Clause{}, l...), r...))
+		}
+	}
+	return out, true
+}
+
+// conditional reads `cond ? a : b` as `(cond && a) || (!cond && b)` when cond is one == or !=
+// of a field with a literal, so !cond is its opposite; else the ternary is unread.
+func conditional(args []ast.Expr) ([]Clause, bool) {
+	if len(args) != 3 {
+		return unread(), true
+	}
+	// Only a condition that is itself one comparison: clauses would drop the tests it can't
+	// read, and the else branch would then be narrowed by a condition only partly read.
+	if args[0].Kind() != ast.CallKind {
+		return unread(), true
+	}
+	cmp, ok := comparison(args[0].AsCall())
+	if !ok || (cmp.Op != OpEq && cmp.Op != OpNe) {
+		return unread(), true
+	}
+	neg := cmp
+	neg.Op = map[string]string{OpEq: OpNe, OpNe: OpEq}[cmp.Op]
+	branches := [2][]Clause{{{cmp}}, {{neg}}}
+	var out []Clause
+	for i, e := range args[1:] {
+		body, ok := clauses(e)
+		if !ok {
+			return nil, false
+		}
+		got, ok := and(branches[i], body)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, got...)
+	}
+	return out, len(out) <= maxClauses
 }
 
 // flipped is the operator with its operands swapped.

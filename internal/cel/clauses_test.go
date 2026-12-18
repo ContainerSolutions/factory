@@ -35,6 +35,16 @@ func TestClauses(t *testing.T) {
 		// Unread tests constrain nothing: a comprehension, a negated group, a comparison of two fields.
 		{"item.links.exists(l, l.primary == true) && !(run.spec == 'x') && item.state.manifest == params.trainManifest", []Clause{{}}},
 		{"'train:done' in event.issue.labels && event.train.dryRun == false", []Clause{{{Path: "event.train.dryRun", Op: OpEq, Values: []any{false}}}}},
+		// A ternary on one equality: each branch under its condition, the else under its opposite.
+		{"event.type == 'factory.run.failed' ? run.status != 'cancelled' : (run.outcome == 'x' || run.spec == 'y')", []Clause{
+			{{Path: "event.type", Op: OpEq, Values: []any{"factory.run.failed"}}, {Path: "run.status", Op: OpNe, Values: []any{"cancelled"}}},
+			{{Path: "event.type", Op: OpNe, Values: []any{"factory.run.failed"}}, {Path: "run.outcome", Op: OpEq, Values: []any{"x"}}},
+			{{Path: "event.type", Op: OpNe, Values: []any{"factory.run.failed"}}, {Path: "run.spec", Op: OpEq, Values: []any{"y"}}},
+		}},
+		// Any other condition leaves the ternary unread.
+		{"run.outcome in ['a', 'b'] ? run.spec == 'x' : run.spec == 'y'", []Clause{{}}},
+		// A condition only partly read (the exists) must not narrow the else branch.
+		{"event.type == 'factory.run.failed' && item.links.exists(l, l.kind == 'pr') ? run.spec == 'x' : run.spec == 'y'", []Clause{{}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.src, func(t *testing.T) {

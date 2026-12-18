@@ -114,6 +114,8 @@ func TestValidateCatalog(t *testing.T) {
 func TestPipelinesRoundTrip(t *testing.T) {
 	full := catalog.Pipeline{
 		RuleSet: "rs", File: "rulesets/rs.yaml", Events: []string{"issue.opened", "*"},
+		Providers: []catalog.PipelineProvider{{Type: "github", Names: []string{"gh"}, Events: []string{"issue.opened", "*"}}},
+		Gates:     []catalog.PipelineGate{{Name: "g", From: "base", Where: "has(item.state.closed)", Except: []string{"pr.reopened"}}},
 		Rules: []catalog.PipelineRule{{
 			Name: "r", Pack: "p", File: "rules/r.yaml", Line: 3, On: []string{"*"}, Except: []string{"issue.closed"},
 			Where: "item.count('work') < 3", Phase: "gate", Priority: 1000, Final: true, Gate: true, Params: map[string]any{"k": "v"},
@@ -123,8 +125,11 @@ func TestPipelinesRoundTrip(t *testing.T) {
 			}},
 			Caps: []catalog.LoopCap{{TaskSpec: "work", Max: 3}}, From: "base",
 		}},
-		TaskSpecs:     []catalog.PipelineTaskSpec{{Name: "work", File: "taskspecs/work.yaml", Outcomes: []string{"done"}}},
-		Edges:         []catalog.PipelineEdge{{From: "taskspec:work", To: "rule:r", Kind: catalog.EdgeOutcome, Outcomes: []string{"done"}, Label: "done"}},
+		TaskSpecs: []catalog.PipelineTaskSpec{{Name: "work", File: "taskspecs/work.yaml", Description: "Works.", Harness: "codex", Outcomes: []string{"done"}}},
+		Edges: []catalog.PipelineEdge{{
+			From: "taskspec:work", To: "rule:r", Kind: catalog.EdgeOutcome, Events: []string{"factory.run.completed"}, Outcomes: []string{"done"},
+			AnyRun: true, Label: "completed: done", Detail: "while work < 3",
+		}},
 		AlsoEvaluated: []catalog.PipelineAlsoEvaluated{{RuleSet: "flow", Rules: 3}},
 		State: []catalog.PipelineStateKey{{
 			Key: "work", Declared: true, Values: []string{"done"},
