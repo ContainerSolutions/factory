@@ -13,27 +13,32 @@ describe('PipelineView', () => {
     expect(
       graph.findAll('[data-node]').map((n) => n.attributes('data-node')),
     ).toEqual([
-      'event:issue.opened',
-      'event:factory.run.completed',
-      'event:*',
-      'rule:closed-gate',
+      'provider:github',
       'rule:plan-maintainer-epics',
       'rule:fix-stack-review',
       'taskspec:docs-review',
       'taskspec:implement',
       'taskspec:plan-epic',
-      'provider:github',
     ]);
     expect(graph.findAll('[data-edge]')).toHaveLength(4);
     expect(
       graph.findAll('[data-testid="edge-label"] tspan').map((l) => l.text()),
     ).toEqual(['issue.opened', 'completed: changes-requested']);
+    // The gate is a line above the drawing, its where on hover.
+    const gate = wrapper.get('[data-testid="pipeline-gate"]');
+    expect(gate.text()).toBe(
+      "Gate closed-gate: when the item's lifecycle is closed, nothing below runs",
+    );
+    expect(gate.attributes('title')).toBe(
+      "where has(item.state.lifecycle) && item.state.lifecycle == 'closed'",
+    );
     expect(
       wrapper.findAll('[data-testid="pipeline-flow"] li').map((l) => l.text()),
     ).toEqual([
+      "gate closed-gate: when the item's lifecycle is closed, nothing below runs",
       'github (issue.opened) → plan-maintainer-epics',
       'plan-maintainer-epics dispatches plan-epic',
-      'docs-review ending completed: changes-requested → fix-stack-review',
+      'docs-review completed: changes-requested → fix-stack-review',
       'fix-stack-review dispatches implement',
     ]);
     const rows = wrapper.findAll('[data-testid="pipeline-rules"] tbody tr');
@@ -56,7 +61,7 @@ describe('PipelineView', () => {
       wrapper
         .findAll('[data-node^="rule:"]')
         .map((n) => n.get('[data-testid="rule-phase"]').text()),
-    ).toEqual(['gate', 'act', 'act']);
+    ).toEqual(['act', 'act']);
     expect(rows[1]!.findAll('td')[5]!.text()).toBe(
       'dispatch plan-epic on pocset plan = planning',
     );
@@ -81,9 +86,7 @@ describe('PipelineView', () => {
     const wrapper = mount(PipelineView, { props: { pipeline: docsEpic } });
     await wrapper.get('[data-node="rule:fix-stack-review"]').trigger('click');
     await wrapper.get('[data-node="taskspec:implement"]').trigger('click');
-    await wrapper
-      .get('[data-node="rule:closed-gate"]')
-      .trigger('keydown', { key: 'Enter' });
+    await wrapper.get('[data-testid="pipeline-gate"]').trigger('click');
     await wrapper
       .findAll('[data-testid="pipeline-rules"] button')[1]!
       .trigger('click');
@@ -102,6 +105,7 @@ describe('PipelineView, rules from another RuleSet', () => {
     rules: docsEpic.rules.map((r) =>
       r.name === 'closed-gate' ? { ...r, from: 'ccf-base' } : r,
     ),
+    gates: docsEpic.gates?.map((g) => ({ ...g, from: 'ccf-base' })),
   };
 
   it('draws them grey, with their RuleSet on hover and in the table', () => {
@@ -110,17 +114,10 @@ describe('PipelineView, rules from another RuleSet', () => {
       wrapper
         .findAll('[data-edge]')
         .find((e) => e.attributes('data-edge') === id)!;
-    const gate = wrapper.get('[data-node="rule:closed-gate"]');
-    expect(gate.attributes('data-from')).toBe('ccf-base');
-    expect(gate.get('title').text()).toBe(
-      'Rule closed-gate (final), from RuleSet ccf-base',
+    // A borrowed gate is a line above the drawing too, naming its RuleSet.
+    expect(wrapper.get('[data-testid="pipeline-gate"]').text()).toContain(
+      'closed-gate (from ccf-base)',
     );
-    expect(gate.get('rect').attributes('stroke-dasharray')).toBe('3 2');
-    // A borrowed gate keeps its amber stroke; its label is the table's readable grey.
-    expect(gate.get('rect').classes()).toContain('stroke-amber-500');
-    // A pale fill the palette has (ccf has no 50: the box drew black).
-    expect(gate.get('rect').classes()).toContain('fill-gray-50');
-    expect(gate.classes()).toContain('text-ccf-500');
     const own = wrapper.get('[data-node="rule:plan-maintainer-epics"]');
     expect(own.attributes('data-from')).toBeUndefined();
     expect(own.get('rect').attributes('stroke-dasharray')).toBeUndefined();
@@ -145,17 +142,16 @@ describe('PipelineView, rules from another RuleSet', () => {
         .findAll('[data-testid="pipeline-legend"] li')
         .map((l) => l.text()),
     ).toEqual([
-      'event',
+      'provider: its events start rules',
       'rule',
-      'final rule (gate)',
+      'final rule: stops the rules after it',
       'GATE, RECORD, ACT, NOTIFY over a rule: its phase, the order rules run in',
       'TaskSpec',
-      'dispatch, trigger or outcome',
-      'loop back to an earlier rule',
-      '(while x < N): a loop cap, the rule fires while x has run under N times',
+      'events on the arrow; from a TaskSpec: completed (with outcomes) or failed',
+      'a loop: the rule dispatches a TaskSpec before it',
+      '×N: one rule that reacts to any run, drawn after each TaskSpec',
       "to or from another RuleSet's rule",
       'applied from another RuleSet (hover: which)',
-      'a gate applied from another RuleSet',
     ]);
   });
 

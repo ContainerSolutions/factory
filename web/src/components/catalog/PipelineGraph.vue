@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 import {
+  gateText,
   layout,
   NODE_H,
   type Pipeline,
@@ -9,11 +10,13 @@ import {
 } from './pipeline';
 
 /**
- * A pipeline's flow as an SVG drawing: events (pills) → rules (boxes, each with its phase above
- * it; final rules amber) → TaskSpecs (double boxes) → outcomes on the edges → the next rules.
- * Loops curve below. Another RuleSet's rules (`from`) and their edges are grey and dotted, the
- * RuleSet on hover. A legend sits under the drawing. A rule is a button: clicking it emits
- * `select` with its name.
+ * A pipeline's flow as an SVG drawing, left to right: providers (pills) → rules (boxes, each
+ * with its phase above it; final rules amber) → TaskSpecs (double boxes) → the run's ending on
+ * the edges → the next rules. Arrows say the events. A rule that reacts to any run is drawn
+ * once after each TaskSpec, its boxes marked ×N. Real loops curve below. Another RuleSet's
+ * rules (`from`) and their edges are grey and dotted, the RuleSet on hover. The gates are a
+ * line above the drawing, a legend sits under it. A rule (or gate) is a button: clicking it
+ * emits `select` with its name.
  */
 const props = defineProps<{ pipeline: Pipeline }>();
 const emit = defineEmits<{ select: [rule: string] }>();
@@ -24,7 +27,7 @@ const title = computed(() => `Flow of RuleSet ${props.pipeline.ruleSet}`);
 
 function nodeClass(n: PlacedNode): string {
   switch (n.kind) {
-    case 'event':
+    case 'provider':
       return 'fill-ccf-100 stroke-ccf-400 dark:fill-ccf-800 dark:stroke-ccf-500';
     case 'taskspec':
       return 'fill-sky-50 stroke-sky-500 dark:fill-sky-950 dark:stroke-sky-400';
@@ -34,8 +37,11 @@ function nodeClass(n: PlacedNode): string {
         return n.final
           ? 'fill-gray-50 stroke-amber-500 dark:fill-ccf-950 dark:stroke-amber-400'
           : 'fill-gray-50 stroke-ccf-300 dark:fill-ccf-950 dark:stroke-ccf-600';
-      return n.final
-        ? 'fill-amber-50 stroke-amber-500 dark:fill-amber-950 dark:stroke-amber-400'
+      if (n.final)
+        return 'fill-amber-50 stroke-amber-500 dark:fill-amber-950 dark:stroke-amber-400';
+      // The boxes of one rule drawn after each TaskSpec share a colour.
+      return n.copies
+        ? 'fill-violet-50 stroke-violet-500 dark:fill-violet-950 dark:stroke-violet-400'
         : 'fill-white stroke-ccf-500 dark:fill-ccf-900 dark:stroke-ccf-400';
   }
 }
@@ -53,8 +59,11 @@ function edgeDash(e: PlacedEdge): string {
 
 function nodeTitle(n: PlacedNode): string {
   if (n.kind === 'taskspec') return `TaskSpec ${n.label}`;
-  if (n.kind === 'event') return `Event ${n.label}`;
-  const what = `Rule ${n.label}${n.final ? ' (final)' : ''}`;
+  if (n.kind === 'provider') return `Provider ${n.label}`;
+  const copies = n.copies
+    ? `, drawn ${n.copies} times: once after each TaskSpec`
+    : '';
+  const what = `Rule ${n.label}${n.final ? ' (final)' : ''}${copies}`;
   return n.from ? `${what}, from RuleSet ${n.from}` : what;
 }
 
@@ -71,7 +80,7 @@ const legend: {
   line?: { cls: string; dash?: string };
 }[] = [
   {
-    text: 'event',
+    text: 'provider: its events start rules',
     rect: {
       rx: 6,
       cls: 'fill-ccf-100 stroke-ccf-400 dark:fill-ccf-800 dark:stroke-ccf-500',
@@ -85,7 +94,7 @@ const legend: {
     },
   },
   {
-    text: 'final rule (gate)',
+    text: 'final rule: stops the rules after it',
     rect: {
       rx: 3,
       cls: 'fill-amber-50 stroke-amber-500 dark:fill-amber-950 dark:stroke-amber-400',
@@ -103,15 +112,15 @@ const legend: {
     inner: true,
   },
   {
-    text: 'dispatch, trigger or outcome',
+    text: 'events on the arrow; from a TaskSpec: completed (with outcomes) or failed',
     line: { cls: 'stroke-ccf-400 dark:stroke-ccf-500' },
   },
   {
-    text: 'loop back to an earlier rule',
+    text: 'a loop: the rule dispatches a TaskSpec before it',
     line: { cls: 'stroke-amber-500 dark:stroke-amber-400', dash: '5 3' },
   },
   {
-    text: '(while x < N): a loop cap, the rule fires while x has run under N times',
+    text: '×N: one rule that reacts to any run, drawn after each TaskSpec',
   },
   {
     text: "to or from another RuleSet's rule",
@@ -125,25 +134,37 @@ const legend: {
       dash: '3 2',
     },
   },
-  {
-    text: 'a gate applied from another RuleSet',
-    rect: {
-      rx: 3,
-      cls: 'fill-gray-50 stroke-amber-500 dark:fill-ccf-950 dark:stroke-amber-400',
-      dash: '3 2',
-    },
-  },
 ];
 
 function select(n: PlacedNode): void {
   if (n.kind === 'rule') emit('select', n.label);
 }
+
+const gates = computed(() => props.pipeline.gates ?? []);
 </script>
 
 <template>
   <div
     class="overflow-x-auto rounded-lg border border-ccf-200 dark:border-ccf-800"
   >
+    <ul
+      v-if="gates.length"
+      class="border-b border-ccf-200 px-3 py-2 text-xs dark:border-ccf-800"
+      data-testid="pipeline-gates"
+    >
+      <li v-for="g in gates" :key="g.name">
+        <button
+          type="button"
+          class="text-start text-amber-800 underline decoration-dotted dark:text-amber-200"
+          :title="g.where ? `where ${g.where}` : 'no where: always'"
+          data-testid="pipeline-gate"
+          @click="emit('select', g.name)"
+        >
+          <span class="font-semibold uppercase">Gate</span>
+          {{ gateText(g) }}
+        </button>
+      </li>
+    </ul>
     <svg
       :viewBox="`0 0 ${drawn.width} ${drawn.height}`"
       :width="drawn.width"
@@ -200,7 +221,7 @@ function select(n: PlacedNode): void {
         <rect
           :width="n.w"
           :height="n.h"
-          :rx="n.kind === 'event' ? NODE_H / 2 : 6"
+          :rx="n.kind === 'provider' ? NODE_H / 2 : 6"
           :class="nodeClass(n)"
           :stroke-dasharray="n.from ? '3 2' : undefined"
           stroke-width="1.4"
@@ -233,13 +254,23 @@ function select(n: PlacedNode): void {
           {{ n.phase }}
         </text>
         <text
-          v-if="n.final"
+          v-if="n.final || n.copies"
           :x="n.w - 6"
           y="-3"
           text-anchor="end"
-          class="fill-amber-700 text-[9px] font-semibold uppercase dark:fill-amber-300"
+          class="text-[9px] font-semibold uppercase"
+          :class="
+            n.copies
+              ? 'fill-violet-700 dark:fill-violet-300'
+              : 'fill-amber-700 dark:fill-amber-300'
+          "
+          data-testid="rule-badge"
         >
-          final
+          {{
+            [n.final ? 'final' : '', n.copies ? `×${n.copies}` : '']
+              .filter(Boolean)
+              .join(' ')
+          }}
         </text>
       </g>
       <g>

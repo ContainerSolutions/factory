@@ -3,7 +3,8 @@ import { computed } from 'vue';
 import StatusPill from '@/components/shared/StatusPill.vue';
 import PipelineGraph from './PipelineGraph.vue';
 import {
-  edgeLabel,
+  gateText,
+  nodeOf,
   parseNode,
   readText,
   writeText,
@@ -11,7 +12,7 @@ import {
 } from './pipeline';
 
 /**
- * One RuleSet as a pipeline: its flow (event → rule → TaskSpec → outcome → rule), its rules in
+ * One RuleSet as a pipeline: its flow (provider → rule → TaskSpec → run → rule), its rules in
  * evaluation order, each with its phase (with its base RuleSets' rules, greyed, marked with
  * their RuleSet; the other overlapping RuleSets one entry each) and its state machine, as `factory catalog describe`
  * prints them. Picking a rule (in the drawing or the table) emits `rule`.
@@ -28,22 +29,22 @@ function on(r: Pipeline['rules'][number]): string {
     : 'every event';
 }
 
-/** The flow as sentences, for reading without the drawing. */
-const flow = computed(() =>
-  props.pipeline.edges.map((e) => {
-    const [, from] = parseNode(e.from);
-    const [, to] = parseNode(e.to);
-    const label = edgeLabel(e);
+/** The flow as sentences, for reading without the drawing: the gates, then each edge. */
+const flow = computed(() => [
+  ...(props.pipeline.gates ?? []).map((g) => `gate ${gateText(g)}`),
+  ...props.pipeline.edges.map((e) => {
+    const [, from] = parseNode(nodeOf(e.from));
+    const [, to] = parseNode(nodeOf(e.to));
     switch (e.kind) {
       case 'dispatch':
         return `${from} dispatches ${to}`;
       case 'outcome':
-        return `${from} ending ${label} → ${to}`;
+        return `${from} ${e.label} → ${to}`;
       default:
-        return `${from === '*' ? 'any event' : from}${label ? ` (${label})` : ''} → ${to}`;
+        return `${from} (${e.label}) → ${to}`;
     }
   }),
-);
+]);
 </script>
 
 <template>
@@ -57,14 +58,15 @@ const flow = computed(() =>
       }}</span>
     </div>
     <p class="mb-2 text-xs text-ccf-600 dark:text-ccf-400">
-      Events (pills) start rules; a rule dispatches a TaskSpec (double box); the
-      TaskSpec's outcome, on the arrow, starts the next rule. Final rules are
-      amber; dashed amber arrows loop back. Edges come from reading each rule's
-      <code>where</code>: one it can't narrow says <em>any run</em> or
-      <em>any outcome</em>. Grey, dotted rules belong to a base RuleSet (it
-      selects a gate and covers this one's scope): they run on the same work
-      items, in this order. Other RuleSets whose scope overlaps are listed under
-      the drawing.
+      A provider's events (pills, events on the arrow) start rules; a rule
+      dispatches a TaskSpec (double box); the TaskSpec's run, completed with an
+      outcome or failed, starts the next rule. Edges come from reading each
+      rule's <code>where</code>: a rule that doesn't say which TaskSpec it
+      reacts to is drawn after every TaskSpec (×N). Gates are the line above the
+      drawing; final rules are amber; dashed amber arrows are real loops. Grey,
+      dotted rules belong to a base RuleSet (it selects a gate and covers this
+      one's scope): they run on the same work items, in this order. Other
+      RuleSets whose scope overlaps are listed under the drawing.
     </p>
     <PipelineGraph :pipeline="pipeline" @select="emit('rule', $event)" />
     <p

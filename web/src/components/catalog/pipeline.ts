@@ -3,19 +3,25 @@ import type { Schemas } from '@/api/client';
 export type Pipeline = Schemas['CatalogPipeline'];
 type Edge = Schemas['PipelineEdge'];
 
-export type NodeKind = 'event' | 'rule' | 'taskspec';
+export type NodeKind = 'provider' | 'rule' | 'taskspec';
 
 /** A node of the flow, placed: `x`, `y` are its top-left corner. */
 export interface PlacedNode {
   id: string;
   kind: NodeKind;
+  /** The object's name: the provider type, the rule or the TaskSpec. */
   label: string;
-  /** A final rule (a gate stops every rule after it). */
+  /** A final rule (it stops every rule after it). */
   final: boolean;
   /** Another RuleSet's rule, applied to this pipeline's work items: that RuleSet. */
   from?: string;
   /** A rule's phase (gate, record, act, notify). */
   phase?: string;
+  /**
+   * A rule that reacts to a run of any TaskSpec is drawn once after each: how many boxes it
+   * has (2 or more), each marked so they read as one rule.
+   */
+  copies?: number;
   layer: number;
   x: number;
   y: number;
@@ -28,11 +34,14 @@ export interface PlacedEdge {
   from: string;
   to: string;
   kind: Edge['kind'];
+  /** The arrow's text: the events (or the run's ending). */
   label: string;
+  /** The edge as the API gives it (events, outcomes, detail), for a hover. */
+  edge: Edge;
   path: string;
   labelX: number;
   labelY: number;
-  /** It runs backwards (to an earlier layer, or to itself): a loop in the pipeline. */
+  /** It closes a real loop: a rule dispatches a TaskSpec upstream of it (or itself). */
   back: boolean;
   /** How the label sits on (labelX, labelY): SVG text-anchor. */
   anchor: 'start' | 'middle' | 'end';
@@ -52,8 +61,6 @@ export const NODE_H = 36;
 const COL_GAP = 168;
 const ROW_GAP = 22;
 const PAD = 16;
-/** How far an edge within a layer bulges out to the right. */
-const ARC = 40;
 
 /** The kind and name of a node id: `rule:build-single` → ['rule', 'build-single']. */
 export function parseNode(id: string): [NodeKind, string] {
@@ -61,99 +68,148 @@ export function parseNode(id: string): [NodeKind, string] {
   return [id.slice(0, i) as NodeKind, id.slice(i + 1)];
 }
 
-/** What a trigger edge's label adds to its event node: nothing when it only names the event. */
-export function edgeLabel(e: Edge): string {
-  if (e.kind === 'dispatch') return '';
-  if (e.kind === 'trigger' && e.from === `event:${e.label}`) return '';
-  return e.label;
+/** A rule's box drawn after one TaskSpec, for a rule that reacts to any run. */
+function copyId(rule: string, taskSpec: string): string {
+  return `${rule}@${taskSpec}`;
+}
+
+/** The node id an edge's end is drawn at: a copied rule's box is the one after its TaskSpec. */
+export function nodeOf(id: string): string {
+  const at = id.indexOf('@');
+  return at < 0 ? id : id.slice(0, at);
 }
 
 /**
- * Lays a pipeline out in layers, left to right: events first, then each node one layer after the
- * nearest node that leads to it (a breadth-first walk, so loops don't stretch the drawing); a
- * node no event reaches starts again from the second layer. Events keep their listed order;
- * each later layer follows the rows of what leads to it, ties in evaluation order (rules, then
- * TaskSpecs). The nodes come back in that listed order.
+ * The pipeline's edges as drawn: a rule with an `anyRun` edge (it reacts to a run of any
+ * TaskSpec) becomes one box after each TaskSpec it has an outcome edge from; its other edges
+ * in go to the first box and its edges out leave every box. The rest are as listed.
+ */
+function drawnEdges(p: Pipeline): Edge[] {
+  const copied = new Map<string, string[]>();
+  for (const e of p.edges)
+    if (e.kind === 'outcome' && e.anyRun) copied.set(e.to, []);
+  for (const e of p.edges)
+    if (e.kind === 'outcome' && copied.has(e.to))
+      copied.get(e.to)!.push(e.from);
+  const out: Edge[] = [];
+  for (const e of p.edges) {
+    const into = copied.get(e.to);
+    const outOf = copied.get(e.from);
+    if (into && e.kind === 'outcome')
+      out.push({ ...e, to: copyId(e.to, e.from) });
+    else if (into) out.push({ ...e, to: copyId(e.to, into[0]!) });
+    else if (outOf)
+      for (const t of outOf) out.push({ ...e, from: copyId(e.from, t) });
+    else out.push(e);
+  }
+  return out;
+}
+
+/**
+ * Lays a pipeline out in layers, left to right: provider nodes first, then each node one layer
+ * after the furthest node that leads to it, so every edge points right; the edges that close a
+ * loop (found walking from the providers, then from what nothing leads to) point back and are
+ * drawn below. A node nothing leads to starts at the second layer. Gates aren't nodes: they are
+ * `p.gates`, a line above the drawing. Within a layer, nodes sit by the mean row of what leads
+ * to them, ties in listed order (providers, rules in evaluation order, TaskSpecs).
  */
 export function layout(p: Pipeline): Layout {
+  const edges = drawnEdges(p);
+  const gates = new Set((p.gates ?? []).map((g) => g.name));
+  const rules = new Map(p.rules.map((r) => [`rule:${r.name}`, r]));
   const nodes = new Map<string, PlacedNode>();
-  const add = (
-    id: string,
-    kind: NodeKind,
-    label: string,
-    final = false,
-    from?: string,
-    phase?: string,
-  ) => {
-    if (!nodes.has(id))
-      nodes.set(id, {
-        id,
-        kind,
-        label,
-        final,
-        from,
-        phase,
-        layer: -1,
-        x: 0,
-        y: 0,
-        w: NODE_W,
-        h: NODE_H,
-      });
+  const add = (id: string) => {
+    if (nodes.has(id)) return;
+    const [kind, name] = parseNode(nodeOf(id));
+    const r = kind === 'rule' ? rules.get(nodeOf(id)) : undefined;
+    nodes.set(id, {
+      id,
+      kind,
+      label: name,
+      final: !!r?.final,
+      from: r?.from,
+      phase: r?.phase,
+      layer: -1,
+      x: 0,
+      y: 0,
+      w: NODE_W,
+      h: NODE_H,
+    });
   };
-  for (const e of p.events)
-    add(`event:${e}`, 'event', e === '*' ? 'any event' : e);
-  for (const r of p.rules)
-    add(`rule:${r.name}`, 'rule', r.name, r.final, r.from, r.phase);
-  for (const t of p.taskSpecs) add(`taskspec:${t.name}`, 'taskspec', t.name);
-  for (const e of p.edges) {
-    for (const id of [e.from, e.to]) {
-      const [kind, name] = parseNode(id);
-      add(id, kind, name);
-    }
+  for (const pv of p.providers ?? []) add(`provider:${pv.type}`);
+  for (const r of p.rules) {
+    const id = `rule:${r.name}`;
+    // A copied rule's boxes come from its edges.
+    if (
+      !gates.has(r.name) &&
+      !edges.some((e) => nodeOf(e.to) === id && e.to !== id)
+    )
+      add(id);
+  }
+  for (const t of p.taskSpecs) add(`taskspec:${t.name}`);
+  for (const e of edges) {
+    add(e.from);
+    add(e.to);
+  }
+  const copies = new Map<string, number>();
+  for (const n of nodes.values())
+    if (n.id !== nodeOf(n.id))
+      copies.set(nodeOf(n.id), (copies.get(nodeOf(n.id)) ?? 0) + 1);
+  for (const n of nodes.values()) {
+    const c = copies.get(nodeOf(n.id));
+    if (n.id !== nodeOf(n.id) && c && c > 1) n.copies = c;
   }
 
-  const out = new Map<string, string[]>();
-  for (const e of p.edges) out.set(e.from, [...(out.get(e.from) ?? []), e.to]);
-  const walk = (start: PlacedNode[]) => {
-    const queue = [...start];
-    while (queue.length) {
-      const n = queue.shift()!;
-      for (const id of out.get(n.id) ?? []) {
-        const m = nodes.get(id)!;
-        if (m.layer < 0) {
-          m.layer = n.layer + 1;
-          queue.push(m);
-        }
-      }
+  // The loops: a depth-first walk marks each edge into a node on the walk's own path.
+  const out = new Map<string, number[]>();
+  edges.forEach((e, i) => out.set(e.from, [...(out.get(e.from) ?? []), i]));
+  const into = new Set(edges.map((e) => e.to));
+  const back = new Set<number>();
+  const state = new Map<string, 'open' | 'done'>();
+  const visit = (id: string) => {
+    state.set(id, 'open');
+    for (const i of out.get(id) ?? []) {
+      const to = edges[i]!.to;
+      if (state.get(to) === 'open') back.add(i);
+      else if (!state.has(to)) visit(to);
     }
+    state.set(id, 'done');
   };
-  const events = [...nodes.values()].filter((n) => n.kind === 'event');
-  for (const n of events) n.layer = 0;
-  walk(events);
-  // What no event reaches: first the nodes nothing leads to (another RuleSet's dispatch, a
-  // run of any TaskSpec), then what is left of a loop.
-  const led = new Set(p.edges.map((e) => e.to));
-  const unreached = () => [...nodes.values()].filter((n) => n.layer < 0);
-  for (const n of unreached().filter((n) => !led.has(n.id))) n.layer = 1;
-  walk([...nodes.values()].filter((n) => n.layer === 1));
-  for (const n of unreached()) {
-    if (n.layer >= 0) continue;
-    n.layer = 1;
-    walk([n]);
-  }
+  const order = [...nodes.values()];
+  for (const n of order) if (n.kind === 'provider') visit(n.id);
+  for (const n of order) if (!into.has(n.id) && !state.has(n.id)) visit(n.id);
+  for (const n of order) if (!state.has(n.id)) visit(n.id);
+
+  // Layers: the longest path from a start over the edges that point right.
+  const preds = new Map<string, string[]>();
+  edges.forEach((e, i) => {
+    if (!back.has(i)) preds.set(e.to, [...(preds.get(e.to) ?? []), e.from]);
+  });
+  const layerOf = (n: PlacedNode, seen = new Set<string>()): number => {
+    if (n.layer >= 0) return n.layer;
+    if (seen.has(n.id)) return 1;
+    seen.add(n.id);
+    const ps = preds.get(n.id) ?? [];
+    n.layer = ps.length
+      ? Math.max(...ps.map((id) => layerOf(nodes.get(id)!, seen) + 1))
+      : n.kind === 'provider'
+        ? 0
+        : 1;
+    return n.layer;
+  };
+  for (const n of order) layerOf(n);
+  // No provider: the drawing starts at the first layer that has a node.
+  const first = order.length ? Math.min(...order.map((n) => n.layer)) : 0;
+  for (const n of order) n.layer -= first;
 
   const layers: PlacedNode[][] = [];
-  const order = [...nodes.values()];
   for (const n of order) (layers[n.layer] ??= []).push(n);
-  // Fewer crossings: each layer after the first sorted by the mean row of what leads to it
-  // (a node nothing earlier leads to keeps its place after them).
-  const into = new Map<string, string[]>();
-  for (const e of p.edges) into.set(e.to, [...(into.get(e.to) ?? []), e.from]);
+  // Fewer crossings: each layer after the first sorted by the mean row of what leads to it.
   const row = new Map<string, number>();
   layers.forEach((layer, i) => {
     if (i > 0) {
       const rank = (n: PlacedNode) => {
-        const from = (into.get(n.id) ?? [])
+        const from = (preds.get(n.id) ?? [])
           .map((id) => row.get(id))
           .filter((r): r is number => r !== undefined);
         return from.length
@@ -177,51 +233,37 @@ export function layout(p: Pipeline): Layout {
       PAD * 2 + layer.length * (NODE_H + ROW_GAP) - ROW_GAP,
     );
   });
-  // Room on the right for an arc within the last layer.
-  const width = PAD * 2 + layers.length * (NODE_W + COL_GAP) - COL_GAP + ARC;
+  const width = PAD * 2 + layers.length * (NODE_W + COL_GAP) - COL_GAP;
 
   // Labels of edges that meet at one target stack up rather than overprint.
   const stacked = new Map<string, number>();
-  const edges = p.edges.map((e): PlacedEdge => {
+  const placed = edges.map((e, i): PlacedEdge => {
     const a = nodes.get(e.from)!;
     const b = nodes.get(e.to)!;
-    const back = b.layer < a.layer || a === b;
-    const placed = {
+    const base = {
       from: e.from,
       to: e.to,
       kind: e.kind,
-      label: edgeLabel(e),
-      back,
+      label: e.label,
+      edge: e,
+      back: back.has(i),
       applied: !!(a.from || b.from),
     };
-    if (b.layer > a.layer) {
+    if (!base.back) {
       const x1 = a.x + a.w;
       const y1 = a.y + a.h / 2;
       const x2 = b.x;
       const y2 = b.y + b.h / 2;
       const dx = (x2 - x1) / 2;
       const k = stacked.get(e.to) ?? 0;
-      if (placed.label) stacked.set(e.to, k + 1);
+      if (base.label) stacked.set(e.to, k + 1);
       // The label just before the arrowhead, above the line: clear of the crossings mid-gap.
       return {
-        ...placed,
+        ...base,
         path: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`,
         labelX: x2 - 8,
         labelY: y2 - 6 - k * 11,
         anchor: 'end',
-      };
-    }
-    if (!back) {
-      // Within a layer: an arc out of the right of the source into the right of the target.
-      const x = a.x + a.w;
-      const y1 = a.y + a.h / 2;
-      const y2 = b.y + b.h / 2;
-      return {
-        ...placed,
-        path: `M${x},${y1} C${x + ARC},${y1} ${x + ARC},${y2} ${x},${y2}`,
-        labelX: x + ARC * 0.75 + 4,
-        labelY: (y1 + y2) / 2 + 3,
-        anchor: 'start',
       };
     }
     // A loop: out of the bottom of the source, round below both, into the bottom of the target.
@@ -232,7 +274,7 @@ export function layout(p: Pipeline): Layout {
     const dip = Math.max(y1, y2) + ROW_GAP + 18;
     height = Math.max(height, dip + PAD);
     return {
-      ...placed,
+      ...base,
       path: `M${x1},${y1} C${x1},${dip} ${x2},${dip} ${x2},${y2}`,
       labelX: (x1 + x2) / 2,
       labelY: dip - 6,
@@ -241,10 +283,30 @@ export function layout(p: Pipeline): Layout {
   });
   return {
     nodes: order,
-    edges,
+    edges: placed,
     width: Math.max(width, NODE_W + PAD * 2),
     height,
   };
+}
+
+/**
+ * A gate in words, for the line above the drawing: a where that only compares one state key
+ * with a value reads "when the item's <key> is <value>"; any other where "when its where
+ * holds" (the where itself goes on hover).
+ */
+export function gateText(g: Schemas['PipelineGate']): string {
+  const from = g.from ? ` (from ${g.from})` : '';
+  const w = (g.where ?? '').replace(/\s+/g, ' ').trim();
+  const m =
+    /^(?:has\(item\.state\.(\w+)\) && )?item\.state\.(\w+) == '([^']*)'$/.exec(
+      w,
+    );
+  const when = !w
+    ? 'always'
+    : m && (!m[1] || m[1] === m[2])
+      ? `when the item's ${m[2]} is ${m[3]}`
+      : 'when its where holds';
+  return `${g.name}${from}: ${when}, nothing below runs`;
 }
 
 /** The pipelines an object shows up in: a RuleSet's own, the ones that select a Rule or use a TaskSpec. */
