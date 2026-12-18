@@ -1,0 +1,2 @@
+lisa-addressed:
+- #363 review: inputsDetail uses valueString (x=''), with TestInputsDetail; TestPipelineStateEmptyString's doc comment no longer has gofmt's curly quote.
