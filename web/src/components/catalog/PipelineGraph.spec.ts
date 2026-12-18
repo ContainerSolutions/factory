@@ -55,6 +55,25 @@ describe('PipelineGraph interaction', () => {
     expect(text).toContain('while bump-fix < 3');
   });
 
+  it("shows the arrow's card when the pointer is on its text", async () => {
+    const w = mount(PipelineGraph, { props: { pipeline: bumps } });
+    const label = w
+      .findAll('[data-testid="edge-label"]')
+      .find((l) =>
+        l
+          .attributes('data-edge-label')!
+          .startsWith('taskspec:bump-fix -> rule:escalate-needs-human'),
+      )!;
+    expect(label.text()).toBe('completed: blocked +1; failed');
+    await label.trigger('mouseenter');
+    const text = w.get('[data-testid="pipeline-card"]').text();
+    expect(text).toContain('Outcomesblocked, needs-human');
+    expect(text).toContain('factory.run.failed');
+    await label.trigger('mouseleave');
+    await new Promise((r) => setTimeout(r, 200));
+    expect(w.find('[data-testid="pipeline-card"]').exists()).toBe(false);
+  });
+
   it('opens rules, TaskSpecs and providers on click', async () => {
     const w = mount(PipelineGraph, { props: { pipeline: bumps } });
     await w

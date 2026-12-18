@@ -90,7 +90,12 @@ function onWheel(ev: WheelEvent): void {
 let drag: { x: number; y: number; view: View } | null = null;
 function onPointerDown(ev: PointerEvent): void {
   // Only the background pans: a node or an arrow keeps its click and hover.
-  if ((ev.target as Element).closest('[data-node],[data-edge-hit]')) return;
+  if (
+    (ev.target as Element).closest(
+      '[data-node],[data-edge-hit],[data-edge-label]',
+    )
+  )
+    return;
   drag = { x: ev.clientX, y: ev.clientY, view: view.value };
   (ev.currentTarget as Element).setPointerCapture?.(ev.pointerId);
 }
@@ -453,19 +458,24 @@ const gates = computed(() => props.pipeline.gates ?? []);
               </text>
             </g>
             <g>
-              <text
-                v-for="(e, i) in drawn.edges.filter((x) => x.label)"
-                :key="`l${i}`"
-                :x="e.labelX"
-                :y="e.labelY"
-                :text-anchor="e.anchor"
-                paint-order="stroke"
-                class="fill-current stroke-white text-[10px] dark:stroke-ccf-950"
-                stroke-width="3"
-                data-testid="edge-label"
-              >
-                <tspan>{{ e.label }}</tspan>
-              </text>
+              <template v-for="(e, i) in drawn.edges" :key="`l${i}`">
+                <!-- The arrow's text shows its card too, as its line does. -->
+                <text
+                  v-if="e.label"
+                  :x="e.labelX"
+                  :y="e.labelY"
+                  :text-anchor="e.anchor"
+                  paint-order="stroke"
+                  class="cursor-default fill-current stroke-white text-[10px] dark:stroke-ccf-950"
+                  stroke-width="3"
+                  data-testid="edge-label"
+                  :data-edge-label="`${e.from} -> ${e.to}`"
+                  @mouseenter="showEdge(e, i)"
+                  @mouseleave="hideSoon"
+                >
+                  <tspan>{{ e.label }}</tspan>
+                </text>
+              </template>
             </g>
           </g>
         </svg>
