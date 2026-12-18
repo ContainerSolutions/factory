@@ -47,6 +47,8 @@ type PipelineGate struct {
 	Name  string `json:"name"`
 	From  string `json:"from,omitzero"`
 	Where string `json:"where,omitzero"`
+	// Except are the event types the gate does not stop, sorted.
+	Except []string `json:"except,omitzero"`
 }
 
 // PipelineAlsoEvaluated is another flow RuleSet the engine evaluates on a pipeline's events.
@@ -428,7 +430,7 @@ func (b *pipelineBuilder) rule(r *EffectiveRule, from string) PipelineRule {
 	}
 	pr.Caps = caps(clauses)
 	if pr.Gate && s.Wildcard() {
-		b.p.Gates = append(b.p.Gates, PipelineGate{Name: r.Name, From: from, Where: pr.Where})
+		b.p.Gates = append(b.p.Gates, PipelineGate{Name: r.Name, From: from, Where: pr.Where, Except: slices.Sorted(slices.Values(pr.Except))})
 	} else {
 		b.triggers(r.Name, &s, clauses, pr.Caps)
 	}
@@ -492,7 +494,7 @@ func (b *pipelineBuilder) runEdges(rule string, events []v1alpha1.EventType, cla
 			case specPinned:
 				for _, s := range specs {
 					if !b.specs[s] {
-						continue // not a TaskSpec (CAT605)
+						continue // not one of this pipeline's TaskSpecs: unknown (CAT605), or named only by a base rule's where
 					}
 					e.From, e.Outcomes = taskSpecNode(s), nil
 					if done && outPinned {

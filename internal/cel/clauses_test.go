@@ -43,6 +43,8 @@ func TestClauses(t *testing.T) {
 		}},
 		// Any other condition leaves the ternary unread.
 		{"run.outcome in ['a', 'b'] ? run.spec == 'x' : run.spec == 'y'", []Clause{{}}},
+		// A condition only partly read (the exists) must not narrow the else branch.
+		{"event.type == 'factory.run.failed' && item.links.exists(l, l.kind == 'pr') ? run.spec == 'x' : run.spec == 'y'", []Clause{{}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.src, func(t *testing.T) {

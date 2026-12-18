@@ -133,20 +133,18 @@ func conditional(args []ast.Expr) ([]Clause, bool) {
 	if len(args) != 3 {
 		return unread(), true
 	}
-	cond, ok := clauses(args[0])
-	if !ok || len(cond) != 1 || len(cond[0]) != 1 {
+	// Only a condition that is itself one comparison: clauses would drop the tests it can't
+	// read, and the else branch would then be narrowed by a condition only partly read.
+	if args[0].Kind() != ast.CallKind {
 		return unread(), true
 	}
-	neg := cond[0][0]
-	switch neg.Op {
-	case OpEq:
-		neg.Op = OpNe
-	case OpNe:
-		neg.Op = OpEq
-	default:
+	cmp, ok := comparison(args[0].AsCall())
+	if !ok || (cmp.Op != OpEq && cmp.Op != OpNe) {
 		return unread(), true
 	}
-	branches := [2][]Clause{cond, {{neg}}}
+	neg := cmp
+	neg.Op = map[string]string{OpEq: OpNe, OpNe: OpEq}[cmp.Op]
+	branches := [2][]Clause{{{cmp}}, {{neg}}}
 	var out []Clause
 	for i, e := range args[1:] {
 		body, ok := clauses(e)

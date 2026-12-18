@@ -81,7 +81,7 @@ spec:
 		t.Errorf("taskSpecs %+v", p.TaskSpecs)
 	}
 	// The gate is listed, not drawn.
-	if want := []PipelineGate{{Name: "gate", Where: "has(item.state.closed)"}}; !slices.Equal(p.Gates, want) || slices.ContainsFunc(p.Edges, func(e PipelineEdge) bool { return e.To == "rule:gate" }) {
+	if want := []PipelineGate{{Name: "gate", Where: "has(item.state.closed)", Except: []string{"issue.reopened"}}}; !slices.EqualFunc(p.Gates, want, sameGate) || slices.ContainsFunc(p.Edges, func(e PipelineEdge) bool { return e.To == "rule:gate" }) {
 		t.Errorf("gates %+v, edges %+v", p.Gates, p.Edges)
 	}
 	if len(p.Providers) != 1 || p.Providers[0].Type != "github" || !slices.Equal(p.Providers[0].Names, []string{"gh"}) || !slices.Equal(p.Providers[0].Events, []string{"issue.opened"}) {
@@ -186,6 +186,7 @@ metadata: { name: gate, labels: { pack: shared } }
 spec:
   providerSelector: { matchLabels: { family: github } }
   on: ["*"]
+  except: [pr.reopened, issue.reopened]
   priority: 1000
   final: true
   where: "has(item.state.closed)"
@@ -197,7 +198,15 @@ spec:
   on: [factory.run.completed]
   where: "run.outcome == 'done'"
   actions: [{ set: { marked: true } }]
+---
+kind: Rule
+metadata: { name: mark-other, labels: { pack: shared } }
+spec:
+  on: [factory.run.completed]
+  where: "run.spec == 'other'"
+  actions: [{ set: { marked: true } }]
 `,
+		"taskspecs/other.yaml": strings.Replace(base["taskspecs/work.yaml"], "name: work", "name: other", 1),
 		"rulesets/base.yaml": `kind: RuleSet
 metadata: { name: base }
 spec:
@@ -256,14 +265,14 @@ spec:
 	// rs and zz are two flows on org/*: neither borrows the other's rules, each lists the
 	// other once, and both borrow base's (it selects the gate and covers org/*).
 	rs, zz := byName["rs"], byName["zz"]
-	if got, want := rules(rs), []string{"gate gate<base", "act mark<base", "act work-on-issue<"}; !slices.Equal(got, want) {
+	if got, want := rules(rs), []string{"gate gate<base", "act mark<base", "act mark-other<base", "act work-on-issue<"}; !slices.Equal(got, want) {
 		t.Errorf("rs rules %v, want %v", got, want)
 	}
 	if want := []PipelineAlsoEvaluated{{RuleSet: "zz", Rules: 2}}; !slices.Equal(rs.AlsoEvaluated, want) {
 		t.Errorf("rs alsoEvaluated %+v, want %+v", rs.AlsoEvaluated, want)
 	}
 	// zz's order -1 puts its act rule before base's, despite the names; notify comes last.
-	if got, want := rules(zz), []string{"gate gate<base", "act zz-first<", "act mark<base", "notify tell<"}; !slices.Equal(got, want) {
+	if got, want := rules(zz), []string{"gate gate<base", "act zz-first<", "act mark<base", "act mark-other<base", "notify tell<"}; !slices.Equal(got, want) {
 		t.Errorf("zz rules %v, want %v", got, want)
 	}
 	if want := []PipelineAlsoEvaluated{{RuleSet: "rs", Rules: 1}}; !slices.Equal(zz.AlsoEvaluated, want) {
@@ -280,9 +289,28 @@ spec:
 			t.Errorf("state %+v: base's key in rs's state machine", s)
 		}
 	}
-	if want := []PipelineGate{{Name: "gate", From: "base", Where: "has(item.state.closed)"}}; !slices.Equal(rs.Gates, want) {
+	if want := []PipelineGate{{Name: "gate", From: "base", Where: "has(item.state.closed)", Except: []string{"issue.reopened", "pr.reopened"}}}; !slices.EqualFunc(rs.Gates, want, sameGate) {
 		t.Errorf("gates %+v, want base's gate %+v", rs.Gates, want)
 	}
+	// A base rule's where (run.spec == 'other') brings its TaskSpec to the base's own pipeline,
+	// not to the flows that borrow the rule.
+	specs := func(p Pipeline) []string {
+		var out []string
+		for _, s := range p.TaskSpecs {
+			out = append(out, s.Name)
+		}
+		return out
+	}
+	if slices.Contains(specs(rs), "other") {
+		t.Errorf("rs taskSpecs %v: other comes only from base's mark-other where", specs(rs))
+	}
+	if !slices.Contains(specs(byName["base"]), "other") {
+		t.Errorf("base taskSpecs %v, want other (its own rule's where pins it)", specs(byName["base"]))
+	}
+}
+
+func sameGate(a, b PipelineGate) bool {
+	return a.Name == b.Name && a.From == b.From && a.Where == b.Where && slices.Equal(a.Except, b.Except)
 }
 
 // TestPipelineEdges is the golden reading of a bump-like flow: a rule on both run events that

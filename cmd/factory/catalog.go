@@ -160,7 +160,11 @@ func pipelinesMarkdown(ps []catalog.Pipeline, readme bool) string {
 			if g.From != "" {
 				from = " (from `" + g.From + "`)"
 			}
-			fmt.Fprintf(&b, "Gate `%s`%s: when %s holds, no rule runs.\n\n", g.Name, from, mdCode(cmp.Or(g.Where, "true")))
+			except := ""
+			if len(g.Except) > 0 {
+				except = ", except on " + strings.Join(g.Except, ", ")
+			}
+			fmt.Fprintf(&b, "Gate `%s`%s: when %s holds, no rule runs%s.\n\n", g.Name, from, mdCode(cmp.Or(g.Where, "true")), except)
 		}
 		b.WriteString("```mermaid\n")
 		b.WriteString(mermaid(p))

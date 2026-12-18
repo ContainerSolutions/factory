@@ -115,7 +115,7 @@ func TestPipelinesRoundTrip(t *testing.T) {
 	full := catalog.Pipeline{
 		RuleSet: "rs", File: "rulesets/rs.yaml", Events: []string{"issue.opened", "*"},
 		Providers: []catalog.PipelineProvider{{Type: "github", Names: []string{"gh"}, Events: []string{"issue.opened", "*"}}},
-		Gates:     []catalog.PipelineGate{{Name: "g", From: "base", Where: "has(item.state.closed)"}},
+		Gates:     []catalog.PipelineGate{{Name: "g", From: "base", Where: "has(item.state.closed)", Except: []string{"pr.reopened"}}},
 		Rules: []catalog.PipelineRule{{
 			Name: "r", Pack: "p", File: "rules/r.yaml", Line: 3, On: []string{"*"}, Except: []string{"issue.closed"},
 			Where: "item.count('work') < 3", Phase: "gate", Priority: 1000, Final: true, Gate: true, Params: map[string]any{"k": "v"},
