@@ -9,6 +9,23 @@
         "factory.run.completed",
         "*"
       ],
+      "providers": [
+        {
+          "type": "github",
+          "names": [
+            "github-public"
+          ],
+          "events": [
+            "issue.opened"
+          ]
+        }
+      ],
+      "gates": [
+        {
+          "name": "closed-gate",
+          "where": "has(item.state.lifecycle) && item.state.lifecycle == 'closed'"
+        }
+      ],
       "rules": [
         {
           "name": "closed-gate",
@@ -98,6 +115,9 @@
         {
           "name": "docs-review",
           "file": "taskspecs/docs-review.yaml",
+          "description": "Reviews a docs PR or stack.",
+          "harness": "codex (gpt-5, effort high)",
+          "environment": "docs-site",
           "outcomes": [
             "approved",
             "changes-requested",
@@ -108,6 +128,9 @@
         {
           "name": "implement",
           "file": "taskspecs/implement.yaml",
+          "description": "Implements a plan as a PR or a stack of PRs.",
+          "harness": "codex (gpt-5, effort high)",
+          "environment": "docs-site",
           "outcomes": [
             "pr-opened",
             "pr-updated",
@@ -118,6 +141,8 @@
         {
           "name": "plan-epic",
           "file": "taskspecs/plan-epic.yaml",
+          "description": "Plans an epic into issues.",
+          "harness": "codex (gpt-5, effort high)",
           "outcomes": [
             "decomposed",
             "single",
@@ -127,37 +152,40 @@
       ],
       "edges": [
         {
-          "from": "event:*",
-          "to": "rule:closed-gate",
-          "kind": "trigger",
-          "label": "every event except issue.reopened, pr.reopened"
-        },
-        {
-          "from": "event:issue.opened",
+          "from": "provider:github",
           "to": "rule:plan-maintainer-epics",
           "kind": "trigger",
+          "events": [
+            "issue.opened"
+          ],
           "label": "issue.opened"
         },
         {
           "from": "rule:plan-maintainer-epics",
           "to": "taskspec:plan-epic",
           "kind": "dispatch",
-          "label": "dispatch"
+          "events": [],
+          "label": ""
         },
         {
           "from": "taskspec:docs-review",
           "to": "rule:fix-stack-review",
           "kind": "outcome",
+          "events": [
+            "factory.run.completed"
+          ],
           "outcomes": [
             "changes-requested"
           ],
-          "label": "changes-requested (while docs-review < 3)"
+          "label": "completed: changes-requested",
+          "detail": "while docs-review < 3 · target=stack"
         },
         {
           "from": "rule:fix-stack-review",
           "to": "taskspec:implement",
           "kind": "dispatch",
-          "label": "dispatch"
+          "events": [],
+          "label": ""
         }
       ],
       "state": [

@@ -653,8 +653,11 @@ type CatalogObjectRef struct {
 	Name string `json:"name"`
 }
 
-// CatalogPipeline One RuleSet as a pipeline. Node ids in `edges` are `event:<type>` (`event:*` for a
-// wildcard rule's events), `rule:<name>` and `taskspec:<name>`.
+// CatalogPipeline One RuleSet as a pipeline. Node ids in `edges` are `provider:<type>` (a provider type:
+// `github`, `slack`, or `factory` for the factory's own events), `rule:<name>` and
+// `taskspec:<name>`. Trigger edges start at the provider node of their events; a run's
+// events (`factory.run.completed`, `factory.run.failed`) start at the TaskSpec node that
+// ran. Gate rules are listed in `gates` and have no edges.
 type CatalogPipeline struct {
 	// AlsoEvaluated The other RuleSets whose scope and providers overlap this one's and that aren't its
 	// base: the engine evaluates their rules on the same events too, but they are drawn
@@ -666,8 +669,18 @@ type CatalogPipeline struct {
 	Events []string `json:"events"`
 
 	// File The RuleSet's catalog-relative file.
-	File    *string `json:"file,omitempty"`
-	RuleSet string  `json:"ruleSet"`
+	File *string `json:"file,omitempty"`
+
+	// Gates The gate rules that apply, own or a base RuleSet's (final, no actions, on every
+	// event): when a gate's where holds, no rule after it runs. Drawn as a line above the
+	// flow, not as nodes. In evaluation order.
+	Gates []PipelineGate `json:"gates,omitempty"`
+
+	// Providers The provider nodes, one per provider type, in the order github, slack, factory: the
+	// events the rules listen on from each. The factory node only has the factory's
+	// events that no TaskSpec produces (commands, approvals, schedule ticks, resyncs).
+	Providers []PipelineProvider `json:"providers,omitempty"`
+	RuleSet   string             `json:"ruleSet"`
 
 	// Rules The effective rules, with those of its base RuleSets (`from`: another RuleSet with
 	// overlapping providers that selects a gate, a final rule on every event, and whose
@@ -1365,16 +1378,31 @@ type PipelineAlsoEvaluated struct {
 	Rules int `json:"rules"`
 }
 
-// PipelineEdge One edge: `trigger` (event → rule), `dispatch` (rule → TaskSpec) or `outcome`
+// PipelineEdge One edge: `trigger` (provider → rule), `dispatch` (rule → TaskSpec) or `outcome`
 // (TaskSpec → a rule whose where reads that TaskSpec's runs).
 type PipelineEdge struct {
-	From string           `json:"from"`
-	Kind PipelineEdgeKind `json:"kind"`
+	// AnyRun An outcome edge of a rule that reacts to a run of any TaskSpec (its where pins no
+	// TaskSpec and no outcome, for at least one of its run events): the rule has such an
+	// edge from every TaskSpec of the pipeline, and is drawn once after each.
+	AnyRun *bool `json:"anyRun,omitempty"`
 
-	// Label The edge in words, e.g. `changes-requested (while docs-review < 3)` or `any run`.
+	// Detail What the arrow leaves out, for a hover: loop caps and the run inputs a where pins, e.g. `while docs-review < 3 · target=stack`.
+	Detail *string `json:"detail,omitempty"`
+
+	// Events The event types the edge stands for: a trigger edge's events of its provider that
+	// reach the rule (`*` for a wildcard rule), an outcome edge's `factory.run.completed`
+	// and/or `factory.run.failed`; empty for a dispatch.
+	Events []string         `json:"events,omitempty"`
+	From   string           `json:"from"`
+	Kind   PipelineEdgeKind `json:"kind"`
+
+	// Label The arrow's text: the events, e.g. `pr.opened, pr.updated`, `pr.opened +3` past two,
+	// `every event except issue.reopened`; for an outcome edge the run's ending, e.g.
+	// `completed: approved, changes-requested`, `failed`, `completed, failed`. Empty for a
+	// dispatch.
 	Label string `json:"label"`
 
-	// Outcomes An outcome edge's outcomes; empty means any outcome of the TaskSpec.
+	// Outcomes An outcome edge's outcomes of `factory.run.completed`; empty means any outcome of the TaskSpec.
 	Outcomes []string `json:"outcomes,omitempty"`
 	To       string   `json:"to"`
 }
@@ -1382,10 +1410,32 @@ type PipelineEdge struct {
 // PipelineEdgeKind defines model for PipelineEdge.Kind.
 type PipelineEdgeKind string
 
+// PipelineGate A gate rule of a pipeline.
+type PipelineGate struct {
+	// From The base RuleSet the gate comes from; absent for the pipeline's own.
+	From *string `json:"from,omitempty"`
+	Name string  `json:"name"`
+
+	// Where The where as written; absent when the gate always holds.
+	Where *string `json:"where,omitempty"`
+}
+
 // PipelineLoopCap The rule fires only while the work item has fewer than `max` runs of `taskSpec`.
 type PipelineLoopCap struct {
 	Max      int    `json:"max"`
 	TaskSpec string `json:"taskSpec"`
+}
+
+// PipelineProvider One provider node of a pipeline.
+type PipelineProvider struct {
+	// Events The event types the rules listen on from this provider, in vocabulary order, `*` last for a wildcard rule.
+	Events []string `json:"events"`
+
+	// Names The catalog Providers of that type the RuleSet selects; empty for the factory.
+	Names []string `json:"names"`
+
+	// Type The provider type, the node's id after `provider:`.
+	Type string `json:"type"`
 }
 
 // PipelineRule One effective rule of a pipeline, after params merge and substitution.
@@ -1463,7 +1513,15 @@ type PipelineStateWrite struct {
 
 // PipelineTaskSpec A TaskSpec of a pipeline and its declared outcomes.
 type PipelineTaskSpec struct {
-	File     *string  `json:"file,omitempty"`
+	// Description The TaskSpec's description.
+	Description *string `json:"description,omitempty"`
+
+	// Environment The shared Environment its workspace.environmentRef names; absent when the environment is inline or there is none.
+	Environment *string `json:"environment,omitempty"`
+	File        *string `json:"file,omitempty"`
+
+	// Harness The harness in one line: the default (`codex (gpt-5, effort high)`), else the allowed harnesses.
+	Harness  *string  `json:"harness,omitempty"`
 	Name     string   `json:"name"`
 	Outcomes []string `json:"outcomes"`
 }
