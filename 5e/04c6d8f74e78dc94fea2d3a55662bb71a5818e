@@ -1,0 +1,8 @@
+lisa-design:
+- stateValues and overrides are edited through the field's YAML document (editMap), not rewritten from rows: the live RuleSets write stateValues as a block with a comment per key, and those comments stay (the yaml library normalises the spaces before a line comment to one).
+- The rules a RuleSet selects are computed from the draft (refs ∪ selector − exclude), so defaults' key suggestions and the overrides' rule picker follow edits before saving.
+- defaults reuses MapBuilder (CAT-E-8) with keys from the selected rules' params; an override's rows offer that rule's params.
+- "override a rule" adds the next selected rule not yet overridden, with {} (valid, a no-op).
+
+lisa-selfreview:
+Self-review: deferred nit - the yaml library normalises the spaces before a line comment to one on an in-place edit (documented).
