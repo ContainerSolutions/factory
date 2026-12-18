@@ -1,0 +1,6 @@
+lisa-design:
+- E1 contract: provider node ids are `provider:<type>` (github, slack, factory), not the Provider object's name: a pipeline can select several Providers of one type, and the factory has no Provider object; `PipelineProvider.names` lists the selected Providers of the type for the hover.
+- `Pipeline.events` stays (compatibility: factory catalog describe and older clients); `providers` is added beside it.
+- The new fields (providers, gates, edge events, anyRun, detail, TaskSpec description/harness/environment) are optional in the schema so the contract merges before the server fills them (the contract test validates live responses); this server always sends providers, gates and edge events.
+- `label` is the arrow's text (events, or the run's ending); caps and pinned run inputs move to `detail` (hover).
+- Four web spec expectations follow the example's new edges in this PR (the mock serves the example); the drawing itself changes in E4.
