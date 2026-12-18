@@ -67,17 +67,11 @@ describe('ActionsBuilder', () => {
     expect(w.get('[data-testid="action-link"]').text()).toContain(
       'Shown as YAML: link has no card.',
     );
-    expect(w.get('[data-testid="action-effect"]').text()).toContain(
-      'Shown as YAML: effect has no card.',
-    );
     expect(
       w
         .findAll('[data-testid="action-yaml"]')
         .map((t) => (t.element as HTMLTextAreaElement).value),
-    ).toEqual([
-      'effect: { op: label.add, target: primary, labels: [needs-human] }',
-      'link: { from: event.object }',
-    ]);
+    ).toEqual(['link: { from: event.object }']);
     expect(w.get('[aria-label="About dispatch"]').attributes('href')).toBe(
       '/catalog?tab=reference&ref=Rule:spec.actions[].dispatch',
     );
@@ -104,13 +98,40 @@ describe('ActionsBuilder', () => {
     expect(last(w)).toHaveLength(4);
   });
 
-  it('edits set rows and cancel TaskSpecs', async () => {
+  it('edits set rows, cancel TaskSpecs and effect labels', async () => {
     const w = mountBuilder();
     select(w, 'Key 1: value').vm.$emit('update:modelValue', 'open');
     expect(last(w)[2]).toBe('- set: { lifecycle: open }');
     await w.get('[aria-label="Don\'t cancel implement"]').trigger('click');
     expect(last(w).filter((l) => l.startsWith('- cancel'))).toEqual([
       '- cancel: { taskSpec: review }',
+    ]);
+    const labels = w.get('[data-testid="action-labels"]');
+    await labels.setValue('needs-human, blocked');
+    await labels.trigger('change');
+    expect(last(w)[0]).toBe(
+      '- effect: { op: label.add, target: primary, labels: [needs-human, blocked] }',
+    );
+    // The builder writes from its yaml prop: each emit starts from the file as given.
+    select(w, 'Action 1: op').vm.$emit('update:modelValue', 'comment');
+    expect(last(w)[0]).toBe(
+      '- effect: { op: comment, target: primary, labels: [needs-human] }',
+    );
+  });
+
+  it("shows a notify's template picker and its recipients as YAML", async () => {
+    const w = mountBuilder(
+      '- notify: { template: needs-human, to: [{ item: primary }] }',
+    );
+    expect(select(w, 'Action 1: Template').props('modelValue')).toBe(
+      'needs-human',
+    );
+    const to = w.get('[data-testid="action-field-to"]');
+    expect((to.element as HTMLInputElement).value).toBe('[{ item: primary }]');
+    await to.setValue('[{ group: maintainers, via: slack-ccf }]');
+    await to.trigger('change');
+    expect(last(w)).toEqual([
+      '- notify: { template: needs-human, to: [{ group: maintainers, via: slack-ccf }] }',
     ]);
   });
 

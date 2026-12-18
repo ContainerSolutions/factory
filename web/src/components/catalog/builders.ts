@@ -447,7 +447,13 @@ export function mapYaml(
 }
 
 /** The action types the actions builder shows as cards; any other is YAML on its card. */
-export const CARD_TYPES = ['dispatch', 'set', 'cancel'] as const;
+export const CARD_TYPES = [
+  'dispatch',
+  'set',
+  'notify',
+  'cancel',
+  'effect',
+] as const;
 
 /**
  * One card of a rule's actions: one action, its type and its fields; consecutive cancels as
@@ -468,7 +474,8 @@ export interface ActionCard {
 
 /**
  * Reads a rule's actions as cards. `known` are each type's fields as the catalog reference
- * lists them (`spec.actions[].<type>.<field>`); set takes any key (its state keys). An action with another type, or a field the reference doesn't
+ * lists them (`spec.actions[].<type>.<field>`); set and effect take any key (state keys, an
+ * effect's op-specific fields). An action with another type, or a field the reference doesn't
  * list, is a YAML card.
  */
 export function readActions(
@@ -488,7 +495,7 @@ export function readActions(
     if (keys.length !== 1 || !isMap(fields)) why = 'not one action';
     else if (!(CARD_TYPES as readonly string[]).includes(type))
       why = `${type} has no card`;
-    else if (type !== 'set') {
+    else if (type !== 'set' && type !== 'effect') {
       const more = extra(fields, known[type] ?? []);
       if (more.length) why = `${more.join(', ')} isn't a ${type} field`;
     }

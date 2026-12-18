@@ -23,10 +23,10 @@ import type { Reference } from './reference';
 /**
  * A rule's `spec.actions` as cards, one per action, in order: add, remove, move up or down.
  * Dispatch: TaskSpec and Queue pickers, inputs as rows, its other fields as YAML values. Set:
- * state keys and values (from the RuleSets' stateKeys and stateValues) or `=CEL`. Cancel:
- * TaskSpecs (one cancel action each). The fields each type has come from the catalog reference; an
- * action of another type, or with a field the reference doesn't list, is YAML on its own card.
- * Each card's "?" opens its reference entry.
+ * state keys and values (from the RuleSets' stateKeys and stateValues) or `=CEL`. Notify: a
+ * Template picker and its recipients. Cancel: TaskSpecs (one cancel action each). Effect: its op,
+ * target, labels and other fields. The fields each type has come from the catalog reference; an
+ * action with anything else is YAML on its own card. Each card's "?" opens its reference entry.
  */
 const props = defineProps<{
   yaml: string;
@@ -54,6 +54,11 @@ const known = computed(() => {
   }
   return out;
 });
+const ops = computed(
+  () =>
+    ruleFields.value.find((f) => f.path === 'spec.actions[].effect.op')?.enum ??
+    [],
+);
 
 const read = computed(() => readActions(props.yaml, known.value));
 const cards = computed(() => (read.value.ok ? read.value.value : []));
@@ -83,7 +88,9 @@ function setField(i: number, key: string, text: string): void {
 const skeleton: Record<string, Record<string, unknown>> = {
   dispatch: { dispatch: { taskSpec: '', queue: '' } },
   set: { set: { [props.state.keys[0] ?? 'key']: '' } },
+  notify: { notify: { template: '', to: [{ item: 'primary' }] } },
   cancel: { cancel: { taskSpec: '' } },
+  effect: { effect: { op: 'label.add', target: 'primary', labels: [] } },
 };
 function add(type: unknown): void {
   if (typeof type === 'string' && skeleton[type])
@@ -93,7 +100,9 @@ function add(type: unknown): void {
 /** The fields a card shows as YAML values: those its type has beyond its own pickers. */
 const own: Record<string, string[]> = {
   dispatch: ['taskSpec', 'queue', 'inputs'],
+  notify: ['template'],
   cancel: ['taskSpec'],
+  effect: ['op', 'target', 'labels'],
 };
 const others = (c: ActionCard) =>
   c.type === 'set'
@@ -103,6 +112,11 @@ const absent = (c: ActionCard) =>
   (known.value[c.type] ?? []).filter(
     (k) => !(k in c.fields) && !(own[c.type] ?? []).includes(k),
   );
+const isLabelOp = (c: ActionCard) => /^label\./.test(String(c.fields.op));
+const labels = (c: ActionCard) =>
+  Array.isArray(c.fields.labels)
+    ? (c.fields.labels as unknown[]).map(String)
+    : [];
 
 /** A YAML card's text, written back as its action when it parses. */
 function setYaml(i: number, text: string): void {
@@ -247,6 +261,25 @@ function setYaml(i: number, text: string): void {
               edit(i, (x) => (x.fields = rowsMap($event, x.fields)))
             "
           />
+          <label
+            v-else-if="c.type === 'notify'"
+            class="flex items-center gap-1"
+          >
+            <span class="w-20 font-mono text-ccf-600 dark:text-ccf-400"
+              >template</span
+            >
+            <Select
+              :model-value="String(c.fields.template ?? '')"
+              :options="names.Template"
+              editable
+              :aria-label="`Action ${i + 1}: Template`"
+              placeholder="Template"
+              class="w-64 font-mono text-xs"
+              @update:model-value="
+                setField(i, 'template', String($event ?? ''))
+              "
+            />
+          </label>
           <div
             v-else-if="c.type === 'cancel'"
             class="flex flex-wrap items-center gap-1"
@@ -278,6 +311,63 @@ function setYaml(i: number, text: string): void {
               "
             />
           </div>
+          <template v-else-if="c.type === 'effect'">
+            <label class="flex items-center gap-1">
+              <span class="w-20 font-mono text-ccf-600 dark:text-ccf-400"
+                >op</span
+              >
+              <Select
+                :model-value="String(c.fields.op ?? '')"
+                :options="ops"
+                filter
+                :aria-label="`Action ${i + 1}: op`"
+                class="w-56 font-mono text-xs"
+                @update:model-value="setField(i, 'op', String($event ?? ''))"
+              />
+            </label>
+            <label class="flex items-center gap-1">
+              <span class="w-20 font-mono text-ccf-600 dark:text-ccf-400"
+                >target</span
+              >
+              <InputText
+                :model-value="String(c.fields.target ?? '')"
+                placeholder="primary, a ref or =CEL"
+                :aria-label="`Action ${i + 1}: target`"
+                class="font-mono text-xs"
+                @change="
+                  setField(
+                    i,
+                    'target',
+                    ($event.target as HTMLInputElement).value,
+                  )
+                "
+              />
+            </label>
+            <label v-if="isLabelOp(c)" class="flex items-center gap-1">
+              <span class="w-20 font-mono text-ccf-600 dark:text-ccf-400"
+                >labels</span
+              >
+              <InputText
+                :model-value="labels(c).join(', ')"
+                placeholder="comma-separated"
+                :aria-label="`Action ${i + 1}: labels`"
+                class="font-mono text-xs"
+                data-testid="action-labels"
+                @change="
+                  edit(
+                    i,
+                    (x) =>
+                      (x.fields.labels = (
+                        $event.target as HTMLInputElement
+                      ).value
+                        .split(',')
+                        .map((l) => l.trim())
+                        .filter(Boolean)),
+                  )
+                "
+              />
+            </label>
+          </template>
           <label
             v-for="k in others(c)"
             :key="k"
