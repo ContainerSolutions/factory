@@ -12,6 +12,8 @@ import Textarea from '@/volt/Textarea.vue';
 import DiagnosticLine from './DiagnosticLine.vue';
 import PipelineView from './PipelineView.vue';
 import RuleHelpers from './RuleHelpers.vue';
+import SelectorBuilder from './SelectorBuilder.vue';
+import { labelValues } from './builders';
 import TryDraft from './TryDraft.vue';
 import {
   diagnosticsByField,
@@ -140,6 +142,21 @@ const unknown = computed(() =>
 );
 const state = computed(() =>
   stateOf(store.ruleSets, store.pipelines, String(form.value.name ?? '')),
+);
+
+// The rule selector builder: the catalog's Rules and their labels, and the excluded rules.
+const ruleLabels = computed(() => labelValues(store.rules));
+const ruleList = computed(() =>
+  store.rules.map((r) => ({
+    name: r.metadata.name,
+    labels: r.metadata.labels,
+  })),
+);
+const excluded = computed(() =>
+  String(form.value.exclude ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean),
 );
 
 /** Adds a picked name to a list field. */
@@ -319,6 +336,17 @@ function count(n: number, noun: string): string {
             :disabled="!!yamlError"
             :data-testid="`field-${f.key}`"
             @update:model-value="setField(f, String($event ?? ''))"
+          />
+          <SelectorBuilder
+            v-else-if="f.builder === 'selector'"
+            :yaml="String(form[f.key] ?? '')"
+            :input-id="`editor-${f.key}`"
+            :disabled="!!yamlError"
+            :labels="ruleLabels"
+            :rules="ruleList"
+            :exclude="excluded"
+            :data-testid="`field-${f.key}`"
+            @update:yaml="setField(f, $event)"
           />
           <Textarea
             v-else-if="f.type === 'yaml' || f.type === 'cel'"
