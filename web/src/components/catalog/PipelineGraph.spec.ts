@@ -1,12 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
+import PrimeVue from 'primevue/config';
+import { defineComponent, h, ref } from 'vue';
+import Dialog from '@/volt/Dialog.vue';
 import type { Pipeline } from './pipeline';
 import PipelineGraph from './PipelineGraph.vue';
 import baseJSON from './testdata/ccf-base.pipeline.json';
 import bumpsJSON from './testdata/ccf-bumps.pipeline.json';
+import issueImplJSON from './testdata/ccf-issue-impl.pipeline.json';
+import { FLOOR } from './panzoom';
 
 const base = baseJSON as Pipeline;
 const bumps = bumpsJSON as Pipeline;
+const issueImpl = issueImplJSON as Pipeline;
 /** ccf-bumps with bump-fix on a shared Environment (in the live catalog, release-docs is). */
 const withEnv: Pipeline = {
   ...bumps,
@@ -201,5 +207,132 @@ describe('PipelineGraph interaction', () => {
     expect(legend(onlyApplied)).toContain(
       'events on the arrow; from a TaskSpec: completed (with outcomes) or failed',
     );
+  });
+});
+
+describe('PipelineGraph panel', () => {
+  afterEach(() => vi.restoreAllMocks());
+  /** jsdom lays nothing out: the viewport as a 1400×600 browser would size it. */
+  function sized(): void {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1400);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  }
+  const zoom = (w: ReturnType<typeof mount>) =>
+    w.get('[data-testid="pipeline-zoom"] span').text();
+
+  it('is the same height for every pipeline', () => {
+    const height = (p: Pipeline) =>
+      (
+        mount(PipelineGraph, { props: { pipeline: p } }).get(
+          '[data-testid="pipeline-viewport"]',
+        ).element as HTMLElement
+      ).style.height;
+    expect(height(bumps)).toBe('min(70vh, 720px)');
+    expect(height(issueImpl)).toBe(height(bumps));
+  });
+
+  it('opens a wide pipeline at a readable zoom, from the left; Fit still fits it', async () => {
+    sized();
+    const w = mount(PipelineGraph, { props: { pipeline: issueImpl } });
+    await w.vm.$nextTick();
+    expect(zoom(w)).toBe(`${FLOOR * 100}%`);
+    expect(
+      w.get('[data-testid="pipeline-canvas"]').attributes('transform'),
+    ).toBe(`translate(0,0) scale(${FLOOR})`);
+    await w.get('[data-testid="zoom-drawing"]').trigger('click');
+    expect(parseInt(zoom(w))).toBeLessThan(FLOOR * 100);
+  });
+
+  it('expands to the window, keeps the view, and closes on Escape', async () => {
+    const w = mount(PipelineGraph, {
+      props: { pipeline: issueImpl },
+      attachTo: document.body,
+    });
+    await w.get('[data-testid="zoom-in"]').trigger('click');
+    const before = zoom(w);
+    const expand = w.get('[data-testid="pipeline-expand"]');
+    await expand.trigger('click');
+    expect(w.find('[data-testid="pipeline-expanded"]').exists()).toBe(true);
+    expect(expand.attributes('aria-pressed')).toBe('true');
+    expect(zoom(w)).toBe(before);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="pipeline-expanded"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it('keeps the Dialog around it open when Escape closes the expanded view', async () => {
+    const open = ref(true);
+    // PrimeVue's Dialog reads the code, the graph the key.
+    const escape = () =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          bubbles: true,
+        }),
+      );
+    const Host = defineComponent(
+      () => () =>
+        h(
+          Dialog,
+          {
+            visible: open.value,
+            'onUpdate:visible': (v: boolean) => (open.value = v),
+            modal: true,
+            header: 'Edit Rule',
+          },
+          () => h(PipelineGraph, { pipeline: issueImpl }),
+        ),
+    );
+    const w = mount(Host, {
+      global: { plugins: [PrimeVue], stubs: { transition: false } },
+      attachTo: document.body,
+    });
+    await w.vm.$nextTick();
+    const expand = document.querySelector<HTMLElement>(
+      '[data-testid="pipeline-expand"]',
+    )!;
+    expand.click();
+    await w.vm.$nextTick();
+    expect(
+      document.querySelector('[data-testid="pipeline-expanded"]'),
+    ).not.toBe(null);
+    escape();
+    await w.vm.$nextTick();
+    expect(document.querySelector('[data-testid="pipeline-expanded"]')).toBe(
+      null,
+    );
+    expect(open.value).toBe(true);
+    // Not expanded, Escape is the Dialog's again.
+    escape();
+    await w.vm.$nextTick();
+    expect(open.value).toBe(false);
+    w.unmount();
+  });
+
+  it('keeps a card inside the expanded window', async () => {
+    sized();
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(200);
+    const w = mount(PipelineGraph, {
+      props: { pipeline: issueImpl },
+      attachTo: document.body,
+    });
+    await w.vm.$nextTick();
+    await w.get('[data-testid="pipeline-expand"]').trigger('click');
+    // Panned 500px down: a card at its box would start below 600 - 200.
+    const svg = w.get('[data-testid="pipeline-graph"]');
+    await svg.trigger('pointerdown', { clientX: 10, clientY: 10 });
+    await svg.trigger('pointermove', { clientX: 10, clientY: 510 });
+    await svg.trigger('pointerup');
+    const low = w.get('[data-node="provider:github"]');
+    await low.trigger('mouseenter');
+    await w.vm.$nextTick();
+    await w.vm.$nextTick();
+    const top = parseFloat(
+      (w.get('[data-testid="pipeline-card"]').element as HTMLElement).style.top,
+    );
+    expect(top).toBeLessThanOrEqual(400);
+    w.unmount();
   });
 });
