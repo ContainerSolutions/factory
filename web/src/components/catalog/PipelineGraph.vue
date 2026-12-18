@@ -245,7 +245,7 @@ const LEGEND: {
   },
   {
     text: 'events on the arrow; from a TaskSpec: completed (with outcomes) or failed',
-    shown: (d) => d.edges.some((e) => !e.back && !e.applied),
+    shown: (d) => d.edges.length > 0,
     line: { cls: 'stroke-ccf-400 dark:stroke-ccf-500' },
   },
   {

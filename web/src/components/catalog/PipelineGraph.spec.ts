@@ -191,5 +191,15 @@ describe('PipelineGraph interaction', () => {
       "to or from another RuleSet's rule",
       'applied from another RuleSet (hover: which)',
     ]);
+    // Every arrow has events on it, whatever its line: the entry shows with any arrow.
+    const onlyApplied: Pipeline = {
+      ...bumps,
+      edges: bumps.edges.filter((e) =>
+        bumps.rules.some((r) => r.from && e.to === `rule:${r.name}`),
+      ),
+    };
+    expect(legend(onlyApplied)).toContain(
+      'events on the arrow; from a TaskSpec: completed (with outcomes) or failed',
+    );
   });
 });
