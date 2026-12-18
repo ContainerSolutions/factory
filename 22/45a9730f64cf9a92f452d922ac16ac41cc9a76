@@ -1,0 +1,8 @@
+lisa-design:
+- The typed inputs come from the catalog reference (the fields one level under spec.limits, spec.harness, spec.inputs.*), so a field added in internal/apis/v1alpha1 shows up with no web change: integer/number → number box, boolean → checkbox, enum → picker, string → text, anything else (array, object, any, string | array) → YAML text.
+- Keys the reference doesn't list are key/value rows under the typed fields (the brief's "free key/value rows"); validation still reports them.
+- Every change edits the field's YAML document in place (editMap, CAT-E-11), so `limits: { maxWallClock: 90m }   # …` keeps its comment.
+- A new input is `inputN: { type: string }`; rename it in its name box.
+
+lisa-selfreview:
+Self-review: deferred - harness.allowed is one YAML line (documented).
