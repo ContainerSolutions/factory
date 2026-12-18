@@ -1,0 +1,6 @@
+lisa-design:
+- Lit = the rule whose card is open (card.key is a rule node id): every node with the same nodeOf() gets a fuchsia ring (data-testid rule-lit, class is-lit) and the edges into them a fuchsia, thicker stroke. TaskSpecs/providers keep the plain bold stroke on hover.
+- No dimming of the rest: hover didn't dim before, and the brief says dim only if it already did.
+- Copies lose the violet fill along with the ×N badge: the ring replaces both, so the legend has a text-only "hover a rule to see every place it's drawn" entry, shown when any box has copies.
+- Legend entries each carry a shown(layout) predicate; "rule" means an own, non-final rule box; "final rule" any drawn final rule (gates are never drawn).
+- ccf-base.pipeline.json testdata is `factory catalog describe --format json` of compliance-framework/factory-catalog at 33d3287 (built from F1, so '' shows).
