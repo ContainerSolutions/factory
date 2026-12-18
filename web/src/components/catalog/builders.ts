@@ -1,0 +1,370 @@
+import {
+  isMap as isYamlMap,
+  isNode,
+  isScalar,
+  isSeq,
+  parse,
+  parseDocument,
+  stringify,
+  visit,
+  type Document,
+  type Node,
+  type Pair,
+  type YAMLMap,
+  type YAMLSeq,
+} from 'yaml';
+import { unpadSeqs } from './editor';
+
+/**
+ * The structured builders' model: a YAML-block field of the editor read as rows, and rows
+ * written back as the field's YAML. A builder only takes YAML it can show whole; anything else
+ * (an unknown key, a comment-only value, a wrong shape) stays in the YAML box, with a note.
+ * A builder never loses or changes what it doesn't edit: its rows are written back through
+ * `writeValue`, which changes only the YAML nodes whose value changed, so comments, block or
+ * flow layout and multi-line strings stay as written.
+ */
+
+/** What a builder makes of a field's YAML: its rows, or why it can't show them. */
+export type Read<T> = { ok: true; value: T } | { ok: false; reason: string };
+
+/** The field's YAML as a value: undefined for an empty field, an error for bad YAML. */
+export function readYaml(
+  text: string,
+): { ok: true; value: unknown } | { ok: false; reason: string } {
+  if (!text.trim()) return { ok: true, value: undefined };
+  try {
+    return { ok: true, value: parse(text) };
+  } catch (e) {
+    return {
+      ok: false,
+      reason: `the YAML doesn't parse: ${(e as Error).message.split('\n')[0]}`,
+    };
+  }
+}
+
+const isMap = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * A value as one line of flow YAML, as the catalog writes small maps and lists:
+ * `{ matchExpressions: [{ key: pack, operator: In, values: [shared] }] }`. Empty is ''.
+ */
+export function flowYaml(value: unknown): string {
+  if (value === undefined) return '';
+  const s = stringify(value, {
+    collectionStyle: 'flow',
+    lineWidth: 0,
+  }).trimEnd();
+  return unpadSeqs(s);
+}
+
+const keyOf = (p: Pair) =>
+  isScalar(p.key) ? String(p.key.value) : String(p.key);
+const toJS = (n: unknown): unknown => (isNode(n) ? (n.toJSON() as unknown) : n);
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** A new node for v: collections in flow style, as the catalog writes them. */
+function created(doc: Document, v: unknown, was?: unknown): Node {
+  const n = doc.createNode(v, { flow: true }) as Node;
+  visit(n, {
+    Map: (_, m) => void (m.flow = true),
+    Seq: (_, q) => void (q.flow = true),
+  });
+  if (isNode(was)) {
+    n.comment = was.comment;
+    n.commentBefore = was.commentBefore;
+  }
+  return n;
+}
+
+/** Makes `node` hold `next`, changing only what differs; returns the node for its place. */
+function reconcile(doc: Document, node: unknown, next: unknown): Node {
+  const obj = isMap(next);
+  if (isScalar(node) && !obj && !Array.isArray(next)) {
+    if (node.value !== next) node.value = next;
+    return node;
+  }
+  if (isYamlMap(node) && obj) {
+    reconcileMap(doc, node, next);
+    return node;
+  }
+  if (isSeq(node) && Array.isArray(next)) {
+    reconcileSeq(doc, node, next);
+    return node;
+  }
+  return created(doc, next, node);
+}
+
+/**
+ * A map holding `next`: removed keys go, new ones are added at the end, one key renamed (one
+ * gone, one new) keeps its place; each kept key's value is reconciled.
+ */
+function reconcileMap(
+  doc: Document,
+  m: YAMLMap,
+  next: Record<string, unknown>,
+): void {
+  const keys = Object.keys(next);
+  const old = m.items.map(keyOf);
+  const gone = old.filter((k) => !keys.includes(k));
+  const added = keys.filter((k) => !old.includes(k));
+  if (gone.length === 1 && added.length === 1) {
+    const p = m.items.find((x) => keyOf(x) === gone[0])!;
+    if (isScalar(p.key)) p.key.value = added[0];
+    else p.key = doc.createNode(added[0]);
+  } else m.items = m.items.filter((p) => keys.includes(keyOf(p)));
+  for (const k of keys) {
+    const p = m.items.find((x) => keyOf(x) === k);
+    if (p) p.value = reconcile(doc, p.value, next[k]);
+    else m.items.push(doc.createPair(k, created(doc, next[k])));
+  }
+}
+
+/**
+ * A list holding `next`: an item equal to an old one is that old node (moved with its
+ * comments), an item that changed is the old node nearest its place, edited; the rest are new.
+ * A new map item of a block list is a block map with flow values (`- dispatch: { … }`).
+ */
+function reconcileSeq(doc: Document, s: YAMLSeq, next: unknown[]): void {
+  const old = s.items.map(toJS);
+  const used = new Set<number>();
+  const out: (Node | undefined)[] = next.map((v) => {
+    const j = old.findIndex((o, j) => !used.has(j) && same(o, v));
+    if (j < 0) return undefined;
+    used.add(j);
+    return s.items[j] as Node;
+  });
+  next.forEach((v, i) => {
+    if (out[i]) return;
+    const free = old
+      .map((_, j) => j)
+      .filter((j) => !used.has(j))
+      .sort((a, b) => Math.abs(a - i) - Math.abs(b - i));
+    if (free.length) {
+      used.add(free[0]!);
+      out[i] = reconcile(doc, s.items[free[0]!], v);
+      return;
+    }
+    const n = created(doc, v);
+    if (!s.flow && isYamlMap(n)) n.flow = false;
+    out[i] = n;
+  });
+  s.items = out as Node[];
+}
+
+/**
+ * A field's YAML holding `next`, changed in place: only the nodes whose value differs change,
+ * so every other node keeps its comments and layout. `undefined` (nothing left) is ''.
+ */
+export function writeValue(text: string, next: unknown): string {
+  if (next === undefined) return '';
+  const doc = parseDocument(text.trim() ? text : 'null');
+  if (doc.errors.length) return flowYaml(next);
+  doc.contents = reconcile(doc, doc.contents, next) as typeof doc.contents;
+  return asWritten(text, doc.toString({ lineWidth: 0 }));
+}
+
+/**
+ * The top-level entries of a field's text (a list's items, a map's keys), each with the
+ * comment and blank lines above it; trailing ones go with the last entry.
+ */
+function entries(text: string): string[] {
+  const out: string[][] = [];
+  let held: string[] = [];
+  for (const l of text.split('\n')) {
+    if (/^\s*(#.*)?$/.test(l)) held.push(l);
+    else if (/^\S/.test(l) || !out.length) {
+      out.push([...held, l]);
+      held = [];
+    } else {
+      out[out.length - 1]!.push(...held, l);
+      held = [];
+    }
+  }
+  if (held.length) {
+    if (out.length) out[out.length - 1]!.push(...held);
+    else out.push(held);
+  }
+  return out.map((e) => e.join('\n'));
+}
+
+const valueOf = (entry: string): unknown => {
+  try {
+    return parse(entry) as unknown;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * The yaml library's text of an edited field, with what the edit didn't touch as written: a
+ * top-level entry whose value didn't change is its text as written (a folded string keeps its
+ * line breaks, aligned values their spaces), a line only re-spaced before a comment is the line
+ * as written, and flow lists are unpadded as the catalog writes them.
+ */
+function asWritten(was: string, out: string): string {
+  const norm = (l: string) => unpadSeqs(l).replace(/\s+#/, ' #').trimEnd();
+  const lines = new Map(was.split('\n').map((l) => [norm(l), l]));
+  // A changed line's comment stays at the column it was at, when the line leaves room.
+  const commented = /^(.*?\S)\s+(#.*)$/;
+  const columns = new Map<string, number>();
+  for (const l of was.split('\n')) {
+    const m = commented.exec(l);
+    if (m) columns.set(m[2]!, l.length - m[2]!.length);
+  }
+  const rendered = out
+    .trimEnd()
+    .split('\n')
+    .map((l) => {
+      const kept = lines.get(norm(l));
+      if (kept !== undefined) return kept;
+      const line = unpadSeqs(l);
+      const m = commented.exec(line);
+      const at = m ? columns.get(m[2]!) : undefined;
+      return m && at !== undefined && m[1]!.length < at
+        ? m[1]!.padEnd(at) + m[2]
+        : line;
+    })
+    .join('\n');
+  const old = entries(was).map((e) => ({ e, v: valueOf(e) }));
+  const used = new Set<number>();
+  return entries(rendered)
+    .map((e) => {
+      const v = valueOf(e);
+      const j = old.findIndex(
+        (o, j) => !used.has(j) && v !== undefined && same(o.v, v),
+      );
+      if (j < 0) return e;
+      used.add(j);
+      return old[j]!.e;
+    })
+    .join('\n');
+}
+
+/** The keys of v that aren't in allowed. */
+const extra = (v: Record<string, unknown>, allowed: string[]) =>
+  Object.keys(v).filter((k) => !allowed.includes(k));
+
+/** The selector operators: In and NotIn take values, Exists and DoesNotExist none. */
+export const OPERATORS = ['In', 'NotIn', 'Exists', 'DoesNotExist'] as const;
+export type Operator = (typeof OPERATORS)[number];
+export const takesValues = (op: string) => op === 'In' || op === 'NotIn';
+
+export interface Expression {
+  key: string;
+  operator: Operator;
+  values: string[];
+}
+
+/** A label selector as rows: `matchLabels` pairs and `matchExpressions`. */
+export interface Selector {
+  labels: { key: string; value: string }[];
+  expressions: Expression[];
+}
+
+/** Reads a selector field's YAML as rows. */
+export function readSelector(text: string): Read<Selector> {
+  const y = readYaml(text);
+  if (!y.ok) return y;
+  const out: Selector = { labels: [], expressions: [] };
+  if (y.value === undefined || y.value === null)
+    return { ok: true, value: out };
+  if (!isMap(y.value)) return { ok: false, reason: 'not a map' };
+  const more = extra(y.value, ['matchLabels', 'matchExpressions']);
+  if (more.length) return { ok: false, reason: `it has ${more.join(', ')}` };
+  const ml = y.value.matchLabels ?? {};
+  if (!isMap(ml)) return { ok: false, reason: 'matchLabels is not a map' };
+  for (const [key, value] of Object.entries(ml)) {
+    if (
+      typeof value !== 'string' &&
+      typeof value !== 'number' &&
+      typeof value !== 'boolean'
+    )
+      return { ok: false, reason: `matchLabels.${key} is not a value` };
+    out.labels.push({ key, value: String(value) });
+  }
+  const me = y.value.matchExpressions ?? [];
+  if (!Array.isArray(me))
+    return { ok: false, reason: 'matchExpressions is not a list' };
+  for (const [i, e] of me.entries()) {
+    if (!isMap(e) || extra(e, ['key', 'operator', 'values']).length)
+      return { ok: false, reason: `matchExpressions[${i}] has other fields` };
+    const op = String(e.operator ?? '');
+    if (!(OPERATORS as readonly string[]).includes(op))
+      return {
+        ok: false,
+        reason: `matchExpressions[${i}]: unknown operator ${op || '(none)'}`,
+      };
+    const values = e.values ?? [];
+    if (!Array.isArray(values))
+      return {
+        ok: false,
+        reason: `matchExpressions[${i}].values is not a list`,
+      };
+    out.expressions.push({
+      key: String(e.key ?? ''),
+      operator: op as Operator,
+      values: values.map(String),
+    });
+  }
+  return { ok: true, value: out };
+}
+
+/**
+ * A selector's rows as the field's YAML, written over `was` in place (writeValue): rows without
+ * a key are left out; no rows is ''.
+ */
+export function selectorYaml(s: Selector, was = ''): string {
+  const labels = s.labels.filter((l) => l.key);
+  const exprs = s.expressions.filter((e) => e.key);
+  const v: Record<string, unknown> = {};
+  if (labels.length)
+    v.matchLabels = Object.fromEntries(labels.map((l) => [l.key, l.value]));
+  if (exprs.length)
+    v.matchExpressions = exprs.map((e) =>
+      takesValues(e.operator)
+        ? { key: e.key, operator: e.operator, values: e.values }
+        : { key: e.key, operator: e.operator },
+    );
+  return Object.keys(v).length ? writeValue(was, v) : '';
+}
+
+/** Whether labels satisfy the selector, as the catalog reads it (Kubernetes semantics). */
+export function matches(
+  s: Selector,
+  labels: Record<string, string> = {},
+): boolean {
+  return (
+    s.labels.every((l) => !l.key || labels[l.key] === l.value) &&
+    s.expressions.every((e) => {
+      if (!e.key) return true;
+      const has = e.key in labels;
+      switch (e.operator) {
+        case 'In':
+          return has && e.values.includes(labels[e.key]!);
+        case 'NotIn':
+          return !has || !e.values.includes(labels[e.key]!);
+        case 'Exists':
+          return has;
+        default:
+          return !has;
+      }
+    })
+  );
+}
+
+/** The label keys of objects, each with the values it takes, sorted. */
+export function labelValues(
+  objects: readonly { metadata: { labels?: Record<string, string> } }[],
+): Record<string, string[]> {
+  const out: Record<string, Set<string>> = {};
+  for (const o of objects)
+    for (const [k, v] of Object.entries(o.metadata.labels ?? {}))
+      (out[k] ??= new Set()).add(v);
+  return Object.fromEntries(
+    Object.keys(out)
+      .sort()
+      .map((k) => [k, [...out[k]!].sort()]),
+  );
+}
