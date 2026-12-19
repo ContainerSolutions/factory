@@ -1,0 +1,9 @@
+lisa-design:
+- Heat is one hue (violet) at varying opacity: heatOpacity(rank) = 1 → 0.3 over the RECENT=5 latest steps, 0.18 for older. Violet clashes with none of the graph's meanings (amber loops/finals, sky TaskSpecs, fuchsia hover, blue/red/green/grey task states). Dark mode uses violet-300/400 strokes on the same opacities.
+- Untaken edges step back to ccf-300 only when an overlay is present; taken edges are drawn last (latest on top) with a violet arrowhead.
+- TaskSpec state recolours the box (blue/red/emerald/grey) and writes the state over it (like a rule's phase); active also gets a pulsing ring, motion-safe only.
+- Without the overlay prop the rendered HTML is byte-identical to before (a spec compares it).
+- The TaskSpec card's runs are RouterLinks to the Run page; a rule's card is the catalog's, unchanged.
+
+lisa-design:
+- With an overlay the graph opens moved left just enough (panzoom.reveal) to show where the item is: its active TaskSpec, else the rightmost box of its latest step. Moving the slider doesn't re-open it (the drawing is the same), so the reader's pan is kept.
