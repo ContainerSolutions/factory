@@ -1,0 +1,2 @@
+lisa-design:
+- The Run page's breadcrumb comes from its task (GET /tasks/{id}, already loaded for "why it waits"): the work item's Pipeline tab with pipeline=<provenance.ruleSet>; no ruleSet → the Pipeline tab's default pick; no task (still loading, failed, or no work item) → the Board, as before.

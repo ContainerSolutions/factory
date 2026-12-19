@@ -1,0 +1,2 @@
+lisa-design:
+- Removed: WorkItemGraph.vue, graphLayout.ts, the workitem panZoom.ts, their specs, and graph.ts's withoutIdle (only the Graph tab hid idle events). graph.ts stays: the Timeline (graphOf, GraphAction/GraphEvent) and agentTasks/pipelineOverlay (IN_FLIGHT) use it. The catalog's own panzoom.ts is untouched.
