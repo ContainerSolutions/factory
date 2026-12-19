@@ -29,8 +29,9 @@ const UnknownEvent = "event"
 // NoOutcome counts a done task whose latest run gave no outcome.
 const NoOutcome = "none"
 
-// Input is what the store holds, and the window to look at: [Now-Window, Now]. Events may be
-// left out and added later (Index.AddEvents), only those Index.EventIDs names.
+// Input is what the store holds, and the window to look at: [Now-Window, Now]. Runs and events
+// may be left out and added later (Index.AddRuns, Index.AddEvents): only those of the tasks
+// Index.RunTasks names and the events Index.EventIDs names.
 type Input struct {
 	Now    time.Time
 	Window time.Duration
@@ -140,8 +141,16 @@ func NewIndex(in Input) *Index {
 			return cmp.Or(a.Metadata.CreatedAt.Compare(b.Metadata.CreatedAt), cmp.Compare(a.Metadata.ID, b.Metadata.ID))
 		})
 	}
-	for i := range in.Runs {
-		r := &in.Runs[i]
+	x.AddRuns(in.Runs)
+	x.AddEvents(in.Events)
+	return x
+}
+
+// AddRuns adds runs to look up (a task's end and its latest run's outcome): those of the tasks
+// RunTasks names.
+func (x *Index) AddRuns(runs []v1alpha1.Run) {
+	for i := range runs {
+		r := &runs[i]
 		if r.Status != nil && r.Status.EndedAt.After(x.ends[r.Spec.Task]) {
 			x.ends[r.Spec.Task] = r.Status.EndedAt
 		}
@@ -149,8 +158,28 @@ func NewIndex(in Input) *Index {
 			x.latest[r.Spec.Task] = r
 		}
 	}
-	x.AddEvents(in.Events)
-	return x
+}
+
+// RunTasks are the tasks whose runs Count and Summarize read for p, sorted: each item's latest
+// task, and its latest task of each TaskSpec, once they are over. The server lists just their
+// runs (a run carries its progress buffer: listing them all is the request's biggest cost).
+func (x *Index) RunTasks(p Pipeline) []string {
+	ids := map[string]bool{}
+	for _, on := range x.items(p) {
+		latest := map[string]*v1alpha1.Task{}
+		for _, t := range on.tasks { // oldest first: the last one wins
+			latest[t.Spec.TaskSpec.Name] = t
+		}
+		if n := len(on.tasks); n > 0 {
+			latest[""] = on.tasks[n-1]
+		}
+		for _, t := range latest {
+			if !inFlight(t) {
+				ids[t.Metadata.ID] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(ids))
 }
 
 // AddEvents adds events to look up (their type, and a run's TaskSpec): those EventIDs names.

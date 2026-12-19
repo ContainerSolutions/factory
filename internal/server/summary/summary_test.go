@@ -237,6 +237,31 @@ func TestEventIDs(t *testing.T) {
 	}
 }
 
+func TestRunTasks(t *testing.T) {
+	in := bumpsFixture()
+	// The latest task of each item and TaskSpec once over: not #412's failed first bump-fix
+	// (redispatched), nor the running or queued ones.
+	want := []string{"t3", "t5", "t6", "t7"}
+	x := NewIndex(in)
+	if got := x.RunTasks(bumpsPipeline); !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	// With only those runs, added later, the summary is the same.
+	wantJSON := mustJSON(t, x.Summarize(bumpsPipeline, 50))
+	var runs []v1alpha1.Run
+	for _, r := range in.Runs {
+		if slices.Contains(want, r.Spec.Task) {
+			runs = append(runs, r)
+		}
+	}
+	in.Runs = nil
+	y := NewIndex(in)
+	y.AddRuns(runs)
+	if got := mustJSON(t, y.Summarize(bumpsPipeline, 50)); got != wantJSON {
+		t.Errorf("with AddRuns:\n%s\nwant\n%s", got, wantJSON)
+	}
+}
+
 func TestSummarizeEventsLimit(t *testing.T) {
 	s := NewIndex(bumpsFixture()).Summarize(bumpsPipeline, 3)
 	if len(s.Events) != 3 || s.MoreEvents != 7 {
