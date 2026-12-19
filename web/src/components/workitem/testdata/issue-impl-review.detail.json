@@ -1,0 +1,545 @@
+{
+  "workItem": {
+    "kind": "WorkItem",
+    "metadata": {
+      "name": "wi_01JFB1MPLDOCS120000000000000",
+      "resourceVersion": "1204",
+      "createdAt": "2026-12-18T10:00:01Z"
+    },
+    "spec": {
+      "links": [
+        {
+          "provider": "github-public",
+          "ref": "compliance-framework/docs#120",
+          "kind": "issue",
+          "primary": true
+        },
+        {
+          "provider": "github-public",
+          "ref": "compliance-framework/docs#121",
+          "kind": "pr"
+        }
+      ]
+    },
+    "status": {
+      "state": {
+        "plan": [
+          {
+            "issue": 120,
+            "title": "Document the OSCAL import --profile flag"
+          }
+        ],
+        "stackNext": 0,
+        "stackTotal": 1,
+        "review": "running",
+        "round": 1,
+        "checksFixes": 0,
+        "conflictFixes": 0,
+        "stackPR": "compliance-framework/docs#121",
+        "stackBranch": "fx/docs-120-profile-flag"
+      },
+      "decisions": [
+        {
+          "at": "2026-12-18T10:00:01Z",
+          "event": "github-public/gh-docs-120-opened",
+          "ruleSet": "ccf-issue-impl",
+          "rule": "plan-member-issues",
+          "fired": true,
+          "rails": [
+            {
+              "rail": "run-cap",
+              "verdict": "allowed"
+            }
+          ],
+          "actions": ["dispatch plan-issue → impl", "set plan"]
+        },
+        {
+          "at": "2026-12-18T10:09:01Z",
+          "event": "factory/run-completed-plan-issue-120",
+          "ruleSet": "ccf-base",
+          "rule": "forget-needs-human-escalation",
+          "fired": true,
+          "rails": [
+            {
+              "rail": "run-cap",
+              "verdict": "allowed"
+            }
+          ],
+          "actions": ["set escalatedSpec"]
+        },
+        {
+          "at": "2026-12-18T10:09:01Z",
+          "event": "factory/run-completed-plan-issue-120",
+          "ruleSet": "ccf-issue-impl",
+          "rule": "build-single",
+          "fired": true,
+          "rails": [
+            {
+              "rail": "run-cap",
+              "verdict": "allowed"
+            }
+          ],
+          "actions": ["set plan", "dispatch implement → impl"]
+        },
+        {
+          "at": "2026-12-18T10:09:01Z",
+          "event": "factory/run-completed-plan-issue-120",
+          "ruleSet": "ccf-issue-impl",
+          "rule": "build-stack-start",
+          "fired": false,
+          "reason": "where is false"
+        },
+        {
+          "at": "2026-12-18T10:42:01Z",
+          "event": "factory/run-completed-implement-120",
+          "ruleSet": "ccf-base",
+          "rule": "forget-needs-human-escalation",
+          "fired": true,
+          "rails": [
+            {
+              "rail": "run-cap",
+              "verdict": "allowed"
+            }
+          ],
+          "actions": ["set escalatedSpec"]
+        },
+        {
+          "at": "2026-12-18T10:42:01Z",
+          "event": "factory/run-completed-implement-120",
+          "ruleSet": "ccf-issue-impl",
+          "rule": "review-impl-pr",
+          "fired": true,
+          "rails": [
+            {
+              "rail": "run-cap",
+              "verdict": "allowed"
+            }
+          ],
+          "actions": ["set checksFixes", "dispatch review → impl"]
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "kind": "Event",
+      "id": "github-public/gh-docs-120-opened",
+      "source": "github-public",
+      "type": "issue.opened",
+      "subject": "compliance-framework/docs#120",
+      "time": "2026-12-18T10:00:00Z",
+      "data": {
+        "provider": "github-public",
+        "actor": {
+          "id": "github-public:gusfcarvalho",
+          "tier": "maintainer"
+        },
+        "object": {
+          "provider": "github-public",
+          "kind": "issue",
+          "ref": "compliance-framework/docs#120"
+        },
+        "repo": "compliance-framework/docs",
+        "facts": {
+          "title": "Document the OSCAL import --profile flag",
+          "labels": []
+        }
+      }
+    },
+    {
+      "kind": "Event",
+      "id": "factory/run-completed-plan-issue-120",
+      "source": "factory",
+      "type": "factory.run.completed",
+      "subject": "run_01JFB1RPPLANISSUE000000000A",
+      "time": "2026-12-18T10:09:00Z",
+      "data": {
+        "provider": "factory",
+        "object": {
+          "provider": "github-public",
+          "kind": "issue",
+          "ref": "compliance-framework/docs#120"
+        },
+        "facts": {
+          "run": {
+            "id": "run_01JFB1RPPLANISSUE000000000A",
+            "spec": "plan-issue",
+            "outcome": "single",
+            "status": "done"
+          }
+        }
+      }
+    },
+    {
+      "kind": "Event",
+      "id": "github-public/gh-docs-121-opened",
+      "source": "github-public",
+      "type": "pr.opened",
+      "subject": "compliance-framework/docs#121",
+      "time": "2026-12-18T10:41:30Z",
+      "data": {
+        "provider": "github-public",
+        "actor": {
+          "id": "github-public:ccf-factory[bot]",
+          "tier": "bot"
+        },
+        "object": {
+          "provider": "github-public",
+          "kind": "pr",
+          "ref": "compliance-framework/docs#121"
+        },
+        "repo": "compliance-framework/docs",
+        "facts": {
+          "title": "docs: the OSCAL import --profile flag"
+        }
+      }
+    },
+    {
+      "kind": "Event",
+      "id": "factory/run-completed-implement-120",
+      "source": "factory",
+      "type": "factory.run.completed",
+      "subject": "run_01JFB1RIIMPLEMENT0000000000A",
+      "time": "2026-12-18T10:42:00Z",
+      "data": {
+        "provider": "factory",
+        "object": {
+          "provider": "github-public",
+          "kind": "issue",
+          "ref": "compliance-framework/docs#120"
+        },
+        "facts": {
+          "run": {
+            "id": "run_01JFB1RIIMPLEMENT0000000000A",
+            "spec": "implement",
+            "outcome": "pr-opened",
+            "status": "done"
+          }
+        }
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "kind": "Task",
+      "metadata": {
+        "id": "tsk_01JFB1TPPLANISSUE000000000A",
+        "workItem": "wi_01JFB1MPLDOCS120000000000000",
+        "provenance": {
+          "event": "github-public/gh-docs-120-opened",
+          "ruleSet": "ccf-issue-impl",
+          "rule": "plan-member-issues",
+          "catalogSHA": "33d3287e1b6c4a0f9d2e8c7b5a4f3e2d1c0b9a87"
+        },
+        "resourceVersion": "1",
+        "createdAt": "2026-12-18T10:00:01Z"
+      },
+      "spec": {
+        "taskSpec": {
+          "name": "plan-issue",
+          "digest": "sha256:9c1e4b7a2d3f5e60"
+        },
+        "queue": "impl",
+        "pool": "local",
+        "provider": "github-public",
+        "target": {
+          "provider": "github-public",
+          "repo": "compliance-framework/docs"
+        },
+        "inputs": {
+          "issue": "compliance-framework/docs#120",
+          "repoKind": "docs"
+        },
+        "harness": {
+          "request": {
+            "name": "claude-code"
+          },
+          "resolved": {
+            "name": "claude-code",
+            "version": "2.1.0",
+            "auth": "subscription"
+          }
+        },
+        "prompt": {
+          "ref": "api://tasks/tsk_01JFB1TPPLANISSUE000000000A/prompt",
+          "digest": "sha256:5d41402abc4b2a76"
+        },
+        "context": [],
+        "credentials": {
+          "git": {
+            "provider": "github-public",
+            "identity": "author",
+            "repo": "compliance-framework/docs",
+            "permissions": {
+              "contents": "write",
+              "pull_requests": "write"
+            },
+            "ttl": "30m"
+          },
+          "llm": "agent-local"
+        },
+        "effects": {
+          "allow": ["comment", "push"]
+        },
+        "limits": {
+          "maxTurns": 80,
+          "maxWallClock": "45m"
+        },
+        "output": {
+          "schema": "schemas/results/plan-issue.json",
+          "outcomes": ["single", "decomposed", "needs-info"]
+        }
+      },
+      "status": {
+        "phase": "Succeeded",
+        "agent": "agt_gusfcarvalho-mbp-01",
+        "attempts": 1
+      }
+    },
+    {
+      "kind": "Task",
+      "metadata": {
+        "id": "tsk_01JFB1TIIMPLEMENT0000000000A",
+        "workItem": "wi_01JFB1MPLDOCS120000000000000",
+        "provenance": {
+          "event": "factory/run-completed-plan-issue-120",
+          "ruleSet": "ccf-issue-impl",
+          "rule": "build-single",
+          "catalogSHA": "33d3287e1b6c4a0f9d2e8c7b5a4f3e2d1c0b9a87"
+        },
+        "resourceVersion": "1",
+        "createdAt": "2026-12-18T10:09:01Z"
+      },
+      "spec": {
+        "taskSpec": {
+          "name": "implement",
+          "digest": "sha256:9c1e4b7a2d3f5e60"
+        },
+        "queue": "impl",
+        "pool": "local",
+        "provider": "github-public",
+        "target": {
+          "provider": "github-public",
+          "repo": "compliance-framework/docs"
+        },
+        "inputs": {
+          "issue": "compliance-framework/docs#120",
+          "base": "main",
+          "mode": "new",
+          "repoKind": "docs",
+          "target": "pr"
+        },
+        "harness": {
+          "request": {
+            "name": "codex"
+          },
+          "resolved": {
+            "name": "codex",
+            "version": "0.177.4",
+            "auth": "subscription"
+          }
+        },
+        "prompt": {
+          "ref": "api://tasks/tsk_01JFB1TIIMPLEMENT0000000000A/prompt",
+          "digest": "sha256:5d41402abc4b2a76"
+        },
+        "context": [],
+        "credentials": {
+          "git": {
+            "provider": "github-public",
+            "identity": "author",
+            "repo": "compliance-framework/docs",
+            "permissions": {
+              "contents": "write",
+              "pull_requests": "write"
+            },
+            "ttl": "30m"
+          },
+          "llm": "agent-local"
+        },
+        "effects": {
+          "allow": ["comment", "push"]
+        },
+        "limits": {
+          "maxTurns": 80,
+          "maxWallClock": "45m"
+        },
+        "output": {
+          "schema": "schemas/results/implement.json",
+          "outcomes": ["pr-opened", "pr-updated", "blocked", "needs-info"]
+        }
+      },
+      "status": {
+        "phase": "Succeeded",
+        "agent": "agt_gusfcarvalho-mbp-01",
+        "attempts": 1
+      }
+    },
+    {
+      "kind": "Task",
+      "metadata": {
+        "id": "tsk_01JFB1TVREVIEW00000000000A",
+        "workItem": "wi_01JFB1MPLDOCS120000000000000",
+        "provenance": {
+          "event": "factory/run-completed-implement-120",
+          "ruleSet": "ccf-issue-impl",
+          "rule": "review-impl-pr",
+          "catalogSHA": "33d3287e1b6c4a0f9d2e8c7b5a4f3e2d1c0b9a87"
+        },
+        "resourceVersion": "1",
+        "createdAt": "2026-12-18T10:42:01Z"
+      },
+      "spec": {
+        "taskSpec": {
+          "name": "review",
+          "digest": "sha256:9c1e4b7a2d3f5e60"
+        },
+        "queue": "impl",
+        "pool": "local",
+        "provider": "github-public",
+        "target": {
+          "provider": "github-public",
+          "repo": "compliance-framework/docs"
+        },
+        "inputs": {
+          "pr": "compliance-framework/docs#121",
+          "repoKind": "docs",
+          "target": "pr"
+        },
+        "harness": {
+          "request": {
+            "name": "claude-code"
+          },
+          "resolved": {
+            "name": "claude-code",
+            "version": "2.1.0",
+            "auth": "subscription"
+          }
+        },
+        "prompt": {
+          "ref": "api://tasks/tsk_01JFB1TVREVIEW00000000000A/prompt",
+          "digest": "sha256:5d41402abc4b2a76"
+        },
+        "context": [],
+        "credentials": {
+          "git": {
+            "provider": "github-public",
+            "identity": "author",
+            "repo": "compliance-framework/docs",
+            "permissions": {
+              "contents": "write",
+              "pull_requests": "write"
+            },
+            "ttl": "30m"
+          },
+          "llm": "agent-local"
+        },
+        "effects": {
+          "allow": ["comment", "push"]
+        },
+        "limits": {
+          "maxTurns": 80,
+          "maxWallClock": "45m"
+        },
+        "output": {
+          "schema": "schemas/results/review.json",
+          "outcomes": ["approved", "changes-requested", "needs-human"]
+        }
+      },
+      "status": {
+        "phase": "Running",
+        "agent": "agt_gusfcarvalho-mbp-01",
+        "attempts": 1,
+        "leaseExpiresAt": "2026-12-18T10:47:30Z"
+      }
+    }
+  ],
+  "runs": [
+    {
+      "kind": "Run",
+      "metadata": {
+        "name": "run_01JFB1RPPLANISSUE000000000A",
+        "createdAt": "2026-12-18T10:00:30Z"
+      },
+      "spec": {
+        "task": "tsk_01JFB1TPPLANISSUE000000000A",
+        "attempt": 1,
+        "agent": "agt_gusfcarvalho-mbp-01",
+        "owner": "github-public:gusfcarvalho"
+      },
+      "status": {
+        "startedAt": "2026-12-18T10:00:30Z",
+        "endedAt": "2026-12-18T10:08:55Z",
+        "end": "completed",
+        "progress": [
+          {
+            "at": "2026-12-18T10:00:30Z",
+            "kind": "phase",
+            "message": "workspace ready"
+          }
+        ],
+        "result": {
+          "task": "tsk_01JFB1TPPLANISSUE000000000A",
+          "status": "done",
+          "outcome": "single",
+          "summary": "One PR: add the --profile flag to docs/oscal/import.md."
+        }
+      }
+    },
+    {
+      "kind": "Run",
+      "metadata": {
+        "name": "run_01JFB1RIIMPLEMENT0000000000A",
+        "createdAt": "2026-12-18T10:09:30Z"
+      },
+      "spec": {
+        "task": "tsk_01JFB1TIIMPLEMENT0000000000A",
+        "attempt": 1,
+        "agent": "agt_gusfcarvalho-mbp-01",
+        "owner": "github-public:gusfcarvalho"
+      },
+      "status": {
+        "startedAt": "2026-12-18T10:09:30Z",
+        "endedAt": "2026-12-18T10:41:50Z",
+        "end": "completed",
+        "progress": [
+          {
+            "at": "2026-12-18T10:09:30Z",
+            "kind": "phase",
+            "message": "workspace ready"
+          }
+        ],
+        "result": {
+          "task": "tsk_01JFB1TIIMPLEMENT0000000000A",
+          "status": "done",
+          "outcome": "pr-opened",
+          "summary": "Opened compliance-framework/docs#121."
+        }
+      }
+    },
+    {
+      "kind": "Run",
+      "metadata": {
+        "name": "run_01JFB1RVREVIEW00000000000A",
+        "createdAt": "2026-12-18T10:42:40Z"
+      },
+      "spec": {
+        "task": "tsk_01JFB1TVREVIEW00000000000A",
+        "attempt": 1,
+        "agent": "agt_gusfcarvalho-mbp-01",
+        "owner": "github-public:gusfcarvalho"
+      },
+      "status": {
+        "startedAt": "2026-12-18T10:42:40Z",
+        "progress": [
+          {
+            "at": "2026-12-18T10:42:40Z",
+            "kind": "phase",
+            "message": "workspace ready"
+          }
+        ]
+      }
+    }
+  ],
+  "effects": []
+}

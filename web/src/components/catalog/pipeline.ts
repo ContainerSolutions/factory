@@ -50,6 +50,51 @@ export interface PlacedEdge {
   applied: boolean;
 }
 
+/** An edge's key, by the ids of its drawn ends: `rule:a -> taskspec:b`. */
+export function edgeKey(e: { from: string; to: string }): string {
+  return `${e.from} -> ${e.to}`;
+}
+
+/**
+ * What a TaskSpec's latest task is doing: `active` (pending, queued or running), or how it
+ * ended. `label` says it in a word (running, pending, failed, …); `outcome` is a completed run's.
+ */
+export interface TaskSpecState {
+  state: 'active' | 'completed' | 'failed' | 'cancelled';
+  label: string;
+  outcome?: string;
+  /** Its runs, newest first: for the TaskSpec's hover card, each linking to its Run page. */
+  runs: OverlayRun[];
+}
+
+/** One run of a TaskSpec on a work item, as its hover card lists it. */
+export interface OverlayRun {
+  name: string;
+  attempt: number;
+  startedAt?: string;
+  /** completed, failed, cancelled, abandoned, lost, or running. */
+  status: string;
+  outcome?: string;
+  /** How long it ran, in milliseconds; none while it runs. */
+  durationMs?: number;
+}
+
+/**
+ * A work item's history laid on a pipeline's drawing. A heat is a recency rank: 0 for the latest
+ * event that touched the pipeline, up to RECENT - 1, and RECENT for anything older. Keys are
+ * drawn node ids (a copied rule's box is `rule:x@taskspec:t`), edgeKey()s and gate names;
+ * what isn't there was never taken.
+ */
+export interface GraphOverlay {
+  nodes: Record<string, number>;
+  edges: Record<string, number>;
+  gates: Record<string, number>;
+  taskSpecs: Record<string, TaskSpecState>;
+}
+
+/** How many of the latest events the overlay grades; older ones share the faintest shade. */
+export const RECENT = 5;
+
 export interface Layout {
   nodes: PlacedNode[];
   edges: PlacedEdge[];
@@ -72,7 +117,7 @@ export function parseNode(id: string): [NodeKind, string] {
 }
 
 /** A rule's box drawn after one TaskSpec, for a rule that reacts to any run. */
-function copyId(rule: string, taskSpec: string): string {
+export function copyId(rule: string, taskSpec: string): string {
   return `${rule}@${taskSpec}`;
 }
 
@@ -119,7 +164,7 @@ export function arrowText(e: Edge, max = 30): string {
  * TaskSpec) becomes one box after each TaskSpec it has an outcome edge from; its other edges
  * in go to the first box and its edges out leave every box. The rest are as listed.
  */
-function drawnEdges(p: Pipeline): Edge[] {
+export function drawnEdges(p: Pipeline): Edge[] {
   const copied = new Map<string, string[]>();
   for (const e of p.edges)
     if (e.kind === 'outcome' && e.anyRun) copied.set(e.to, []);

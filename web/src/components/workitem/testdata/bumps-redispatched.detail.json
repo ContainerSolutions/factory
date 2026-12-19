@@ -1,0 +1,473 @@
+{
+  "workItem": {
+    "kind": "WorkItem",
+    "metadata": {
+      "name": "wi_01JFB0MPS0AGENT412000000000",
+      "resourceVersion": "912",
+      "createdAt": "2026-12-18T08:00:01Z"
+    },
+    "spec": {
+      "links": [
+        {
+          "provider": "github-public",
+          "ref": "compliance-framework/agent#412",
+          "kind": "pr",
+          "primary": true
+        }
+      ]
+    },
+    "status": {
+      "state": {
+        "bot": true,
+        "bump": "running",
+        "escalatedSpec": "bump-fix",
+        "escalatedTask": "tsk_01JFB0T1BUMPFIX0000000000A",
+        "resumed": false
+      },
+      "counters": {
+        "bump-fix": 2
+      },
+      "decisions": [
+        {
+          "at": "2026-12-18T08:00:01Z",
+          "event": "github-public/gh-agent-412-opened",
+          "ruleSet": "ccf-bumps",
+          "rule": "record-bot-pr",
+          "fired": true,
+          "rails": [
+            {
+              "rail": "run-cap",
+              "verdict": "allowed"
+            }
+          ],
+          "actions": ["set bot"]
+        },
+        {
+          "at": "2026-12-18T08:00:01Z",
+          "event": "github-public/gh-agent-412-opened",
+          "ruleSet": "ccf-bumps",
+          "rule": "redo-after-bot-push",
+          "fired": false,
+          "reason": "where is false"
+        },
+        {
+          "at": "2026-12-18T08:12:01Z",
+          "event": "github-public/gh-agent-412-checks-1",
+          "ruleSet": "ccf-bumps",
+          "rule": "fix-failing-bump",
+          "fired": true,
+          "rails": [
+            {
+              "rail": "run-cap",
+              "verdict": "allowed"
+            }
+          ],
+          "actions": ["dispatch bump-fix → bumps", "set bump"]
+        },
+        {
+          "at": "2026-12-18T08:31:01Z",
+          "event": "factory/run-failed-bump-fix-412-1",
+          "ruleSet": "ccf-bumps",
+          "rule": "record-bump",
+          "fired": true,
+          "rails": [
+            {
+              "rail": "run-cap",
+              "verdict": "allowed"
+            }
+          ],
+          "actions": ["set bump"]
+        },
+        {
+          "at": "2026-12-18T08:31:01Z",
+          "event": "factory/run-failed-bump-fix-412-1",
+          "ruleSet": "ccf-bumps",
+          "rule": "unhold-automerge-after-failed-run",
+          "fired": true,
+          "rails": [
+            {
+              "rail": "run-cap",
+              "verdict": "allowed"
+            }
+          ],
+          "actions": ["effect label.remove"]
+        },
+        {
+          "at": "2026-12-18T08:31:01Z",
+          "event": "factory/run-failed-bump-fix-412-1",
+          "ruleSet": "ccf-base",
+          "rule": "escalate-needs-human",
+          "fired": true,
+          "rails": [
+            {
+              "rail": "run-cap",
+              "verdict": "allowed"
+            }
+          ],
+          "actions": [
+            "effect label.add",
+            "notify needs-human",
+            "set escalatedSpec"
+          ]
+        },
+        {
+          "at": "2026-12-18T08:31:05Z",
+          "event": "github-public/gh-agent-412-labeled-needs-human",
+          "ruleSet": "ccf-bumps",
+          "rule": "record-bot-pr",
+          "fired": true,
+          "rails": [
+            {
+              "rail": "run-cap",
+              "verdict": "allowed"
+            }
+          ],
+          "actions": ["set bot"]
+        },
+        {
+          "at": "2026-12-18T08:31:05Z",
+          "event": "github-public/gh-agent-412-labeled-needs-human",
+          "ruleSet": "ccf-bumps",
+          "rule": "assess-needs-human",
+          "fired": false,
+          "reason": "where is false"
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "kind": "Event",
+      "id": "github-public/gh-agent-412-opened",
+      "source": "github-public",
+      "type": "pr.opened",
+      "subject": "compliance-framework/agent#412",
+      "time": "2026-12-18T08:00:00Z",
+      "data": {
+        "provider": "github-public",
+        "actor": {
+          "id": "github-public:dependabot[bot]",
+          "tier": "bot"
+        },
+        "object": {
+          "provider": "github-public",
+          "kind": "pr",
+          "ref": "compliance-framework/agent#412"
+        },
+        "repo": "compliance-framework/agent",
+        "facts": {
+          "title": "chore(deps): bump golang.org/x/net from 0.38.0 to 0.41.0",
+          "labels": ["dependencies"]
+        }
+      }
+    },
+    {
+      "kind": "Event",
+      "id": "github-public/gh-agent-412-checks-1",
+      "source": "github-public",
+      "type": "pr.checks.completed",
+      "subject": "compliance-framework/agent#412",
+      "time": "2026-12-18T08:12:00Z",
+      "data": {
+        "provider": "github-public",
+        "actor": {
+          "id": "github-public:github-actions[bot]",
+          "tier": "bot"
+        },
+        "object": {
+          "provider": "github-public",
+          "kind": "pr",
+          "ref": "compliance-framework/agent#412"
+        },
+        "repo": "compliance-framework/agent",
+        "facts": {
+          "conclusion": "failure",
+          "check": "build"
+        }
+      }
+    },
+    {
+      "kind": "Event",
+      "id": "factory/run-failed-bump-fix-412-1",
+      "source": "factory",
+      "type": "factory.run.failed",
+      "subject": "run_01JFB0R1BUMPFIX0000000000A",
+      "time": "2026-12-18T08:31:00Z",
+      "data": {
+        "provider": "factory",
+        "object": {
+          "provider": "github-public",
+          "kind": "pr",
+          "ref": "compliance-framework/agent#412"
+        },
+        "facts": {
+          "run": {
+            "id": "run_01JFB0R1BUMPFIX0000000000A",
+            "spec": "bump-fix",
+            "status": "failed"
+          }
+        }
+      }
+    },
+    {
+      "kind": "Event",
+      "id": "github-public/gh-agent-412-labeled-needs-human",
+      "source": "github-public",
+      "type": "pr.labeled",
+      "subject": "compliance-framework/agent#412",
+      "time": "2026-12-18T08:31:04Z",
+      "data": {
+        "provider": "github-public",
+        "actor": {
+          "id": "github-public:ccf-factory[bot]",
+          "tier": "bot"
+        },
+        "object": {
+          "provider": "github-public",
+          "kind": "pr",
+          "ref": "compliance-framework/agent#412"
+        },
+        "repo": "compliance-framework/agent",
+        "facts": {
+          "label": "needs-human"
+        }
+      }
+    },
+    {
+      "kind": "Event",
+      "id": "factory/command-redispatch-tsk_01JFB0T1BUMPFIX0000000000A-1",
+      "source": "factory",
+      "type": "factory.command.redispatch",
+      "subject": "compliance-framework/agent#412",
+      "time": "2026-12-18T09:40:00Z",
+      "data": {
+        "provider": "factory",
+        "actor": {
+          "id": "github-public:gusfcarvalho",
+          "tier": "maintainer"
+        },
+        "object": {
+          "provider": "github-public",
+          "kind": "pr",
+          "ref": "compliance-framework/agent#412"
+        },
+        "facts": {
+          "type": "redispatch",
+          "task": "tsk_01JFB0T1BUMPFIX0000000000A",
+          "newTask": "tsk_7d1c0e5a9b2f4c6d8e10"
+        }
+      }
+    }
+  ],
+  "tasks": [
+    {
+      "kind": "Task",
+      "metadata": {
+        "id": "tsk_01JFB0T1BUMPFIX0000000000A",
+        "workItem": "wi_01JFB0MPS0AGENT412000000000",
+        "provenance": {
+          "event": "github-public/gh-agent-412-checks-1",
+          "ruleSet": "ccf-bumps",
+          "rule": "fix-failing-bump",
+          "catalogSHA": "33d3287e1b6c4a0f9d2e8c7b5a4f3e2d1c0b9a87"
+        },
+        "resourceVersion": "1",
+        "createdAt": "2026-12-18T08:12:01Z"
+      },
+      "spec": {
+        "taskSpec": {
+          "name": "bump-fix",
+          "digest": "sha256:9c1e4b7a2d3f5e60"
+        },
+        "queue": "bumps",
+        "pool": "local",
+        "provider": "github-public",
+        "target": {
+          "provider": "github-public",
+          "repo": "compliance-framework/agent"
+        },
+        "inputs": {
+          "mode": "fix",
+          "pr": "compliance-framework/agent#412"
+        },
+        "harness": {
+          "request": {
+            "name": "codex"
+          },
+          "resolved": {
+            "name": "codex",
+            "version": "0.177.4",
+            "auth": "subscription"
+          }
+        },
+        "prompt": {
+          "ref": "api://tasks/tsk_01JFB0T1BUMPFIX0000000000A/prompt",
+          "digest": "sha256:5d41402abc4b2a76"
+        },
+        "context": [],
+        "credentials": {
+          "git": {
+            "provider": "github-public",
+            "identity": "author",
+            "repo": "compliance-framework/agent",
+            "permissions": {
+              "contents": "write",
+              "pull_requests": "write"
+            },
+            "ttl": "30m"
+          },
+          "llm": "agent-local"
+        },
+        "effects": {
+          "allow": ["comment", "push"]
+        },
+        "limits": {
+          "maxTurns": 80,
+          "maxWallClock": "45m"
+        },
+        "output": {
+          "schema": "schemas/results/bump-fix.json",
+          "outcomes": ["fixed", "no-impact", "rerun", "blocked", "needs-human"]
+        }
+      },
+      "status": {
+        "phase": "Failed",
+        "agent": "agt_gusfcarvalho-mbp-01",
+        "attempts": 1
+      }
+    },
+    {
+      "kind": "Task",
+      "metadata": {
+        "id": "tsk_7d1c0e5a9b2f4c6d8e10",
+        "workItem": "wi_01JFB0MPS0AGENT412000000000",
+        "provenance": {
+          "event": "factory/command-redispatch-tsk_01JFB0T1BUMPFIX0000000000A-1",
+          "ruleSet": "ccf-bumps",
+          "rule": "fix-failing-bump",
+          "catalogSHA": "33d3287e1b6c4a0f9d2e8c7b5a4f3e2d1c0b9a87"
+        },
+        "resourceVersion": "1",
+        "createdAt": "2026-12-18T09:40:01Z"
+      },
+      "spec": {
+        "taskSpec": {
+          "name": "bump-fix",
+          "digest": "sha256:9c1e4b7a2d3f5e60"
+        },
+        "queue": "bumps",
+        "pool": "local",
+        "provider": "github-public",
+        "target": {
+          "provider": "github-public",
+          "repo": "compliance-framework/agent"
+        },
+        "inputs": {
+          "mode": "fix",
+          "pr": "compliance-framework/agent#412"
+        },
+        "harness": {
+          "request": {
+            "name": "codex"
+          },
+          "resolved": {
+            "name": "codex",
+            "version": "0.177.4",
+            "auth": "subscription"
+          }
+        },
+        "prompt": {
+          "ref": "api://tasks/tsk_7d1c0e5a9b2f4c6d8e10/prompt",
+          "digest": "sha256:5d41402abc4b2a76"
+        },
+        "context": [],
+        "credentials": {
+          "git": {
+            "provider": "github-public",
+            "identity": "author",
+            "repo": "compliance-framework/agent",
+            "permissions": {
+              "contents": "write",
+              "pull_requests": "write"
+            },
+            "ttl": "30m"
+          },
+          "llm": "agent-local"
+        },
+        "effects": {
+          "allow": ["comment", "push"]
+        },
+        "limits": {
+          "maxTurns": 80,
+          "maxWallClock": "45m"
+        },
+        "output": {
+          "schema": "schemas/results/bump-fix.json",
+          "outcomes": ["fixed", "no-impact", "rerun", "blocked", "needs-human"]
+        }
+      },
+      "status": {
+        "phase": "Running",
+        "agent": "agt_gusfcarvalho-mbp-01",
+        "attempts": 1,
+        "leaseExpiresAt": "2026-12-18T09:45:30Z"
+      }
+    }
+  ],
+  "runs": [
+    {
+      "kind": "Run",
+      "metadata": {
+        "name": "run_01JFB0R1BUMPFIX0000000000A",
+        "createdAt": "2026-12-18T08:12:40Z"
+      },
+      "spec": {
+        "task": "tsk_01JFB0T1BUMPFIX0000000000A",
+        "attempt": 1,
+        "agent": "agt_gusfcarvalho-mbp-01",
+        "owner": "github-public:gusfcarvalho"
+      },
+      "status": {
+        "startedAt": "2026-12-18T08:12:40Z",
+        "endedAt": "2026-12-18T08:30:58Z",
+        "end": "failed",
+        "progress": [
+          {
+            "at": "2026-12-18T08:12:40Z",
+            "kind": "phase",
+            "message": "workspace ready"
+          }
+        ],
+        "result": {
+          "task": "tsk_01JFB0T1BUMPFIX0000000000A",
+          "status": "failed",
+          "summary": "go build failed: golang.org/x/net/http2 API changed; the fix needs a larger change."
+        }
+      }
+    },
+    {
+      "kind": "Run",
+      "metadata": {
+        "name": "run_01JFB0R2BUMPFIX0000000000B",
+        "createdAt": "2026-12-18T09:40:30Z"
+      },
+      "spec": {
+        "task": "tsk_7d1c0e5a9b2f4c6d8e10",
+        "attempt": 1,
+        "agent": "agt_gusfcarvalho-mbp-01",
+        "owner": "github-public:gusfcarvalho"
+      },
+      "status": {
+        "startedAt": "2026-12-18T09:40:30Z",
+        "progress": [
+          {
+            "at": "2026-12-18T09:40:30Z",
+            "kind": "phase",
+            "message": "workspace ready"
+          }
+        ]
+      }
+    }
+  ],
+  "effects": []
+}
