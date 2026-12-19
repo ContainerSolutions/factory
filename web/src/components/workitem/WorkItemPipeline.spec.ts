@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, type VueWrapper } from '@vue/test-utils';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import type { Schemas } from '@/api/client';
 import { mountWithApp } from '@/__tests__/mount';
 import type { Pipeline } from '@/components/catalog/pipeline';
@@ -144,6 +144,66 @@ describe('WorkItemPipeline', () => {
       false,
     );
     expect(clean.find('[data-testid="pipeline-missing"]').exists()).toBe(false);
+  });
+
+  it('says it is loading, not that the pipelines are gone, until they load', async () => {
+    server.use(
+      http.get('/api/v1/catalog/pipelines', async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    const { wrapper } = await mountTab(bumpsItem);
+    expect(wrapper.get('[data-testid="pipelines-loading"]').text()).toBe(
+      'Loading pipelines…',
+    );
+    expect(wrapper.findAll('[data-testid="acted-pipeline"]')).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('no longer in the catalog');
+  });
+
+  it('shows only the error when the pipelines fail to load', async () => {
+    server.use(
+      http.get('/api/v1/catalog/pipelines', () =>
+        HttpResponse.json<Schemas['Problem']>(
+          { type: 'about:blank', title: 'Unavailable', status: 503 },
+          {
+            status: 503,
+            headers: { 'Content-Type': 'application/problem+json' },
+          },
+        ),
+      ),
+    );
+    const { wrapper } = await mountTab(bumpsItem);
+    expect(wrapper.get('[role="alert"]').text()).toContain(
+      "Couldn't load the pipelines: Unavailable",
+    );
+    expect(wrapper.find('[data-testid="pipelines-loading"]').exists()).toBe(
+      false,
+    );
+    expect(wrapper.findAll('[data-testid="acted-pipeline"]')).toHaveLength(0);
+    expect(wrapper.text()).not.toContain('no longer in the catalog');
+  });
+
+  it('calls a RuleSet gone only once the pipelines loaded without it', async () => {
+    server.use(
+      http.get('/api/v1/catalog/pipelines', () =>
+        HttpResponse.json<Schemas['CatalogPipelineList']>({
+          sha: '33d3287',
+          items: [baseJSON as Pipeline],
+        }),
+      ),
+    );
+    const { wrapper } = await mountTab(bumpsItem);
+    expect(acted(wrapper)).toEqual([
+      'ccf-bumpsno longer in the catalog',
+      'ccf-base2026-12-18 08:31:01 UTC',
+    ]);
+    expect(
+      wrapper
+        .findAll('[data-testid="acted-pipeline"]')[0]!
+        .attributes('disabled'),
+    ).toBeDefined();
+    expect(shownName(wrapper)).toBe('ccf-base');
   });
 
   it('says when no pipeline has acted', async () => {

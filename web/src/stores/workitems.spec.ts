@@ -115,6 +115,35 @@ describe('work items store', () => {
     expect(store.currentError).toBeNull();
   });
 
+  it('keeps the latest of two overlapping quiet reloads, whatever order they answer in', async () => {
+    const store = useWorkItemsStore();
+    const id = 'wi_01JAB3J9T1D2E3F4G5H6J7K8LM';
+    await store.loadItem(id);
+    const base = store.current!;
+    // The first reload answers last, with the older copy.
+    let n = 0;
+    server.use(
+      http.get('/api/v1/workitems/:id', async () => {
+        const version = ++n;
+        if (version === 1) await delay(50);
+        return HttpResponse.json<Schemas['WorkItemDetail']>({
+          ...base,
+          workItem: {
+            ...base.workItem,
+            metadata: {
+              ...base.workItem.metadata,
+              resourceVersion: String(1000 + version),
+            },
+          },
+        });
+      }),
+    );
+    const first = store.loadItem(id, { quiet: true });
+    const second = store.loadItem(id, { quiet: true });
+    await Promise.all([first, second]);
+    expect(store.current?.workItem.metadata.resourceVersion).toBe('1002');
+  });
+
   it('tells a missing work item from a failure', async () => {
     const store = useWorkItemsStore();
     await store.loadItem('wi_missing');

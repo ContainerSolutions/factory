@@ -79,6 +79,8 @@ export const useCatalogStore = defineStore('catalog', () => {
   /** Each RuleSet as a pipeline (`GET /catalog/pipelines`). */
   const pipelines = ref<Schemas['CatalogPipeline'][]>([]);
   const pipelinesError = ref<string | null>(null);
+  /** The pipelines have loaded once: until then, an empty list says nothing. */
+  const pipelinesLoaded = ref(false);
 
   function of<K extends DetailKind>(kind: K) {
     return computed(() => {
@@ -208,6 +210,7 @@ export const useCatalogStore = defineStore('catalog', () => {
       if (data) {
         pipelines.value = data.items;
         pipelinesError.value = null;
+        pipelinesLoaded.value = true;
       } else pipelinesError.value = describeProblem(error, response);
     } catch (e) {
       pipelinesError.value = message(e);
@@ -349,6 +352,7 @@ export const useCatalogStore = defineStore('catalog', () => {
     filesVersion,
     pipelines,
     pipelinesError,
+    pipelinesLoaded,
     reference,
     referenceError,
     loadReference,

@@ -97,15 +97,20 @@ export const useWorkItemsStore = defineStore('workitems', () => {
   const currentError = ref<string | null>(null);
   const currentNotFound = ref(false);
   let requested = '';
+  /** Bumped per loadItem: only the latest request's response is applied. */
+  let latest = 0;
 
   /**
-   * Loads one work item with its timeline. A quiet load (after a replay) keeps what is shown, and
-   * a failure leaves the page as it was. A response for an earlier request is dropped.
+   * Loads one work item with its timeline. A quiet load (after a replay, or a live update) keeps
+   * what is shown, and a failure leaves the page as it was. A response to any request but the
+   * latest is dropped, so overlapping quiet reloads that answer out of order never leave an
+   * older copy on the page.
    */
   async function loadItem(
     id: string,
     { quiet = false }: { quiet?: boolean } = {},
   ): Promise<void> {
+    const mine = ++latest;
     if (!quiet || requested !== id) {
       requested = id;
       current.value = null;
@@ -119,7 +124,7 @@ export const useWorkItemsStore = defineStore('workitems', () => {
         error: problem,
         response,
       } = await api.GET('/workitems/{id}', { params: { path: { id } } });
-      if (requested !== id) return;
+      if (mine !== latest) return;
       if (data) {
         current.value = data;
       } else if (quiet) {
@@ -130,11 +135,11 @@ export const useWorkItemsStore = defineStore('workitems', () => {
         currentError.value = describeProblem(problem, response);
       }
     } catch (e) {
-      if (requested === id && !quiet) {
+      if (mine === latest && !quiet) {
         currentError.value = e instanceof Error ? e.message : String(e);
       }
     } finally {
-      if (requested === id) currentLoading.value = false;
+      if (mine === latest) currentLoading.value = false;
     }
   }
 

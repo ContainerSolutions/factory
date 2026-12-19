@@ -28,7 +28,7 @@ const catalog = useCatalogStore();
 const route = useRoute();
 const router = useRouter();
 onMounted(() => {
-  if (!catalog.pipelines.length) void catalog.loadPipelines();
+  if (!catalog.pipelinesLoaded) void catalog.loadPipelines();
 });
 
 const acted = computed(() => actedOn(props.detail, catalog.pipelines));
@@ -89,15 +89,24 @@ const sliderId = `${useId()}-at`;
   >
     Couldn't load the pipelines: {{ catalog.pipelinesError }}
   </Message>
+  <!-- Until the pipelines load, a RuleSet missing from them means nothing: none is called gone. -->
   <p
-    v-if="!acted.length && !shown"
+    v-if="!catalog.pipelinesLoaded && !catalog.pipelinesError"
+    class="text-sm text-ccf-600 dark:text-ccf-400"
+    role="status"
+    data-testid="pipelines-loading"
+  >
+    Loading pipelines…
+  </p>
+  <p
+    v-else-if="catalog.pipelinesLoaded && !acted.length && !shown"
     class="text-sm text-ccf-600 dark:text-ccf-400"
     data-testid="pipeline-none"
   >
     No pipeline has acted on this work item yet.
   </p>
   <div
-    v-else
+    v-else-if="catalog.pipelinesLoaded"
     class="grid gap-4 lg:grid-cols-[fit-content(16rem)_minmax(0,1fr)]"
   >
     <nav aria-label="Pipelines that acted on this work item">
