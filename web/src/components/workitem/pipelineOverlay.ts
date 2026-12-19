@@ -1,9 +1,6 @@
 import type { Schemas } from '@/api/client';
 import {
-  copyId,
-  drawnEdges,
-  edgeKey,
-  nodeOf,
+  overlayPainter,
   RECENT,
   type GraphOverlay,
   type OverlayRun,
@@ -206,59 +203,23 @@ export function overlayOf(
     touching.map((s, i) => [s.id, Math.min(touching.length - 1 - i, RECENT)]),
   );
   const out: GraphOverlay = { nodes: {}, edges: {}, gates: {}, taskSpecs: {} };
-  const heat = (m: Record<string, number>, k: string, rank: number) => {
-    m[k] = Math.min(m[k] ?? rank, rank);
-  };
-
-  const rules = new Map(
-    p.rules.map((r) => [`${r.from ?? p.ruleSet}/${r.name}`, r]),
-  );
-  const gates = new Set((p.gates ?? []).map((g) => g.name));
-  const edges = drawnEdges(p);
-  const copied = new Set(
-    p.edges.filter((e) => e.kind === 'outcome' && e.anyRun).map((e) => e.to),
-  );
+  const paint = overlayPainter(p, out);
   const eventType = (id: string) =>
     detail.events.find((e) => e.id === id)?.type ?? '';
   for (const d of fired) {
-    const r = rules.get(`${d.ruleSet}/${d.rule}`);
     const rank = rankOf.get(d.event!);
-    if (!r || rank === undefined) continue;
-    if (gates.has(r.name)) {
-      heat(out.gates, r.name, rank);
-      continue;
-    }
+    if (rank === undefined) continue;
     const type = eventType(d.event!);
     const spec = type.startsWith('factory.run.')
       ? runSpecOf(detail, d.event!)
       : undefined;
-    const ruleId = `rule:${r.name}`;
-    const node =
-      copied.has(ruleId) && spec ? copyId(ruleId, `taskspec:${spec}`) : ruleId;
-    heat(out.nodes, node, rank);
-    for (const e of edges) {
-      if (e.to !== node || e.kind === 'dispatch') continue;
-      const events = e.events ?? [];
-      const on = events.includes(type) || events.includes('*');
-      if (!on) continue;
-      if (e.kind === 'outcome' && e.from !== `taskspec:${spec}`) continue;
-      heat(out.edges, edgeKey(e), rank);
-      if (e.from.startsWith('provider:')) heat(out.nodes, e.from, rank);
-    }
+    paint.fired(d.ruleSet ?? '', d.rule ?? '', type, spec, rank);
   }
   for (const t of tasks) {
     const prov = t.metadata.provenance!;
     const rank = rankOf.get(prov.event ?? '');
-    const r = rules.get(`${prov.ruleSet}/${prov.rule}`);
-    if (rank === undefined || !r) continue;
-    const to = `taskspec:${t.spec.taskSpec.name}`;
-    for (const e of edges)
-      if (
-        e.kind === 'dispatch' &&
-        e.to === to &&
-        nodeOf(e.from) === `rule:${r.name}`
-      )
-        heat(out.edges, edgeKey(e), rank);
+    if (rank !== undefined)
+      paint.dispatched(prov.ruleSet, prov.rule, t.spec.taskSpec.name, rank);
   }
 
   for (const ts of p.taskSpecs) {

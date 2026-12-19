@@ -568,4 +568,42 @@ describe('PipelineGraph overlay', () => {
       [],
     );
   });
+
+  it("draws many items' counts on the TaskSpecs; a click still opens the catalog", async () => {
+    const w = mountWith({
+      nodes: { 'rule:fix-failing-bump': 0 },
+      edges: {},
+      gates: {},
+      taskSpecs: {},
+      counts: {
+        'bump-fix': { state: 'active', text: '1 running · 2 done' },
+        review: { state: 'failed', text: '1 failed' },
+      },
+    });
+    const state = (spec: string) =>
+      w.get(`[data-node="taskspec:${spec}"] [data-testid="taskspec-state"]`);
+    expect(state('bump-fix').text()).toBe('1 running · 2 done');
+    expect(state('bump-fix').attributes('data-state')).toBe('active');
+    expect(state('review').attributes('data-state')).toBe('failed');
+    expect(
+      w
+        .find('[data-node="taskspec:bump-fix"] [data-testid="taskspec-active"]')
+        .exists(),
+    ).toBe(true);
+    await w.get('[data-node="taskspec:bump-fix"]').trigger('mouseenter');
+    expect(w.get('[data-testid="pipeline-card"]').text()).toContain(
+      'In the window1 running · 2 done',
+    );
+    await w.get('[data-node="taskspec:bump-fix"]').trigger('click');
+    expect(w.emitted('open')).toEqual([['taskspecs', 'bump-fix']]);
+    expect(w.emitted('latest')).toBeUndefined();
+    expect(
+      w
+        .findAll('[data-testid^="legend-"]')
+        .map((l) => l.attributes('data-testid')),
+    ).toEqual(['legend-heat', 'legend-state-active', 'legend-state-failed']);
+    expect(w.get('[data-testid="legend-heat"]').text()).toContain(
+      'what the work items went through',
+    );
+  });
 });
