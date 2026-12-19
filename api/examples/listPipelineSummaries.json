@@ -1,0 +1,29 @@
+{
+  "sha": "9f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+  "window": "24h",
+  "from": "2026-12-18T10:00:00Z",
+  "to": "2026-12-19T10:00:00Z",
+  "retentionSeconds": 86400,
+  "items": [
+    {
+      "ruleSet": "ccf-base",
+      "status": "idle",
+      "processing": 0,
+      "processed": 0
+    },
+    {
+      "ruleSet": "ccf-bumps",
+      "status": "active",
+      "processing": 2,
+      "processed": 5,
+      "lastActivity": "2026-12-19T09:52:10Z"
+    },
+    {
+      "ruleSet": "ccf-issue-impl",
+      "status": "idle",
+      "processing": 0,
+      "processed": 1,
+      "lastActivity": "2026-12-19T03:14:00Z"
+    }
+  ]
+}

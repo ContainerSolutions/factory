@@ -1147,6 +1147,90 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
         default:
           $ref: '#/components/responses/Error'
+  /pipelines:
+    get:
+      operationId: listPipelineSummaries
+      tags: [resources]
+      summary: Every pipeline's activity, for the Pipelines page's list
+      description: |
+        Each RuleSet of the loaded catalog with its work items now and over the window:
+        `processing` (items with a task of the pipeline pending, leased, running or
+        cancelling), `processed` (items not processing that were closed, or whose latest task
+        of the pipeline ended, within the window) and `status` (`active` while anything is
+        processing, else `idle`). An item is on a pipeline when one of the RuleSet's rules fired
+        on it or one of its tasks' provenance names the RuleSet; a decision or task of a base
+        RuleSet the pipeline borrows rules from counts only for an item already on it. Computed
+        from the store on every call: nothing older than the dispatcher's retention exists.
+        Sorted by RuleSet name.
+      security:
+        - uiSession: []
+        - cliToken: []
+      parameters:
+        - $ref: '#/components/parameters/PipelineWindow'
+      responses:
+        '200':
+          description: The pipelines' activity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineSummaryList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/Error'
+  /pipelines/{ruleSet}:
+    parameters:
+      - name: ruleSet
+        in: path
+        required: true
+        description: The pipeline's RuleSet.
+        schema:
+          type: string
+          minLength: 1
+    get:
+      operationId: getPipelineSummary
+      tags: [resources]
+      summary: One pipeline's activity over a window, for its dashboard
+      description: |
+        The pipeline's totals (as `listPipelineSummaries` counts them), each TaskSpec's tasks by
+        state, how often each rule fired and dispatched (for the graph's recency shading) and
+        its latest events, over the window. Items are on the pipeline as in
+        `listPipelineSummaries`. `404` when the loaded catalog has no such RuleSet.
+      security:
+        - uiSession: []
+        - cliToken: []
+      parameters:
+        - $ref: '#/components/parameters/PipelineWindow'
+        - name: limit
+          in: query
+          required: false
+          description: How many of the latest events to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: The pipeline's activity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        default:
+          $ref: '#/components/responses/Error'
   /catalog/validate:
     post:
       operationId: validateCatalog
@@ -1811,6 +1895,15 @@ components:
       schema:
         type: string
         minLength: 1
+    PipelineWindow:
+      name: window
+      in: query
+      required: false
+      description: How far back `processed`, the task counts, the rule counts and the events look.
+      schema:
+        type: string
+        enum: [1h, 6h, 24h]
+        default: 24h
     Cursor:
       name: cursor
       in: query
@@ -2647,6 +2740,221 @@ components:
           description: The file's text, unrendered.
 
     # ---- catalog pipelines and draft validation (API-only) -----------------------------------
+    PipelineSummaryList:
+      type: object
+      description: Every pipeline's activity.
+      required: [sha, window, from, to, items]
+      properties:
+        sha:
+          type: string
+          description: The catalog snapshot the pipelines were read from.
+        window:
+          type: string
+          description: The window, as asked (`1h`, `6h` or `24h`).
+        from:
+          type: string
+          format: date-time
+          description: The window's start.
+        to:
+          type: string
+          format: date-time
+          description: The window's end, when the summary was computed.
+        retentionSeconds:
+          type: integer
+          description: How long the dispatcher keeps events, finished tasks and closed work items (`--retention`); absent when unknown.
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PipelineSummaryItem'
+    PipelineSummaryItem:
+      type: object
+      description: One pipeline's totals.
+      required: [ruleSet, status, processing, processed]
+      properties:
+        ruleSet:
+          type: string
+        status:
+          $ref: '#/components/schemas/PipelineStatus'
+        processing:
+          type: integer
+          description: Work items with a task of the pipeline pending, leased, running or cancelling, now.
+        processed:
+          type: integer
+          description: Work items not processing that were closed, or whose latest task of the pipeline ended, within the window.
+        lastActivity:
+          type: string
+          format: date-time
+          description: The latest fired decision or task of the pipeline; absent when none is stored.
+    PipelineStatus:
+      type: string
+      enum: [active, idle]
+      description: '`active` while a work item is processing, else `idle`.'
+    PipelineSummary:
+      type: object
+      description: One pipeline's activity over a window.
+      required: [ruleSet, sha, window, from, to, status, processing, processed, taskSpecs, firings, dispatches, events, moreEvents]
+      properties:
+        ruleSet:
+          type: string
+        sha:
+          type: string
+          description: The catalog snapshot the pipeline was read from.
+        window:
+          type: string
+          description: The window, as asked (`1h`, `6h` or `24h`).
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        retentionSeconds:
+          type: integer
+          description: How long the dispatcher keeps events, finished tasks and closed work items; absent when unknown.
+        status:
+          $ref: '#/components/schemas/PipelineStatus'
+        processing:
+          type: integer
+          description: As in PipelineSummaryItem.
+        processed:
+          type: integer
+          description: As in PipelineSummaryItem.
+        lastActivity:
+          type: string
+          format: date-time
+        taskSpecs:
+          type: array
+          description: |
+            Per TaskSpec, the latest task of each work item on the pipeline: those in flight now,
+            and those that ended within the window. By TaskSpec name; a TaskSpec with none is
+            left out.
+          items:
+            $ref: '#/components/schemas/PipelineTaskSpecCounts'
+        firings:
+          type: array
+          description: |
+            How often each rule of the pipeline's RuleSets fired within the window, per event type
+            (and, for a run's event, the TaskSpec that ran): what the graph's trigger and outcome
+            arrows are lit from. By RuleSet, rule, event, then TaskSpec.
+          items:
+            $ref: '#/components/schemas/PipelineFiring'
+        dispatches:
+          type: array
+          description: How many tasks each rule dispatched within the window, per TaskSpec. By RuleSet, rule, then TaskSpec.
+          items:
+            $ref: '#/components/schemas/PipelineDispatch'
+        events:
+          type: array
+          description: The latest events that touched the pipeline within the window (a rule of it fired, or a task of it was dispatched), latest first, at most `limit`.
+          items:
+            $ref: '#/components/schemas/PipelineEvent'
+        moreEvents:
+          type: integer
+          description: How many more such events the window holds than `events` lists.
+    PipelineTaskSpecCounts:
+      type: object
+      description: A TaskSpec's latest tasks on the pipeline's work items, by state.
+      required: [name, queued, running, done, failed, cancelled]
+      properties:
+        name:
+          type: string
+        queued:
+          type: integer
+          description: Pending.
+        running:
+          type: integer
+          description: Leased, running or cancelling.
+        done:
+          type: integer
+          description: Succeeded within the window.
+        failed:
+          type: integer
+          description: Failed within the window.
+        cancelled:
+          type: integer
+          description: Cancelled within the window.
+        outcomes:
+          type: object
+          description: The done ones by their latest run's outcome (`none` when it gave none).
+          additionalProperties:
+            type: integer
+    PipelineFiring:
+      type: object
+      description: A rule's fired decisions for one event type within the window.
+      required: [ruleSet, rule, event, fired, last]
+      properties:
+        ruleSet:
+          type: string
+        rule:
+          type: string
+        event:
+          type: string
+          description: The event type; `event` when the event is no longer stored.
+        taskSpec:
+          type: string
+          description: For a run's event (`factory.run.*`), the TaskSpec that ran.
+        fired:
+          type: integer
+        last:
+          type: string
+          format: date-time
+    PipelineDispatch:
+      type: object
+      description: The tasks a rule dispatched of one TaskSpec within the window.
+      required: [ruleSet, rule, taskSpec, dispatched, last]
+      properties:
+        ruleSet:
+          type: string
+        rule:
+          type: string
+        taskSpec:
+          type: string
+        dispatched:
+          type: integer
+        last:
+          type: string
+          format: date-time
+    PipelineEvent:
+      type: object
+      description: One event that touched the pipeline.
+      required: [id, type, time, workItem, title, fired, dispatched]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          description: The event type; `event` when the event is no longer stored.
+        time:
+          type: string
+          format: date-time
+          description: When it was handled (its latest decision or task), else when it happened.
+        workItem:
+          type: string
+        title:
+          type: string
+          description: The work item's primary link's ref, else its name.
+        taskSpec:
+          type: string
+          description: For a run's event, the TaskSpec that ran.
+        fired:
+          type: array
+          description: The pipeline's rules that fired on it, in decision order.
+          items:
+            $ref: '#/components/schemas/PipelineRuleRef'
+        dispatched:
+          type: array
+          description: The TaskSpecs of the tasks it dispatched, in order.
+          items:
+            type: string
+    PipelineRuleRef:
+      type: object
+      description: A rule, by its RuleSet.
+      required: [ruleSet, rule]
+      properties:
+        ruleSet:
+          type: string
+        rule:
+          type: string
     CatalogPipelineList:
       type: object
       description: The loaded catalog's pipelines.
