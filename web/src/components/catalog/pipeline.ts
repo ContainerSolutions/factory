@@ -95,6 +95,32 @@ export interface GraphOverlay {
 /** How many of the latest events the overlay grades; older ones share the faintest shade. */
 export const RECENT = 5;
 
+/**
+ * How strong a heat is drawn, from 1 for the latest step down to 0.3 for the RECENT-th; anything
+ * older is 0.18. An opacity of one hue, so it reads the same on light and dark.
+ */
+export function heatOpacity(rank: number): number {
+  if (rank >= RECENT) return 0.18;
+  return 1 - (rank * 0.7) / (RECENT - 1);
+}
+
+/** A duration in words: `42s`, `18m 18s`, `1h 3m`. */
+export function durationText(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${s % 60}s`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+/** A run in a TaskSpec's card: `attempt 1 · failed · 18m 18s`, `attempt 2 · completed: fixed · 8m 2s`. */
+export function runText(r: OverlayRun): string {
+  const status = r.outcome ? `${r.status}: ${r.outcome}` : r.status;
+  const took =
+    r.durationMs !== undefined ? ` · ${durationText(r.durationMs)}` : '';
+  return `attempt ${r.attempt} · ${status}${took}`;
+}
+
 export interface Layout {
   nodes: PlacedNode[];
   edges: PlacedEdge[];
@@ -465,6 +491,8 @@ export interface CardRow {
 export interface Card {
   title: string;
   rows: CardRow[];
+  /** A TaskSpec's runs on a work item, newest first, each linking to its Run page. */
+  runs?: OverlayRun[];
 }
 
 /** A rule's events in words: its on, or "every event" with its except. */

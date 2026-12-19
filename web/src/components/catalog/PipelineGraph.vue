@@ -8,9 +8,12 @@ import {
   useId,
   watch,
 } from 'vue';
+import { RouterLink } from 'vue-router';
+import { formatTime } from '@/components/shared/format';
 import {
   firstView,
   fit as fitView,
+  reveal,
   STEP,
   wheelFactor,
   zoomAt,
@@ -18,8 +21,14 @@ import {
 } from './panzoom';
 import {
   edgeCard,
+  edgeKey,
   gateText,
+  heatOpacity,
   layout,
+  RECENT,
+  runText,
+  type GraphOverlay,
+  type TaskSpecState,
   type Layout,
   NODE_H,
   nodeCard,
@@ -46,8 +55,15 @@ import {
  * arrow shows its card (text, selectable); on a rule, every box of that rule and the arrows
  * into them light up, so a rule drawn after each TaskSpec reads as one. Clicking a rule (or gate) emits `select` with its
  * name; a TaskSpec or a provider emits `open` with the catalog tab and the object.
+ *
+ * With an `overlay` (a work item's history on the pipeline), the rules, providers, gates and
+ * arrows the item went through are violet, the latest strongest and older ones fainter; each
+ * TaskSpec shows its latest task's state (blue and pulsing while active, red failed, green
+ * completed with its outcome, grey cancelled) and its card lists the item's runs of it.
+ * It opens moved just enough to show where the item is (its active TaskSpec, else its latest
+ * step). Without one the drawing is the catalog's, unchanged.
  */
-const props = defineProps<{ pipeline: Pipeline }>();
+const props = defineProps<{ pipeline: Pipeline; overlay?: GraphOverlay }>();
 const emit = defineEmits<{
   select: [rule: string];
   open: [tab: string, item: string];
@@ -74,7 +90,25 @@ function fitToView(): void {
 }
 function open(): void {
   const { w, h } = size();
-  view.value = firstView(drawn.value.width, drawn.value.height, w, h);
+  const v = firstView(drawn.value.width, drawn.value.height, w, h);
+  const at = whereItIs();
+  view.value = at ? reveal(v, at.x, at.w, w) : v;
+}
+/**
+ * With an overlay, where the item is, for the first view to show: its active TaskSpec, else the
+ * rightmost box of its latest step.
+ */
+function whereItIs(): PlacedNode | undefined {
+  const o = props.overlay;
+  if (!o) return undefined;
+  const nodes = drawn.value.nodes;
+  return (
+    nodes.find(
+      (n) =>
+        n.kind === 'taskspec' &&
+        o.taskSpecs[parseNode(n.id)[1]]?.state === 'active',
+    ) ?? nodes.filter((n) => o.nodes[n.id] === 0).sort((a, b) => b.x - a.x)[0]
+  );
 }
 onMounted(open);
 watch(drawn, () => nextTick(open));
@@ -154,7 +188,14 @@ function keepInside(): void {
     card.value = { ...card.value, top: Math.max(0, vh - h) };
 }
 function showNode(n: PlacedNode): void {
-  show(n.id, nodeCard(props.pipeline, n), n.x + n.w, n.y);
+  const c = nodeCard(props.pipeline, n);
+  const st = n.kind === 'taskspec' ? stateOf(n) : undefined;
+  if (st)
+    c.rows.push({
+      label: 'This item',
+      text: st.outcome ? `${st.label}: ${st.outcome}` : st.label,
+    });
+  show(n.id, st ? { ...c, runs: st.runs } : c, n.x + n.w, n.y);
 }
 function showEdge(e: PlacedEdge, i: number): void {
   show(`e${i}`, edgeCard(props.pipeline, e), e.labelX, e.labelY);
@@ -175,7 +216,60 @@ function keep(): void {
   clearTimeout(hideTimer);
 }
 
+/** The overlay's heat of a node or an edge key: a recency rank, or none when never taken. */
+function heatOf(key: string): number | undefined {
+  return props.overlay
+    ? (props.overlay.nodes[key] ?? props.overlay.edges[key])
+    : undefined;
+}
+function stateOf(n: PlacedNode): TaskSpecState | undefined {
+  return props.overlay?.taskSpecs[parseNode(n.id)[1]];
+}
+/** The heat's hue; its strength is an opacity (heatOpacity). */
+const HEAT =
+  'fill-violet-500 stroke-violet-600 dark:fill-violet-400 dark:stroke-violet-300';
+const HEAT_EDGE = 'stroke-violet-600 dark:stroke-violet-300';
+/** A TaskSpec box by its latest task's state. */
+const STATE: Record<
+  TaskSpecState['state'],
+  { box: string; inner: string; text: string }
+> = {
+  active: {
+    box: 'fill-blue-100 stroke-blue-600 dark:fill-blue-950 dark:stroke-blue-400',
+    inner: 'stroke-blue-400 dark:stroke-blue-500',
+    text: 'fill-blue-700 dark:fill-blue-300',
+  },
+  failed: {
+    box: 'fill-red-100 stroke-red-600 dark:fill-red-950 dark:stroke-red-400',
+    inner: 'stroke-red-400 dark:stroke-red-500',
+    text: 'fill-red-700 dark:fill-red-300',
+  },
+  completed: {
+    box: 'fill-emerald-100 stroke-emerald-600 dark:fill-emerald-950 dark:stroke-emerald-400',
+    inner: 'stroke-emerald-400 dark:stroke-emerald-500',
+    text: 'fill-emerald-700 dark:fill-emerald-300',
+  },
+  cancelled: {
+    box: 'fill-gray-200 stroke-gray-500 dark:fill-gray-800 dark:stroke-gray-500',
+    inner: 'stroke-gray-400 dark:stroke-gray-600',
+    text: 'fill-gray-600 dark:fill-gray-400',
+  },
+};
+/** The text over a TaskSpec with a state: `running`, `completed: fixed`. */
+function stateText(st: TaskSpecState): string {
+  return st.outcome ? `${st.label}: ${st.outcome}` : st.label;
+}
+/** The edges in drawing order: with an overlay, the taken ones last (latest on top). */
+const edgeOrder = computed(() => {
+  const all = drawn.value.edges.map((e, i) => ({ e, i }));
+  if (!props.overlay) return all;
+  const rank = (e: PlacedEdge) => heatOf(edgeKey(e)) ?? RECENT + 1;
+  return all.sort((a, b) => rank(b.e) - rank(a.e) || a.i - b.i);
+});
+
 function nodeClass(n: PlacedNode): string {
+  const st = n.kind === 'taskspec' ? stateOf(n) : undefined;
+  if (st) return STATE[st.state].box;
   switch (n.kind) {
     case 'provider':
       return 'fill-ccf-100 stroke-ccf-400 dark:fill-ccf-800 dark:stroke-ccf-500';
@@ -195,9 +289,16 @@ function nodeClass(n: PlacedNode): string {
 
 function edgeClass(e: PlacedEdge): string {
   if (lit(e.to)) return LIT;
+  if (heatOf(edgeKey(e)) !== undefined) return HEAT_EDGE;
   if (e.back) return 'stroke-amber-500 dark:stroke-amber-400';
-  if (e.applied) return 'stroke-ccf-300 dark:stroke-ccf-600';
+  // With an overlay, what the item never took steps back.
+  if (e.applied || props.overlay) return 'stroke-ccf-300 dark:stroke-ccf-600';
   return 'stroke-ccf-400 dark:stroke-ccf-500';
+}
+function edgeWidth(e: PlacedEdge): number {
+  if (lit(e.to)) return 2.2;
+  const h = heatOf(edgeKey(e));
+  return h === undefined ? 1.4 : 1.4 + 1.8 * heatOpacity(h);
 }
 
 function edgeDash(e: PlacedEdge): string {
@@ -299,6 +400,27 @@ const LEGEND: {
 ];
 const legend = computed(() => LEGEND.filter((l) => l.shown(drawn.value)));
 
+/** The overlay's legend: the shades, then the TaskSpec states the drawing has. */
+const overlayLegend = computed(() => {
+  const o = props.overlay;
+  if (!o) return { heat: false, states: [] as TaskSpecState['state'][] };
+  const states = new Set(Object.values(o.taskSpecs).map((s) => s.state));
+  return {
+    heat:
+      Object.keys(o.nodes).length + Object.keys(o.edges).length > 0 ||
+      Object.keys(o.gates).length > 0,
+    states: (['active', 'failed', 'completed', 'cancelled'] as const).filter(
+      (s) => states.has(s),
+    ),
+  };
+});
+const STATE_TEXT: Record<TaskSpecState['state'], string> = {
+  active: 'TaskSpec in progress: running, queued or pending',
+  failed: 'TaskSpec failed',
+  completed: 'TaskSpec completed (its outcome above it)',
+  cancelled: 'TaskSpec cancelled',
+};
+
 /** A click (or Enter) on a node: a rule's name, else its catalog tab and object. */
 function select(n: PlacedNode): void {
   const [, name] = parseNode(nodeOf(n.id));
@@ -338,6 +460,17 @@ const gates = computed(() => props.pipeline.gates ?? []);
           <span class="font-semibold uppercase">Gate</span>
           {{ gateText(g) }}
         </button>
+        <span
+          v-if="overlay?.gates[g.name] !== undefined"
+          class="ms-2 font-semibold text-violet-700 dark:text-violet-300"
+          :style="{ opacity: heatOpacity(overlay.gates[g.name]!) }"
+          data-testid="gate-fired"
+          >{{
+            overlay.gates[g.name] === 0
+              ? 'held the item on its latest event'
+              : 'held the item'
+          }}</span
+        >
       </li>
     </ul>
     <div
@@ -409,6 +542,21 @@ const gates = computed(() => props.pipeline.gates ?? []);
             >
               <path d="M0,0 L10,5 L0,10 z" class="fill-current" />
             </marker>
+            <marker
+              v-if="overlay"
+              :id="`${id}-arrow-heat`"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="5"
+              markerHeight="5"
+              orient="auto-start-reverse"
+            >
+              <path
+                d="M0,0 L10,5 L0,10 z"
+                class="fill-violet-600 dark:fill-violet-300"
+              />
+            </marker>
           </defs>
           <g
             :transform="`translate(${view.x},${view.y}) scale(${view.k})`"
@@ -416,14 +564,24 @@ const gates = computed(() => props.pipeline.gates ?? []);
           >
             <g fill="none">
               <path
-                v-for="(e, i) in drawn.edges"
+                v-for="{ e, i } in edgeOrder"
                 :key="`e${i}`"
                 :d="e.path"
                 :class="edgeClass(e)"
                 :stroke-dasharray="edgeDash(e)"
-                :stroke-width="lit(e.to) ? 2.2 : 1.4"
-                :marker-end="`url(#${id}-arrow)`"
+                :stroke-width="edgeWidth(e)"
+                :stroke-opacity="
+                  heatOf(edgeKey(e)) === undefined || lit(e.to)
+                    ? undefined
+                    : Math.max(0.3, heatOpacity(heatOf(edgeKey(e))!))
+                "
+                :marker-end="
+                  heatOf(edgeKey(e)) === undefined || lit(e.to)
+                    ? `url(#${id}-arrow)`
+                    : `url(#${id}-arrow-heat)`
+                "
                 :data-edge="`${e.from} -> ${e.to}`"
+                :data-heat="heatOf(edgeKey(e))"
               />
               <!-- A wider, invisible stroke to hover or focus an arrow by. -->
               <path
@@ -490,6 +648,30 @@ const gates = computed(() => props.pipeline.gates ?? []);
                 :stroke-width="card?.key === n.id ? 2.4 : 1.4"
               />
               <rect
+                v-if="heatOf(n.id) !== undefined"
+                :width="n.w"
+                :height="n.h"
+                :rx="n.kind === 'provider' ? NODE_H / 2 : 6"
+                :class="HEAT"
+                :fill-opacity="0.3 * heatOpacity(heatOf(n.id)!)"
+                :stroke-opacity="Math.max(0.3, heatOpacity(heatOf(n.id)!))"
+                :stroke-width="1.4 + 1.6 * heatOpacity(heatOf(n.id)!)"
+                :data-heat="heatOf(n.id)"
+                data-testid="node-heat"
+              />
+              <rect
+                v-if="stateOf(n)?.state === 'active'"
+                x="-4"
+                y="-4"
+                :width="n.w + 8"
+                :height="n.h + 8"
+                rx="9"
+                fill="none"
+                class="stroke-blue-500 motion-safe:animate-pulse dark:stroke-blue-400"
+                stroke-width="2"
+                data-testid="taskspec-active"
+              />
+              <rect
                 v-if="n.kind === 'taskspec'"
                 x="4"
                 y="4"
@@ -497,8 +679,23 @@ const gates = computed(() => props.pipeline.gates ?? []);
                 :height="n.h - 8"
                 rx="4"
                 fill="none"
-                class="stroke-sky-400 dark:stroke-sky-500"
+                :class="
+                  stateOf(n)
+                    ? STATE[stateOf(n)!.state].inner
+                    : 'stroke-sky-400 dark:stroke-sky-500'
+                "
               />
+              <text
+                v-if="stateOf(n)"
+                x="6"
+                y="-3"
+                :class="STATE[stateOf(n)!.state].text"
+                class="text-[9px] font-semibold uppercase"
+                :data-state="stateOf(n)!.state"
+                data-testid="taskspec-state"
+              >
+                {{ fit(stateText(stateOf(n)!), 30) }}
+              </text>
               <text
                 :x="n.w / 2"
                 :y="n.h / 2 + 4"
@@ -574,6 +771,21 @@ const gates = computed(() => props.pipeline.gates ?? []);
             </dd>
           </template>
         </dl>
+        <template v-if="card.runs?.length">
+          <p class="mt-2 mb-1 text-ccf-600 dark:text-ccf-400">
+            Runs on this item, newest first
+          </p>
+          <ul class="flex flex-col gap-0.5" data-testid="pipeline-card-runs">
+            <li v-for="r in card.runs" :key="r.name">
+              <RouterLink
+                :to="{ name: 'run', params: { id: r.name } }"
+                class="text-ccf-700 underline dark:text-ccf-200"
+                >{{ formatTime(r.startedAt) || r.name }}</RouterLink
+              >
+              · {{ runText(r) }}
+            </li>
+          </ul>
+        </template>
       </div>
     </div>
     <ul
@@ -625,6 +837,47 @@ const gates = computed(() => props.pipeline.gates ?? []);
           />
         </svg>
         {{ item.text }}
+      </li>
+      <li
+        v-if="overlayLegend.heat"
+        class="flex items-center gap-1"
+        data-testid="legend-heat"
+      >
+        <svg width="62" height="14" aria-hidden="true" class="shrink-0">
+          <rect
+            v-for="k in RECENT + 1"
+            :key="k"
+            :x="1 + (k - 1) * 10"
+            y="1"
+            width="9"
+            height="12"
+            rx="2"
+            :class="HEAT"
+            :fill-opacity="0.3 * heatOpacity(k - 1) + 0.1"
+            :stroke-opacity="Math.max(0.3, heatOpacity(k - 1))"
+          />
+        </svg>
+        what the item went through: its latest event strongest, then the
+        {{ RECENT - 1 }} before, then anything older; grey never
+      </li>
+      <li
+        v-for="st in overlayLegend.states"
+        :key="st"
+        class="flex items-center gap-1"
+        :data-testid="`legend-state-${st}`"
+      >
+        <svg width="26" height="14" aria-hidden="true" class="shrink-0">
+          <rect
+            x="1"
+            y="1"
+            width="24"
+            height="12"
+            rx="3"
+            :class="STATE[st].box"
+            stroke-width="1.2"
+          />
+        </svg>
+        {{ STATE_TEXT[st] }}
       </li>
     </ul>
   </div>

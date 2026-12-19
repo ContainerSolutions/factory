@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { mount, RouterLinkStub } from '@vue/test-utils';
 import PrimeVue from 'primevue/config';
 import { defineComponent, h, ref } from 'vue';
 import Dialog from '@/volt/Dialog.vue';
-import type { Pipeline } from './pipeline';
+import type { GraphOverlay, Pipeline } from './pipeline';
 import PipelineGraph from './PipelineGraph.vue';
 import baseJSON from './testdata/ccf-base.pipeline.json';
 import bumpsJSON from './testdata/ccf-bumps.pipeline.json';
@@ -334,5 +334,205 @@ describe('PipelineGraph panel', () => {
     );
     expect(top).toBeLessThanOrEqual(400);
     w.unmount();
+  });
+});
+
+describe('PipelineGraph overlay', () => {
+  /** A ccf-bumps item: bump-fix failed, was redispatched and runs again. */
+  const overlay: GraphOverlay = {
+    nodes: {
+      'provider:github': 1,
+      'rule:fix-failing-bump': 3,
+      'rule:record-bump': 2,
+      'rule:escalate-needs-human@taskspec:bump-fix': 2,
+    },
+    edges: {
+      'provider:github -> rule:fix-failing-bump': 3,
+      'rule:fix-failing-bump -> taskspec:bump-fix': 0,
+      'taskspec:bump-fix -> rule:record-bump': 2,
+    },
+    gates: {},
+    taskSpecs: {
+      'bump-fix': {
+        state: 'active',
+        label: 'running',
+        runs: [
+          {
+            name: 'run_2',
+            attempt: 1,
+            startedAt: '2026-12-18T09:40:30Z',
+            status: 'running',
+          },
+          {
+            name: 'run_1',
+            attempt: 1,
+            startedAt: '2026-12-18T08:12:40Z',
+            status: 'failed',
+            durationMs: 1_098_000,
+          },
+        ],
+      },
+      review: {
+        state: 'completed',
+        label: 'completed',
+        outcome: 'approved',
+        runs: [],
+      },
+    },
+  };
+  const mountWith = (o?: GraphOverlay, p: Pipeline = bumps) =>
+    mount(PipelineGraph, {
+      props: { pipeline: p, overlay: o },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+    });
+
+  it('draws the catalog as it is without one', () => {
+    const w = mountWith();
+    expect(w.findAll('[data-testid="node-heat"]')).toHaveLength(0);
+    expect(w.findAll('[data-testid="taskspec-state"]')).toHaveLength(0);
+    expect(w.find('[data-testid="legend-heat"]').exists()).toBe(false);
+    expect(w.html()).not.toMatch(/violet|blue-|emerald|red-/);
+    expect(w.html()).toBe(
+      mount(PipelineGraph, { props: { pipeline: bumps } }).html(),
+    );
+  });
+
+  it('shades what the item went through by recency, and greys the rest', () => {
+    const w = mountWith(overlay);
+    const heat = Object.fromEntries(
+      w
+        .findAll('[data-testid="node-heat"]')
+        .map((r) => [
+          r.element.closest('[data-node]')!.getAttribute('data-node'),
+          Number(r.attributes('data-heat')),
+        ]),
+    );
+    expect(heat).toEqual(overlay.nodes);
+    const edges = w.findAll('[data-edge]');
+    const taken = edges.filter((e) => e.attributes('data-heat') !== undefined);
+    expect(
+      Object.fromEntries(
+        taken.map((e) => [
+          e.attributes('data-edge'),
+          Number(e.attributes('data-heat')),
+        ]),
+      ),
+    ).toEqual(overlay.edges);
+    // The latest is drawn last, on top, strongest and with the violet arrowhead.
+    expect(edges.at(-1)!.attributes('data-edge')).toBe(
+      'rule:fix-failing-bump -> taskspec:bump-fix',
+    );
+    expect(edges.at(-1)!.attributes('stroke-opacity')).toBe('1');
+    expect(edges.at(-1)!.attributes('marker-end')).toMatch(/-arrow-heat\)$/);
+    const untaken = edges.find(
+      (e) =>
+        e.attributes('data-edge') === 'provider:github -> rule:record-bot-pr',
+    )!;
+    expect(untaken.classes()).toContain('stroke-ccf-300');
+    expect(untaken.attributes('marker-end')).not.toMatch(/heat/);
+  });
+
+  it("shows each TaskSpec's latest task state over its box", () => {
+    const w = mountWith(overlay);
+    const state = (spec: string) =>
+      w.get(`[data-node="taskspec:${spec}"] [data-testid="taskspec-state"]`);
+    expect(state('bump-fix').text()).toBe('running');
+    expect(state('bump-fix').attributes('data-state')).toBe('active');
+    expect(
+      w
+        .find('[data-node="taskspec:bump-fix"] [data-testid="taskspec-active"]')
+        .exists(),
+    ).toBe(true);
+    expect(state('review').text()).toBe('completed: approved');
+    expect(w.get('[data-node="taskspec:review"] rect').classes()).toContain(
+      'fill-emerald-100',
+    );
+    const failed = mountWith({
+      ...overlay,
+      taskSpecs: { 'bump-fix': { state: 'failed', label: 'failed', runs: [] } },
+    });
+    expect(
+      failed.get('[data-node="taskspec:bump-fix"] rect').classes(),
+    ).toContain('fill-red-100');
+    expect(
+      failed
+        .find('[data-node="taskspec:bump-fix"] [data-testid="taskspec-active"]')
+        .exists(),
+    ).toBe(false);
+  });
+
+  it("lists the item's runs of a TaskSpec on its card, each linking to its Run page", async () => {
+    const w = mountWith(overlay);
+    await w.get('[data-node="taskspec:bump-fix"]').trigger('mouseenter');
+    const card = w.get('[data-testid="pipeline-card"]');
+    expect(card.text()).toContain('This itemrunning');
+    const links = w.findAllComponents(RouterLinkStub);
+    expect(links.map((l) => l.props('to'))).toEqual([
+      { name: 'run', params: { id: 'run_2' } },
+      { name: 'run', params: { id: 'run_1' } },
+    ]);
+    expect(
+      card
+        .findAll('[data-testid="pipeline-card-runs"] li')
+        .map((l) => l.text()),
+    ).toEqual([
+      '2026-12-18 09:40:30 UTC · attempt 1 · running',
+      '2026-12-18 08:12:40 UTC · attempt 1 · failed · 18m 18s',
+    ]);
+    // A rule keeps the catalog's card.
+    await w.get('[data-node="rule:record-bump"]').trigger('mouseenter');
+    expect(w.find('[data-testid="pipeline-card-runs"]').exists()).toBe(false);
+    expect(w.get('[data-testid="pipeline-card"]').text()).not.toContain(
+      'This item',
+    );
+  });
+
+  it('opens moved to show where the item is, its active TaskSpec', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1400);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    const at = (o?: GraphOverlay) => {
+      const w = mountWith(o, issueImpl);
+      return w.vm
+        .$nextTick()
+        .then(() =>
+          w.get('[data-testid="pipeline-canvas"]').attributes('transform'),
+        );
+    };
+    const review: GraphOverlay = {
+      nodes: {},
+      edges: {},
+      gates: {},
+      taskSpecs: { review: { state: 'active', label: 'running', runs: [] } },
+    };
+    expect(await at()).toBe(`translate(0,0) scale(${FLOOR})`);
+    const moved = /translate\((-?[\d.]+),0\)/.exec((await at(review)) ?? '')!;
+    expect(Number(moved[1])).toBeLessThan(0);
+    vi.restoreAllMocks();
+  });
+
+  it('marks a gate that held the item', () => {
+    const w = mountWith({ ...overlay, gates: { 'closed-gate': 0 } });
+    expect(w.get('[data-testid="gate-fired"]').text()).toBe(
+      'held the item on its latest event',
+    );
+    expect(mountWith(overlay).find('[data-testid="gate-fired"]').exists()).toBe(
+      false,
+    );
+  });
+
+  it('adds legend entries for the shades and the states it draws', () => {
+    const legend = (o: GraphOverlay) =>
+      mountWith(o)
+        .findAll('[data-testid="pipeline-legend"] li')
+        .map((l) => l.attributes('data-testid'))
+        .filter(Boolean);
+    expect(legend(overlay)).toEqual([
+      'legend-heat',
+      'legend-state-active',
+      'legend-state-completed',
+    ]);
+    expect(legend({ nodes: {}, edges: {}, gates: {}, taskSpecs: {} })).toEqual(
+      [],
+    );
   });
 });
