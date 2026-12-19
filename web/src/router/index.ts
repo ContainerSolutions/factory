@@ -38,6 +38,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: 'Queues and pools' },
   },
   {
+    path: '/pipelines/:ruleSet?',
+    name: 'pipelines',
+    component: () => import('@/views/PipelinesView.vue'),
+    meta: { title: 'Pipelines' },
+  },
+  {
     path: '/catalog',
     name: 'catalog',
     component: () => import('@/views/CatalogView.vue'),

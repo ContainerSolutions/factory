@@ -12,6 +12,7 @@ const router = useRouter();
 
 const nav = [
   { name: 'board', label: 'Board' },
+  { name: 'pipelines', label: 'Pipelines' },
   { name: 'pools', label: 'Pools' },
   { name: 'catalog', label: 'Catalog' },
 ] as const;
@@ -56,7 +57,7 @@ onMounted(() => {
           :key="item.name"
           :to="{ name: item.name }"
           class="rounded px-2 py-1 text-ccf-600 hover:bg-ccf-100 dark:text-ccf-400 dark:hover:bg-ccf-800"
-          exact-active-class="bg-ccf-100 text-ccf-900 dark:bg-ccf-800 dark:text-ccf-100"
+          active-class="bg-ccf-100 text-ccf-900 dark:bg-ccf-800 dark:text-ccf-100"
         >
           {{ item.label }}
         </RouterLink>
