@@ -1,0 +1,106 @@
+{
+  "ruleSet": "ccf-bumps",
+  "sha": "9f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+  "window": "24h",
+  "from": "2026-12-18T10:00:00Z",
+  "to": "2026-12-19T10:00:00Z",
+  "retentionSeconds": 86400,
+  "status": "active",
+  "processing": 2,
+  "processed": 5,
+  "lastActivity": "2026-12-19T09:52:10Z",
+  "taskSpecs": [
+    {
+      "name": "bump-fix",
+      "queued": 1,
+      "running": 1,
+      "done": 4,
+      "failed": 1,
+      "cancelled": 0,
+      "outcomes": { "fixed": 3, "no-impact": 1 }
+    },
+    {
+      "name": "review",
+      "queued": 0,
+      "running": 0,
+      "done": 3,
+      "failed": 0,
+      "cancelled": 0,
+      "outcomes": { "approved": 3 }
+    }
+  ],
+  "firings": [
+    {
+      "ruleSet": "ccf-bumps",
+      "rule": "fix-failing-bump",
+      "event": "pr.checks.completed",
+      "fired": 7,
+      "last": "2026-12-19T09:52:10Z"
+    },
+    {
+      "ruleSet": "ccf-bumps",
+      "rule": "record-bump",
+      "event": "factory.run.completed",
+      "taskSpec": "bump-fix",
+      "fired": 4,
+      "last": "2026-12-19T08:40:02Z"
+    },
+    {
+      "ruleSet": "ccf-bumps",
+      "rule": "record-bump",
+      "event": "factory.run.failed",
+      "taskSpec": "bump-fix",
+      "fired": 1,
+      "last": "2026-12-19T07:12:45Z"
+    },
+    {
+      "ruleSet": "ccf-bumps",
+      "rule": "review-bump-fix",
+      "event": "factory.run.completed",
+      "taskSpec": "bump-fix",
+      "fired": 3,
+      "last": "2026-12-19T08:40:02Z"
+    }
+  ],
+  "dispatches": [
+    {
+      "ruleSet": "ccf-bumps",
+      "rule": "fix-failing-bump",
+      "taskSpec": "bump-fix",
+      "dispatched": 7,
+      "last": "2026-12-19T09:52:10Z"
+    },
+    {
+      "ruleSet": "ccf-bumps",
+      "rule": "review-bump-fix",
+      "taskSpec": "review",
+      "dispatched": 3,
+      "last": "2026-12-19T08:40:02Z"
+    }
+  ],
+  "events": [
+    {
+      "id": "github-public/d41f0c3e-5a1b-4c2d-9e8f-0a1b2c3d4e5f",
+      "type": "pr.checks.completed",
+      "time": "2026-12-19T09:52:10Z",
+      "workItem": "wi_01JFQ8K2M3N4P5Q6R7S8T9V0WX",
+      "title": "compliance-framework/docs#412",
+      "fired": [{ "ruleSet": "ccf-bumps", "rule": "fix-failing-bump" }],
+      "dispatched": ["bump-fix"]
+    },
+    {
+      "id": "factory/run_01JFQ6Z1Y2X3W4V5T6S7R8Q9P0NM/completed",
+      "type": "factory.run.completed",
+      "time": "2026-12-19T08:40:02Z",
+      "workItem": "wi_01JFQ2B7C8D9E0F1G2H3J4K5LM",
+      "title": "compliance-framework/docs#409",
+      "taskSpec": "bump-fix",
+      "fired": [
+        { "ruleSet": "ccf-bumps", "rule": "record-bump" },
+        { "ruleSet": "ccf-bumps", "rule": "review-bump-fix" }
+      ],
+      "dispatched": ["review"]
+    }
+  ],
+  "moreEvents": 14
+}

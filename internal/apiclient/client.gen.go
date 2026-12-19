@@ -397,6 +397,24 @@ func (e PipelineStateReadOp) Valid() bool {
 	}
 }
 
+// Defines values for PipelineStatus.
+const (
+	PipelineStatusActive PipelineStatus = "active"
+	PipelineStatusIdle   PipelineStatus = "idle"
+)
+
+// Valid indicates whether the value is a known member of the PipelineStatus enum.
+func (e PipelineStatus) Valid() bool {
+	switch e {
+	case PipelineStatusActive:
+		return true
+	case PipelineStatusIdle:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProviderHealthStatus.
 const (
 	ProviderHealthStatusDegraded ProviderHealthStatus = "degraded"
@@ -445,6 +463,69 @@ func (e RuleMatchResult) Valid() bool {
 	case RuleMatchResultNotMatched:
 		return true
 	case RuleMatchResultSuppressedByFinal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PipelineWindow.
+const (
+	PipelineWindowN1h  PipelineWindow = "1h"
+	PipelineWindowN24h PipelineWindow = "24h"
+	PipelineWindowN6h  PipelineWindow = "6h"
+)
+
+// Valid indicates whether the value is a known member of the PipelineWindow enum.
+func (e PipelineWindow) Valid() bool {
+	switch e {
+	case PipelineWindowN1h:
+		return true
+	case PipelineWindowN24h:
+		return true
+	case PipelineWindowN6h:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListPipelineSummariesParamsWindow.
+const (
+	ListPipelineSummariesParamsWindowN1h  ListPipelineSummariesParamsWindow = "1h"
+	ListPipelineSummariesParamsWindowN24h ListPipelineSummariesParamsWindow = "24h"
+	ListPipelineSummariesParamsWindowN6h  ListPipelineSummariesParamsWindow = "6h"
+)
+
+// Valid indicates whether the value is a known member of the ListPipelineSummariesParamsWindow enum.
+func (e ListPipelineSummariesParamsWindow) Valid() bool {
+	switch e {
+	case ListPipelineSummariesParamsWindowN1h:
+		return true
+	case ListPipelineSummariesParamsWindowN24h:
+		return true
+	case ListPipelineSummariesParamsWindowN6h:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPipelineSummaryParamsWindow.
+const (
+	GetPipelineSummaryParamsWindowN1h  GetPipelineSummaryParamsWindow = "1h"
+	GetPipelineSummaryParamsWindowN24h GetPipelineSummaryParamsWindow = "24h"
+	GetPipelineSummaryParamsWindowN6h  GetPipelineSummaryParamsWindow = "6h"
+)
+
+// Valid indicates whether the value is a known member of the GetPipelineSummaryParamsWindow enum.
+func (e GetPipelineSummaryParamsWindow) Valid() bool {
+	switch e {
+	case GetPipelineSummaryParamsWindowN1h:
+		return true
+	case GetPipelineSummaryParamsWindowN24h:
+		return true
+	case GetPipelineSummaryParamsWindowN6h:
 		return true
 	default:
 		return false
@@ -1378,6 +1459,15 @@ type PipelineAlsoEvaluated struct {
 	Rules int `json:"rules"`
 }
 
+// PipelineDispatch The tasks a rule dispatched of one TaskSpec within the window.
+type PipelineDispatch struct {
+	Dispatched int       `json:"dispatched"`
+	Last       time.Time `json:"last"`
+	Rule       string    `json:"rule"`
+	RuleSet    string    `json:"ruleSet"`
+	TaskSpec   string    `json:"taskSpec"`
+}
+
 // PipelineEdge One edge: `trigger` (provider → rule), `dispatch` (rule → TaskSpec) or `outcome`
 // (TaskSpec → a rule whose where reads that TaskSpec's runs).
 type PipelineEdge struct {
@@ -1409,6 +1499,42 @@ type PipelineEdge struct {
 
 // PipelineEdgeKind defines model for PipelineEdge.Kind.
 type PipelineEdgeKind string
+
+// PipelineEvent One event that touched the pipeline.
+type PipelineEvent struct {
+	// Dispatched The TaskSpecs of the tasks it dispatched, in order.
+	Dispatched []string `json:"dispatched"`
+
+	// Fired The pipeline's rules that fired on it, in decision order.
+	Fired []PipelineRuleRef `json:"fired"`
+	Id    string            `json:"id"`
+
+	// TaskSpec For a run's event, the TaskSpec that ran.
+	TaskSpec *string `json:"taskSpec,omitempty"`
+
+	// Time When it was handled (its latest decision or task), else when it happened.
+	Time time.Time `json:"time"`
+
+	// Title The work item's primary link's ref, else its name.
+	Title string `json:"title"`
+
+	// Type The event type; `event` when the event is no longer stored.
+	Type     string `json:"type"`
+	WorkItem string `json:"workItem"`
+}
+
+// PipelineFiring A rule's fired decisions for one event type within the window.
+type PipelineFiring struct {
+	// Event The event type; `event` when the event is no longer stored.
+	Event   string    `json:"event"`
+	Fired   int       `json:"fired"`
+	Last    time.Time `json:"last"`
+	Rule    string    `json:"rule"`
+	RuleSet string    `json:"ruleSet"`
+
+	// TaskSpec For a run's event (`factory.run.*`), the TaskSpec that ran.
+	TaskSpec *string `json:"taskSpec,omitempty"`
+}
 
 // PipelineGate A gate rule of a pipeline.
 type PipelineGate struct {
@@ -1481,6 +1607,12 @@ type PipelineRule struct {
 // PipelineRulePhase The rule's phase, or the phase whose band holds its priority.
 type PipelineRulePhase string
 
+// PipelineRuleRef A rule, by its RuleSet.
+type PipelineRuleRef struct {
+	Rule    string `json:"rule"`
+	RuleSet string `json:"ruleSet"`
+}
+
 // PipelineStateKey One state key of a pipeline's work items.
 type PipelineStateKey struct {
 	// Declared The key is in the RuleSet's `stateKeys`.
@@ -1514,6 +1646,88 @@ type PipelineStateWrite struct {
 	Values []string `json:"values,omitempty"`
 }
 
+// PipelineStatus `active` while a work item is processing, else `idle`.
+type PipelineStatus string
+
+// PipelineSummary One pipeline's activity over a window.
+type PipelineSummary struct {
+	// Dispatches How many tasks each rule dispatched within the window, per TaskSpec. By RuleSet, rule, then TaskSpec.
+	Dispatches []PipelineDispatch `json:"dispatches"`
+
+	// Events The latest events that touched the pipeline within the window (a rule of it fired, or a task of it was dispatched), latest first, at most `limit`.
+	Events []PipelineEvent `json:"events"`
+
+	// Firings How often each rule of the pipeline's RuleSets fired within the window, per event type
+	// (and, for a run's event, the TaskSpec that ran): what the graph's trigger and outcome
+	// arrows are lit from. By RuleSet, rule, event, then TaskSpec.
+	Firings      []PipelineFiring `json:"firings"`
+	From         time.Time        `json:"from"`
+	LastActivity *time.Time       `json:"lastActivity,omitempty"`
+
+	// MoreEvents How many more such events the window holds than `events` lists.
+	MoreEvents int `json:"moreEvents"`
+
+	// Processed As in PipelineSummaryItem.
+	Processed int `json:"processed"`
+
+	// Processing As in PipelineSummaryItem.
+	Processing int `json:"processing"`
+
+	// RetentionSeconds How long the dispatcher keeps events, finished tasks and closed work items; absent when unknown.
+	RetentionSeconds *int   `json:"retentionSeconds,omitempty"`
+	RuleSet          string `json:"ruleSet"`
+
+	// Sha The catalog snapshot the pipeline was read from.
+	Sha string `json:"sha"`
+
+	// Status `active` while a work item is processing, else `idle`.
+	Status PipelineStatus `json:"status"`
+
+	// TaskSpecs Per TaskSpec, the latest task of each work item on the pipeline: those in flight now,
+	// and those that ended within the window. By TaskSpec name; a TaskSpec with none is
+	// left out.
+	TaskSpecs []PipelineTaskSpecCounts `json:"taskSpecs"`
+	To        time.Time                `json:"to"`
+
+	// Window The window, as asked (`1h`, `6h` or `24h`).
+	Window string `json:"window"`
+}
+
+// PipelineSummaryItem One pipeline's totals.
+type PipelineSummaryItem struct {
+	// LastActivity The latest fired decision or task of the pipeline; absent when none is stored.
+	LastActivity *time.Time `json:"lastActivity,omitempty"`
+
+	// Processed Work items not processing that were closed, or whose latest task of the pipeline ended, within the window.
+	Processed int `json:"processed"`
+
+	// Processing Work items with a task of the pipeline pending, leased, running or cancelling, now.
+	Processing int    `json:"processing"`
+	RuleSet    string `json:"ruleSet"`
+
+	// Status `active` while a work item is processing, else `idle`.
+	Status PipelineStatus `json:"status"`
+}
+
+// PipelineSummaryList Every pipeline's activity.
+type PipelineSummaryList struct {
+	// From The window's start.
+	From  time.Time             `json:"from"`
+	Items []PipelineSummaryItem `json:"items"`
+
+	// RetentionSeconds How long the dispatcher keeps events, finished tasks and closed work items (`--retention`); absent when unknown.
+	RetentionSeconds *int `json:"retentionSeconds,omitempty"`
+
+	// Sha The catalog snapshot the pipelines were read from.
+	Sha string `json:"sha"`
+
+	// To The window's end, when the summary was computed.
+	To time.Time `json:"to"`
+
+	// Window The window, as asked (`1h`, `6h` or `24h`).
+	Window string `json:"window"`
+}
+
 // PipelineTaskSpec A TaskSpec of a pipeline and its declared outcomes.
 type PipelineTaskSpec struct {
 	// Description The TaskSpec's description.
@@ -1527,6 +1741,28 @@ type PipelineTaskSpec struct {
 	Harness  *string  `json:"harness,omitempty"`
 	Name     string   `json:"name"`
 	Outcomes []string `json:"outcomes"`
+}
+
+// PipelineTaskSpecCounts A TaskSpec's latest tasks on the pipeline's work items, by state.
+type PipelineTaskSpecCounts struct {
+	// Cancelled Cancelled within the window.
+	Cancelled int `json:"cancelled"`
+
+	// Done Succeeded within the window.
+	Done int `json:"done"`
+
+	// Failed Failed within the window.
+	Failed int    `json:"failed"`
+	Name   string `json:"name"`
+
+	// Outcomes The done ones by their latest run's outcome (`none` when it gave none).
+	Outcomes map[string]int `json:"outcomes,omitempty"`
+
+	// Queued Pending.
+	Queued int `json:"queued"`
+
+	// Running Leased, running or cancelling.
+	Running int `json:"running"`
 }
 
 // PlanShare The factory's share (0–1) of a plan window: the sum of its runs' utilisation increase since the window last reset (resetsAt moved later). Highest is the highest reading counted in the window, so overlapping runs don't count the same increase twice.
@@ -1943,6 +2179,9 @@ type LeaseID = string
 // Limit defines model for Limit.
 type Limit = int
 
+// PipelineWindow defines model for PipelineWindow.
+type PipelineWindow string
+
 // RunID defines model for RunID.
 type RunID = string
 
@@ -2047,6 +2286,27 @@ type ListEnrollmentsParams struct {
 	// Limit The page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// ListPipelineSummariesParams defines parameters for ListPipelineSummaries.
+type ListPipelineSummariesParams struct {
+	// Window How far back `processed`, the task counts, the rule counts and the events look.
+	Window *ListPipelineSummariesParamsWindow `form:"window,omitempty" json:"window,omitempty"`
+}
+
+// ListPipelineSummariesParamsWindow defines parameters for ListPipelineSummaries.
+type ListPipelineSummariesParamsWindow string
+
+// GetPipelineSummaryParams defines parameters for GetPipelineSummary.
+type GetPipelineSummaryParams struct {
+	// Window How far back `processed`, the task counts, the rule counts and the events look.
+	Window *GetPipelineSummaryParamsWindow `form:"window,omitempty" json:"window,omitempty"`
+
+	// Limit How many of the latest events to return.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetPipelineSummaryParamsWindow defines parameters for GetPipelineSummary.
+type GetPipelineSummaryParamsWindow string
 
 // ListPoolsParams defines parameters for ListPools.
 type ListPoolsParams struct {
@@ -2696,6 +2956,12 @@ type ClientInterface interface {
 
 	HeartbeatLease(ctx context.Context, id LeaseID, body HeartbeatLeaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListPipelineSummaries request
+	ListPipelineSummaries(ctx context.Context, params *ListPipelineSummariesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPipelineSummary request
+	GetPipelineSummary(ctx context.Context, ruleSet string, params *GetPipelineSummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListPools request
 	ListPools(ctx context.Context, params *ListPoolsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -3170,6 +3436,30 @@ func (c *Client) HeartbeatLeaseWithBody(ctx context.Context, id LeaseID, content
 
 func (c *Client) HeartbeatLease(ctx context.Context, id LeaseID, body HeartbeatLeaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewHeartbeatLeaseRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListPipelineSummaries(ctx context.Context, params *ListPipelineSummariesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListPipelineSummariesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) GetPipelineSummary(ctx context.Context, ruleSet string, params *GetPipelineSummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPipelineSummaryRequest(c.Server, ruleSet, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4538,6 +4828,133 @@ func NewHeartbeatLeaseRequestWithBody(server string, id LeaseID, contentType str
 	return req, nil
 }
 
+// NewListPipelineSummariesRequest generates requests for ListPipelineSummaries
+func NewListPipelineSummariesRequest(server string, params *ListPipelineSummariesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/pipelines")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Window != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "window", *params.Window, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPipelineSummaryRequest generates requests for GetPipelineSummary
+func NewGetPipelineSummaryRequest(server string, ruleSet string, params *GetPipelineSummaryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "ruleSet", ruleSet, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/pipelines/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Window != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "window", *params.Window, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListPoolsRequest generates requests for ListPools
 func NewListPoolsRequest(server string, params *ListPoolsParams) (*http.Request, error) {
 	var err error
@@ -5653,6 +6070,12 @@ type ClientWithResponsesInterface interface {
 
 	HeartbeatLeaseWithResponse(ctx context.Context, id LeaseID, body HeartbeatLeaseJSONRequestBody, reqEditors ...RequestEditorFn) (*HeartbeatLeaseResponse, error)
 
+	// ListPipelineSummariesWithResponse request
+	ListPipelineSummariesWithResponse(ctx context.Context, params *ListPipelineSummariesParams, reqEditors ...RequestEditorFn) (*ListPipelineSummariesResponse, error)
+
+	// GetPipelineSummaryWithResponse request
+	GetPipelineSummaryWithResponse(ctx context.Context, ruleSet string, params *GetPipelineSummaryParams, reqEditors ...RequestEditorFn) (*GetPipelineSummaryResponse, error)
+
 	// ListPoolsWithResponse request
 	ListPoolsWithResponse(ctx context.Context, params *ListPoolsParams, reqEditors ...RequestEditorFn) (*ListPoolsResponse, error)
 
@@ -6596,6 +7019,75 @@ func (r HeartbeatLeaseResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r HeartbeatLeaseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListPipelineSummariesResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PipelineSummaryList
+	ApplicationproblemJSON400     *BadRequest
+	ApplicationproblemJSON401     *Unauthorized
+	ApplicationproblemJSON503     *ServiceUnavailable
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r ListPipelineSummariesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListPipelineSummariesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListPipelineSummariesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPipelineSummaryResponse struct {
+	Body                          []byte
+	HTTPResponse                  *http.Response
+	JSON200                       *PipelineSummary
+	ApplicationproblemJSON400     *BadRequest
+	ApplicationproblemJSON401     *Unauthorized
+	ApplicationproblemJSON404     *NotFound
+	ApplicationproblemJSON503     *ServiceUnavailable
+	ApplicationproblemJSONDefault *Error
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPipelineSummaryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPipelineSummaryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPipelineSummaryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -7553,6 +8045,24 @@ func (c *ClientWithResponses) HeartbeatLeaseWithResponse(ctx context.Context, id
 		return nil, err
 	}
 	return ParseHeartbeatLeaseResponse(rsp)
+}
+
+// ListPipelineSummariesWithResponse request returning *ListPipelineSummariesResponse
+func (c *ClientWithResponses) ListPipelineSummariesWithResponse(ctx context.Context, params *ListPipelineSummariesParams, reqEditors ...RequestEditorFn) (*ListPipelineSummariesResponse, error) {
+	rsp, err := c.ListPipelineSummaries(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListPipelineSummariesResponse(rsp)
+}
+
+// GetPipelineSummaryWithResponse request returning *GetPipelineSummaryResponse
+func (c *ClientWithResponses) GetPipelineSummaryWithResponse(ctx context.Context, ruleSet string, params *GetPipelineSummaryParams, reqEditors ...RequestEditorFn) (*GetPipelineSummaryResponse, error) {
+	rsp, err := c.GetPipelineSummary(ctx, ruleSet, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPipelineSummaryResponse(rsp)
 }
 
 // ListPoolsWithResponse request returning *ListPoolsResponse
@@ -9141,6 +9651,121 @@ func ParseHeartbeatLeaseResponse(rsp *http.Response) (*HeartbeatLeaseResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ServiceUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListPipelineSummariesResponse parses an HTTP response from a ListPipelineSummariesWithResponse call
+func ParseListPipelineSummariesResponse(rsp *http.Response) (*ListPipelineSummariesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListPipelineSummariesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PipelineSummaryList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ServiceUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPipelineSummaryResponse parses an HTTP response from a GetPipelineSummaryWithResponse call
+func ParseGetPipelineSummaryResponse(rsp *http.Response) (*GetPipelineSummaryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPipelineSummaryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PipelineSummary
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
 		var dest ServiceUnavailable

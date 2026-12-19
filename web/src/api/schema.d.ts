@@ -700,6 +700,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every pipeline's activity, for the Pipelines page's list
+         * @description Each RuleSet of the loaded catalog with its work items now and over the window:
+         *     `processing` (items with a task of the pipeline pending, leased, running or
+         *     cancelling), `processed` (items not processing that were closed, or whose latest task
+         *     of the pipeline ended, within the window) and `status` (`active` while anything is
+         *     processing, else `idle`). An item is on a pipeline when one of the RuleSet's rules fired
+         *     on it or one of its tasks' provenance names the RuleSet; a decision or task of a base
+         *     RuleSet the pipeline borrows rules from counts only for an item already on it. Computed
+         *     from the store on every call: nothing older than the dispatcher's retention exists.
+         *     Sorted by RuleSet name.
+         */
+        get: operations["listPipelineSummaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pipelines/{ruleSet}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The pipeline's RuleSet. */
+                ruleSet: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One pipeline's activity over a window, for its dashboard
+         * @description The pipeline's totals (as `listPipelineSummaries` counts them), each TaskSpec's tasks by
+         *     state, how often each rule fired and dispatched (for the graph's recency shading) and
+         *     its latest events, over the window. Items are on the pipeline as in
+         *     `listPipelineSummaries`. `404` when the loaded catalog has no such RuleSet.
+         */
+        get: operations["getPipelineSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/catalog/validate": {
         parameters: {
             query?: never;
@@ -1511,6 +1565,148 @@ export interface components {
             digest: string;
             /** @description The file's text, unrendered. */
             content: string;
+        };
+        /** @description Every pipeline's activity. */
+        PipelineSummaryList: {
+            /** @description The catalog snapshot the pipelines were read from. */
+            sha: string;
+            /** @description The window, as asked (`1h`, `6h` or `24h`). */
+            window: string;
+            /**
+             * Format: date-time
+             * @description The window's start.
+             */
+            from: string;
+            /**
+             * Format: date-time
+             * @description The window's end, when the summary was computed.
+             */
+            to: string;
+            /** @description How long the dispatcher keeps events, finished tasks and closed work items (`--retention`); absent when unknown. */
+            retentionSeconds?: number;
+            items: components["schemas"]["PipelineSummaryItem"][];
+        };
+        /** @description One pipeline's totals. */
+        PipelineSummaryItem: {
+            ruleSet: string;
+            status: components["schemas"]["PipelineStatus"];
+            /** @description Work items with a task of the pipeline pending, leased, running or cancelling, now. */
+            processing: number;
+            /** @description Work items not processing that were closed, or whose latest task of the pipeline ended, within the window. */
+            processed: number;
+            /**
+             * Format: date-time
+             * @description The latest fired decision or task of the pipeline; absent when none is stored.
+             */
+            lastActivity?: string;
+        };
+        /**
+         * @description `active` while a work item is processing, else `idle`.
+         * @enum {string}
+         */
+        PipelineStatus: "active" | "idle";
+        /** @description One pipeline's activity over a window. */
+        PipelineSummary: {
+            ruleSet: string;
+            /** @description The catalog snapshot the pipeline was read from. */
+            sha: string;
+            /** @description The window, as asked (`1h`, `6h` or `24h`). */
+            window: string;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** @description How long the dispatcher keeps events, finished tasks and closed work items; absent when unknown. */
+            retentionSeconds?: number;
+            status: components["schemas"]["PipelineStatus"];
+            /** @description As in PipelineSummaryItem. */
+            processing: number;
+            /** @description As in PipelineSummaryItem. */
+            processed: number;
+            /** Format: date-time */
+            lastActivity?: string;
+            /**
+             * @description Per TaskSpec, the latest task of each work item on the pipeline: those in flight now,
+             *     and those that ended within the window. By TaskSpec name; a TaskSpec with none is
+             *     left out.
+             */
+            taskSpecs: components["schemas"]["PipelineTaskSpecCounts"][];
+            /**
+             * @description How often each rule of the pipeline's RuleSets fired within the window, per event type
+             *     (and, for a run's event, the TaskSpec that ran): what the graph's trigger and outcome
+             *     arrows are lit from. By RuleSet, rule, event, then TaskSpec.
+             */
+            firings: components["schemas"]["PipelineFiring"][];
+            /** @description How many tasks each rule dispatched within the window, per TaskSpec. By RuleSet, rule, then TaskSpec. */
+            dispatches: components["schemas"]["PipelineDispatch"][];
+            /** @description The latest events that touched the pipeline within the window (a rule of it fired, or a task of it was dispatched), latest first, at most `limit`. */
+            events: components["schemas"]["PipelineEvent"][];
+            /** @description How many more such events the window holds than `events` lists. */
+            moreEvents: number;
+        };
+        /** @description A TaskSpec's latest tasks on the pipeline's work items, by state. */
+        PipelineTaskSpecCounts: {
+            name: string;
+            /** @description Pending. */
+            queued: number;
+            /** @description Leased, running or cancelling. */
+            running: number;
+            /** @description Succeeded within the window. */
+            done: number;
+            /** @description Failed within the window. */
+            failed: number;
+            /** @description Cancelled within the window. */
+            cancelled: number;
+            /** @description The done ones by their latest run's outcome (`none` when it gave none). */
+            outcomes?: {
+                [key: string]: number;
+            };
+        };
+        /** @description A rule's fired decisions for one event type within the window. */
+        PipelineFiring: {
+            ruleSet: string;
+            rule: string;
+            /** @description The event type; `event` when the event is no longer stored. */
+            event: string;
+            /** @description For a run's event (`factory.run.*`), the TaskSpec that ran. */
+            taskSpec?: string;
+            fired: number;
+            /** Format: date-time */
+            last: string;
+        };
+        /** @description The tasks a rule dispatched of one TaskSpec within the window. */
+        PipelineDispatch: {
+            ruleSet: string;
+            rule: string;
+            taskSpec: string;
+            dispatched: number;
+            /** Format: date-time */
+            last: string;
+        };
+        /** @description One event that touched the pipeline. */
+        PipelineEvent: {
+            id: string;
+            /** @description The event type; `event` when the event is no longer stored. */
+            type: string;
+            /**
+             * Format: date-time
+             * @description When it was handled (its latest decision or task), else when it happened.
+             */
+            time: string;
+            workItem: string;
+            /** @description The work item's primary link's ref, else its name. */
+            title: string;
+            /** @description For a run's event, the TaskSpec that ran. */
+            taskSpec?: string;
+            /** @description The pipeline's rules that fired on it, in decision order. */
+            fired: components["schemas"]["PipelineRuleRef"][];
+            /** @description The TaskSpecs of the tasks it dispatched, in order. */
+            dispatched: string[];
+        };
+        /** @description A rule, by its RuleSet. */
+        PipelineRuleRef: {
+            ruleSet: string;
+            rule: string;
         };
         /** @description The loaded catalog's pipelines. */
         CatalogPipelineList: {
@@ -3440,6 +3636,8 @@ export interface components {
         WorkItemID: string;
         /** @description The event's id (a provider delivery's, `factory/…` or `inject/…`). */
         EventID: string;
+        /** @description How far back `processed`, the task counts, the rule counts and the events look. */
+        PipelineWindow: "1h" | "6h" | "24h";
         /** @description The `nextCursor` of the previous page. Opaque. */
         Cursor: string;
         /** @description The page size. */
@@ -4420,6 +4618,66 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listPipelineSummaries: {
+        parameters: {
+            query?: {
+                /** @description How far back `processed`, the task counts, the rule counts and the events look. */
+                window?: components["parameters"]["PipelineWindow"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pipelines' activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineSummaryList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getPipelineSummary: {
+        parameters: {
+            query?: {
+                /** @description How far back `processed`, the task counts, the rule counts and the events look. */
+                window?: components["parameters"]["PipelineWindow"];
+                /** @description How many of the latest events to return. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The pipeline's RuleSet. */
+                ruleSet: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pipeline's activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PipelineSummary"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             503: components["responses"]["ServiceUnavailable"];
             default: components["responses"]["Error"];
         };

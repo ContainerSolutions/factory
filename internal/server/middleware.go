@@ -95,6 +95,10 @@ var operations = map[string]access{
 	"authCallback":         public,
 	"logout":               public,
 	"getMe":                sessionOnly,
+
+	// The Pipelines page.
+	"listPipelineSummaries": reader,
+	"getPipelineSummary":    reader,
 }
 
 // Registration headers: the enrollmentToken and agentRefreshToken security schemes, and the

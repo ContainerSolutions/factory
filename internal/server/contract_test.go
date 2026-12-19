@@ -495,6 +495,19 @@ func TestContract(t *testing.T) {
 	if r := cr.JSON200; r == nil || len(r.Kinds) != 9 || len(r.Phases) != 4 || len(r.Codes) == 0 || len(r.Cel.Functions) == 0 {
 		t.Errorf("catalog reference %.300s", cr.Body)
 	}
+	// the pipelines' activity: stubs until CAT-H-3, so a reader gets 501 problems.
+	ps, err := e.c.ListPipelineSummariesWithResponse(ctx, nil, session(gus))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, "listPipelineSummaries", ps.HTTPResponse, ps.Body, http.StatusNotImplemented, CodeNotImplemented)
+	sh.check("listPipelineSummaries", ps.HTTPResponse, ps.Body, http.StatusNotImplemented)
+	pg, err := e.c.GetPipelineSummaryWithResponse(ctx, "ccf-bumps", nil, session(gus))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, "getPipelineSummary", pg.HTTPResponse, pg.Body, http.StatusNotImplemented, CodeNotImplemented)
+	sh.check("getPipelineSummary", pg.HTTPResponse, pg.Body, http.StatusNotImplemented)
 	var tasks []v1alpha1.Task
 	if _, err := e.st.List(ctx, v1alpha1.KindTask, store.ListOptions{}, &tasks); err != nil || len(tasks) != 1 {
 		t.Errorf("the dry run created tasks: %d %v", len(tasks), err)
