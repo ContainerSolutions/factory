@@ -375,6 +375,7 @@ async function reload(): Promise<void> {
         <PipelineView
           v-if="pipelineShown"
           :pipeline="pipelineShown"
+          live
           @rule="showRule"
           @open="showObject"
         />

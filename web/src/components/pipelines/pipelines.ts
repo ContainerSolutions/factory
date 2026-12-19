@@ -50,3 +50,11 @@ export function retentionText(seconds: number): string {
   if (seconds % 60 === 0) return `${seconds / 60}m`;
   return `${seconds}s`;
 }
+
+/** A fired rule as the feed shows it: its name, with its RuleSet when it isn't the pipeline's. */
+export function ruleText(
+  r: Schemas['PipelineRuleRef'],
+  ruleSet: string,
+): string {
+  return r.ruleSet === ruleSet ? r.rule : `${r.ruleSet}/${r.rule}`;
+}

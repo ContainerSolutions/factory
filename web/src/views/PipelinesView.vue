@@ -2,6 +2,7 @@
 import { computed, onMounted, onScopeDispose, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import PipelineGraph from '@/components/catalog/PipelineGraph.vue';
+import PipelineEvents from '@/components/pipelines/PipelineEvents.vue';
 import {
   clockTime,
   defaultPipeline,
@@ -21,10 +22,11 @@ import Message from '@/volt/Message.vue';
 
 /**
  * Every pipeline at once, live: the list (status and totals), and the picked one's dashboard
- * over a window: how many work items are processing and processed, and its drawing. The pick is
- * the path's RuleSet; on `/pipelines` alone, the busiest active pipeline when the list arrives,
- * put in the path once (a live refetch never moves it). The window is `?window=` (1h, 6h, 24h).
- * A burst of work item or task updates is one quiet refetch, at least every 5 s while it lasts.
+ * over a window: how many work items are processing and processed, its drawing, and its latest
+ * events, each linking to its work item's Pipeline tab. The pick is the path's RuleSet; on
+ * `/pipelines` alone, the busiest active pipeline when the list arrives, put in the path once (a
+ * live refetch never moves it). The window is `?window=` (1h, 6h, 24h). A burst of work item or
+ * task updates is one quiet refetch, at least every 5 s while it lasts.
  */
 const store = usePipelinesStore();
 const catalog = useCatalogStore();
@@ -302,6 +304,11 @@ const retention = computed(() => {
             (tab, item) =>
               router.push({ name: 'catalog', query: { tab, item } })
           "
+        />
+        <PipelineEvents
+          :rule-set="shown"
+          :events="sum.events"
+          :more="sum.moreEvents"
         />
       </template>
     </section>

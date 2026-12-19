@@ -74,7 +74,7 @@ const shownItem = (w: VueWrapper) =>
     ?.text();
 
 describe('PipelinesView', () => {
-  it('lists every pipeline and shows the busiest active one: totals and drawing', async () => {
+  it('lists every pipeline and shows the busiest active one: totals, drawing and latest events', async () => {
     const { asked, lists } = record();
     const { wrapper, router } = await mountPage('/pipelines?window=24h');
     // The pick goes in the path, the window kept; the list is asked for once.
@@ -100,6 +100,17 @@ describe('PipelinesView', () => {
       'keeps 24h of history',
     );
     expect(wrapper.find('[data-node="taskspec:bump-fix"]').exists()).toBe(true);
+    const events = wrapper.findAll('[data-testid="pipeline-event"]');
+    expect(events).toHaveLength(2);
+    expect(events[1]!.text()).toContain(
+      'fired record-bump, review-bump-fix → dispatched review',
+    );
+    expect(events[0]!.get('a').attributes('href')).toBe(
+      '/workitems/wi_01JFQ8K2M3N4P5Q6R7S8T9V0WX?tab=pipeline&pipeline=ccf-bumps',
+    );
+    expect(wrapper.get('[data-testid="pipeline-events-more"]').text()).toBe(
+      '14 older in the window not shown.',
+    );
   });
 
   it('asks for the picked window and keeps it in the URL', async () => {

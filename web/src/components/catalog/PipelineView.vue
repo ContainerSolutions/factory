@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { RouterLink } from 'vue-router';
 import StatusPill from '@/components/shared/StatusPill.vue';
 import PipelineGraph from './PipelineGraph.vue';
 import {
@@ -16,9 +17,10 @@ import {
  * One RuleSet as a pipeline: its flow (provider → rule → TaskSpec → run → rule), its rules in
  * evaluation order, each with its phase (with its base RuleSets' rules, greyed, marked with
  * their RuleSet; the other overlapping RuleSets one entry each) and its state machine, as `factory catalog describe`
- * prints them. Picking a rule (in the drawing or the table) emits `rule`.
+ * prints them. Picking a rule (in the drawing or the table) emits `rule`. With `live` (the
+ * loaded catalog's, not a draft's), a link opens it on the Pipelines page.
  */
-const props = defineProps<{ pipeline: Pipeline }>();
+const props = defineProps<{ pipeline: Pipeline; live?: boolean }>();
 const emit = defineEmits<{
   rule: [name: string];
   open: [tab: string, item: string];
@@ -53,6 +55,13 @@ const flow = computed(() => [
       <span v-if="pipeline.file" class="font-mono text-xs text-ccf-500">{{
         pipeline.file
       }}</span>
+      <RouterLink
+        v-if="live"
+        :to="{ name: 'pipelines', params: { ruleSet: pipeline.ruleSet } }"
+        class="text-xs text-ccf-600 underline dark:text-ccf-400"
+        data-testid="pipeline-live"
+        >live</RouterLink
+      >
     </div>
     <p class="mb-2 text-xs text-ccf-600 dark:text-ccf-400">
       A provider's events (pills, events on the arrow) start rules; a rule
