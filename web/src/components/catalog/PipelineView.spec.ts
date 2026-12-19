@@ -1,11 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
+import { mountWithApp } from '@/__tests__/mount';
 import { catalogPipelines } from '@/mocks/catalog';
 import PipelineView from './PipelineView.vue';
 
 const docsEpic = catalogPipelines.items[0]!;
 
 describe('PipelineView', () => {
+  it("links the loaded catalog's pipeline to the Pipelines page, not a draft", async () => {
+    const { wrapper } = await mountWithApp(PipelineView, {
+      path: '/catalog',
+      props: { pipeline: docsEpic, live: true },
+    });
+    expect(
+      wrapper.get('[data-testid="pipeline-live"]').attributes('href'),
+    ).toBe('/pipelines/poc-docs-epic');
+    wrapper.unmount();
+    const draft = mount(PipelineView, { props: { pipeline: docsEpic } });
+    expect(draft.find('[data-testid="pipeline-live"]').exists()).toBe(false);
+  });
+
   it('draws the flow, lists the rules in order and the state machine', () => {
     const wrapper = mount(PipelineView, { props: { pipeline: docsEpic } });
     expect(wrapper.get('h3').text()).toBe('poc-docs-epic');

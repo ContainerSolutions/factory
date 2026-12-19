@@ -183,6 +183,12 @@ const sliderId = `${useId()}-at`;
           class="text-xs text-ccf-600 underline dark:text-ccf-400"
           >in the catalog</RouterLink
         >
+        <RouterLink
+          :to="{ name: 'pipelines', params: { ruleSet: shown.ruleSet } }"
+          class="text-xs text-ccf-600 underline dark:text-ccf-400"
+          data-testid="pipeline-all-items"
+          >all items on {{ shown.ruleSet }} →</RouterLink
+        >
       </div>
       <PipelineGraph
         :pipeline="shown"

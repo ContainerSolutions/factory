@@ -54,6 +54,13 @@ const stateOf = (w: VueWrapper, spec: string) => {
 };
 
 describe('WorkItemPipeline', () => {
+  it('links to every item on the shown pipeline', async () => {
+    const { wrapper } = await mountTab(bumpsItem);
+    const all = wrapper.get('[data-testid="pipeline-all-items"]');
+    expect(all.text()).toBe('all items on ccf-bumps →');
+    expect(all.attributes('href')).toBe('/pipelines/ccf-bumps');
+  });
+
   it('lists the pipelines that acted, latest first, and shows the one in progress', async () => {
     const { wrapper } = await mountTab(bumpsItem);
     expect(acted(wrapper)).toEqual([

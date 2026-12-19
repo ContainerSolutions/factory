@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultPipeline,
   retentionText,
+  ruleText,
   totalsText,
   windowOf,
   type PipelineItem,
@@ -67,4 +68,15 @@ describe('texts', () => {
     [1800, '30m'],
     [45, '45s'],
   ])('retention %d is %s', (s, want) => expect(retentionText(s)).toBe(want));
+  it('names a base RuleSet rule with its RuleSet', () => {
+    expect(
+      ruleText({ ruleSet: 'ccf-bumps', rule: 'record-bump' }, 'ccf-bumps'),
+    ).toBe('record-bump');
+    expect(
+      ruleText(
+        { ruleSet: 'ccf-base', rule: 'escalate-needs-human' },
+        'ccf-bumps',
+      ),
+    ).toBe('ccf-base/escalate-needs-human');
+  });
 });
