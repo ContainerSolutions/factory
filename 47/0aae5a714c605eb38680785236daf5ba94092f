@@ -4,3 +4,6 @@ lisa-design:
 - No-run fallback: the work item's LLM tasks tab with ?task=<id>, reusing LLMTasks' existing (orphaned since #371) focus prop to outline and scroll to it. Not the catalog. Pushed, so Back returns to the pipeline.
 - PipelineGraph emits a new `latest(task, run)` only when the overlay has a state for that TaskSpec; without an overlay, or for a spec the item never had a task of, it still emits `open('taskspecs', name)` (Catalog unchanged).
 - Hover card hint is a "Click" row ("latest run" / "no run yet: its LLM task"), only with an overlay state.
+
+lisa-selfreview:
+pass 1 (approve): rules core,vue-app,repo/factory checked. Deferred nit: ?task stays in the URL after switching tabs, so the outline persists until another TaskSpec is clicked (harmless). Fixed before push: the no-run fallback's end-to-end check moved to WorkItemView.spec (route + outline), and the live redispatch case added to its existing stream test.
