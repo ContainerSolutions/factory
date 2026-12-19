@@ -474,7 +474,7 @@ const doneOld = item(
 );
 
 // A docs issue the factory triaged, implemented as a PR and is now reviewing: every link the
-// work-item graph draws (dispatch → run → factory.run.completed, and an inferred PR event).
+// timeline draws (dispatch → run → factory.run.completed, and an inferred PR event).
 const PIPELINE = 'wi_01JAC0PIPELINE0000000000000';
 const pipelineOpened = event(
   'gh-docs-77-opened',
@@ -917,7 +917,7 @@ const epicTracking = event(
 );
 epicTracking.data.actor = pipelinePROpened.data.actor;
 epicTracking.data.object = epicOpened.data.object;
-// A maintainer labelled the issue: no rule fired on it, so the graph leaves it out.
+// A maintainer labelled the issue: no rule fired on it.
 const epicLabeled = event(
   'gh-docs-91-labeled',
   'issue.labeled',
