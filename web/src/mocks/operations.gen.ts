@@ -218,6 +218,20 @@ export const operations: readonly MockOperation[] = [
     contentType: 'text/plain',
   },
   {
+    id: 'listPipelineSummaries',
+    method: 'get',
+    path: '/api/v1/pipelines',
+    status: 200,
+    contentType: 'application/json',
+  },
+  {
+    id: 'getPipelineSummary',
+    method: 'get',
+    path: '/api/v1/pipelines/{ruleSet}',
+    status: 200,
+    contentType: 'application/json',
+  },
+  {
     id: 'listPools',
     method: 'get',
     path: '/api/v1/pools',
