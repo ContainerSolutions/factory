@@ -54,6 +54,7 @@ describe('App shell', () => {
     const links = wrapper.get('nav[aria-label="Main"]').findAll('a');
     expect(links.map((a) => [a.text(), a.attributes('href')])).toEqual([
       ['Board', '/'],
+      ['Pipelines', '/pipelines'],
       ['Pools', '/pools'],
       ['Catalog', '/catalog'],
     ]);
@@ -70,6 +71,7 @@ describe('App shell', () => {
       'compliance-framework/docs#42',
     ],
     ['/pools', 'Queues and pools'],
+    ['/pipelines/ccf-bumps', 'Pipelines'],
     ['/catalog', 'Catalog'],
     ['/nowhere', 'Not found'],
   ])('routes %s to its view', async (path, title) => {
