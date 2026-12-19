@@ -430,7 +430,7 @@
       "status": {
         "startedAt": "2026-12-18T08:12:40Z",
         "endedAt": "2026-12-18T08:30:58Z",
-        "end": "failed",
+        "end": "completed",
         "progress": [
           {
             "at": "2026-12-18T08:12:40Z",

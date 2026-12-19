@@ -232,6 +232,46 @@ describe('overlayOf', () => {
     expect(mid.taskSpecs['bump-fix']!.label).toBe('running');
   });
 
+  it.each([
+    [
+      'the agent reported a failure (end completed, Result failed)',
+      { end: 'completed', result: { status: 'failed' } },
+      'failed',
+    ],
+    ['it timed out (end failed, no Result)', { end: 'failed' }, 'failed'],
+    ['its lease was lost', { end: 'lost' }, 'lost'],
+    [
+      'it completed with an outcome',
+      { end: 'completed', result: { status: 'done', outcome: 'fixed' } },
+      'completed',
+    ],
+  ] as const)('a past run is read by how it ended: %s', (_, end, want) => {
+    const d = clone(bumpsItem);
+    const st = d.runs[0]!.status!;
+    delete st.result;
+    Object.assign(st, structuredClone(end));
+    const o = overlayOf(d, bumps, '2026-12-18T08:31:01Z');
+    expect(o.taskSpecs['bump-fix']).toMatchObject({ label: want });
+    expect(o.taskSpecs['bump-fix']!.runs[0]!.status).toBe(want);
+  });
+
+  it.each([
+    ['Cancelled', 'cancelled'],
+    ['Failed', 'failed'],
+  ] as const)(
+    'a task %s before it ran reads as it ends at every step',
+    (phase, state) => {
+      const d = clone(bumpsItem);
+      d.runs = [];
+      d.tasks = d.tasks.slice(0, 1);
+      d.tasks[0]!.status = { ...d.tasks[0]!.status!, phase };
+      for (const at of ['2026-12-18T08:12:01Z', '2026-12-18T08:31:05Z'])
+        expect(overlayOf(d, bumps, at).taskSpecs['bump-fix']!.state).toBe(
+          state,
+        );
+    },
+  );
+
   it('a failed attempt followed by a retry was pending in between', () => {
     const d = clone(bumpsItem);
     const t1 = d.tasks[0]!;
@@ -320,6 +360,27 @@ describe('actedOn and defaultPipeline', () => {
       [
         ['ccf-issue-impl', '2026-12-18T10:42:01Z', true],
         ['ccf-base', '2026-12-18T10:42:01Z', false],
+      ],
+      'ccf-issue-impl',
+    ],
+    [
+      "ccf-issue-impl item after review failed: ccf-base's escalation counts for the pipeline that draws it",
+      (() => {
+        const d = clone(issueItem);
+        d.tasks[2]!.status = { ...d.tasks[2]!.status!, phase: 'Failed' };
+        d.workItem.status!.decisions!.push({
+          at: '2026-12-18T10:50:01Z',
+          event: 'factory/run-failed-review-121',
+          ruleSet: 'ccf-base',
+          rule: 'escalate-needs-human',
+          fired: true,
+          actions: ['effect label.add', 'notify needs-human'],
+        });
+        return d;
+      })(),
+      [
+        ['ccf-issue-impl', '2026-12-18T10:50:01Z', false],
+        ['ccf-base', '2026-12-18T10:50:01Z', false],
       ],
       'ccf-issue-impl',
     ],

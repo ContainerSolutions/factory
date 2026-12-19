@@ -110,6 +110,16 @@ function runSpecOf(detail: Detail, eventId: string): string | undefined {
     .name;
 }
 
+/**
+ * How a run that ended ended: `failed` when the agent reported a failure (the run `completed`,
+ * its Result `failed`, as RunController.Complete writes it); else its `end` (failed, abandoned
+ * or lost when it timed out or its lease went; cancelled; completed).
+ */
+function endOf(r: Run): string {
+  if (r.status?.result?.status === 'failed') return 'failed';
+  return r.status?.end ?? 'completed';
+}
+
 /** A task's state at `cutoff` (now when undefined), from its phase or its runs then. */
 function stateAt(
   task: Task,
@@ -134,10 +144,12 @@ function stateAt(
   const c = ms(cutoff);
   const started = runs.filter((r) => ms(r.status?.startedAt) <= c);
   const run = started[0];
+  // Never ran and over (cancelled or failed first): nothing says when, so its phase now.
+  if (!run && !runs.length && !IN_FLIGHT.has(phase)) return stateAt(task, runs);
   if (!run) return { state: 'active', label: 'pending' };
   const ended = ms(run.status?.endedAt) <= c;
   if (!ended) return { state: 'active', label: 'running' };
-  const end = run.status?.end ?? 'completed';
+  const end = endOf(run);
   const retried = runs.length > started.length;
   if (end === 'completed')
     return { state: 'completed', label: 'completed', outcome: outcomeOf(run) };
@@ -156,7 +168,7 @@ function overlayRun(r: Run, cutoff?: string): OverlayRun {
     name: r.metadata.name,
     attempt: r.spec.attempt,
     startedAt: start,
-    status: ended ? (r.status?.end ?? 'completed') : 'running',
+    status: ended ? endOf(r) : 'running',
     outcome: ended ? (r.status?.result?.outcome ?? undefined) : undefined,
     durationMs: ended && start ? ms(r.status!.endedAt) - ms(start) : undefined,
   };
@@ -280,8 +292,12 @@ export function overlayOf(
 /** A RuleSet that acted on the item: when it last did, and whether a task of it is in flight. */
 export interface Acted {
   ruleSet: string;
-  /** Its latest fired decision or dispatched task. */
+  /**
+   * The latest fired decision or dispatched task its pipeline draws: of its own RuleSet or of one
+   * whose rules it borrows (ccf-base's escalation counts for ccf-issue-impl too).
+   */
   last: string;
+  /** A task of those RuleSets is in flight. */
   inFlight: boolean;
   /** Its pipeline; none when the catalog no longer has the RuleSet. */
   pipeline?: Pipeline;
@@ -289,41 +305,47 @@ export interface Acted {
 
 /**
  * The RuleSets that acted on the item (a fired decision, or a task whose provenance names it),
- * latest first; at the same time, one with a task in flight first.
+ * latest first, each credited with what its pipeline draws; at the same time, one with a task in
+ * flight first, then one that borrows the other's rules (it draws them both).
  */
 export function actedOn(
   detail: Detail,
   pipelines: readonly Pipeline[],
 ): Acted[] {
-  const acted = new Map<string, Acted>();
-  const note = (
-    ruleSet: string | undefined,
-    at: string | undefined,
-    inFlight = false,
-  ) => {
-    if (!ruleSet || !at) return;
-    const a = acted.get(ruleSet) ?? {
-      ruleSet,
-      last: at,
-      inFlight: false,
-      pipeline: pipelines.find((p) => p.ruleSet === ruleSet),
-    };
-    a.last = later(a.last, at);
-    a.inFlight ||= inFlight;
-    acted.set(ruleSet, a);
-  };
-  for (const d of detail.workItem.status?.decisions ?? [])
-    if (d.fired) note(d.ruleSet, d.at);
-  for (const t of detail.tasks)
-    note(
-      t.metadata.provenance?.ruleSet,
-      t.metadata.createdAt,
-      IN_FLIGHT.has(t.status?.phase ?? 'Pending'),
+  const decisions = (detail.workItem.status?.decisions ?? []).filter(
+    (d) => d.fired,
+  );
+  const names = new Set([
+    ...decisions.map((d) => d.ruleSet),
+    ...detail.tasks.map((t) => t.metadata.provenance?.ruleSet),
+  ]);
+  const acted: Acted[] = [];
+  for (const ruleSet of names) {
+    if (!ruleSet) continue;
+    const pipeline = pipelines.find((p) => p.ruleSet === ruleSet);
+    const sets = pipeline ? ruleSetsOf(pipeline) : new Set([ruleSet]);
+    const tasks = detail.tasks.filter((t) =>
+      sets.has(t.metadata.provenance?.ruleSet ?? ''),
     );
-  return [...acted.values()].sort(
+    const times = [
+      ...decisions.filter((d) => sets.has(d.ruleSet ?? '')).map((d) => d.at),
+      ...tasks.map((t) => t.metadata.createdAt),
+    ].filter((t): t is string => !!t);
+    if (!times.length) continue;
+    acted.push({
+      ruleSet,
+      last: times.reduce(later),
+      inFlight: tasks.some((t) => IN_FLIGHT.has(t.status?.phase ?? 'Pending')),
+      pipeline,
+    });
+  }
+  const borrows = (a: Acted, b: Acted) =>
+    !!a.pipeline?.rules.some((r) => r.from === b.ruleSet);
+  return acted.sort(
     (a, b) =>
       ms(b.last) - ms(a.last) ||
       Number(b.inFlight) - Number(a.inFlight) ||
+      Number(borrows(b, a)) - Number(borrows(a, b)) ||
       a.ruleSet.localeCompare(b.ruleSet),
   );
 }
