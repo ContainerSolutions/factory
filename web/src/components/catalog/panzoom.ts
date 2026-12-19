@@ -54,3 +54,19 @@ export function firstView(
   const v = fit(w, h, vw, vh);
   return v.k >= floor ? v : { x: 0, y: 0, k: floor };
 }
+
+/**
+ * The view moved left, as little as needed, so the box from x to x + w (drawing units) ends
+ * `margin` px inside a vw-wide viewport; a box already in view leaves it as it is.
+ */
+export function reveal(
+  v: View,
+  x: number,
+  w: number,
+  vw: number,
+  margin = 48,
+): View {
+  const right = v.x + (x + w) * v.k;
+  if (vw <= 0 || right <= vw - margin) return v;
+  return { ...v, x: Math.min(v.x, vw - margin - (x + w) * v.k) };
+}

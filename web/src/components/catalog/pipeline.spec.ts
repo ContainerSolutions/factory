@@ -3,11 +3,15 @@ import { catalogPipelines } from '@/mocks/catalog';
 import { examples } from '@/mocks/examples';
 import {
   arrowText,
+  durationText,
   gateText,
+  heatOpacity,
   layout,
   parseNode,
   pipelinesOf,
   readText,
+  RECENT,
+  runText,
   writeText,
   type Pipeline,
 } from './pipeline';
@@ -242,5 +246,36 @@ describe('labels', () => {
     expect(pipelinesOf('TaskSpec', 'implement', all)).toHaveLength(1);
     expect(pipelinesOf('Rule', 'nope', all)).toHaveLength(0);
     expect(pipelinesOf('Queue', 'poc', all)).toHaveLength(0);
+  });
+});
+
+describe('overlay text', () => {
+  it.each([
+    [0, 1],
+    [RECENT - 1, 0.3],
+    [RECENT, 0.18],
+    [RECENT + 3, 0.18],
+  ])('a heat of rank %i is drawn at %f', (rank, want) => {
+    expect(heatOpacity(rank)).toBeCloseTo(want);
+  });
+
+  it.each([
+    [42_400, '42s'],
+    [1_098_000, '18m 18s'],
+    [3_780_000, '1h 3m'],
+    [-5, '0s'],
+  ])('%i ms is %s', (ms, want) => {
+    expect(durationText(ms)).toBe(want);
+  });
+
+  it.each([
+    [{ status: 'running' }, 'attempt 2 · running'],
+    [
+      { status: 'completed', outcome: 'fixed', durationMs: 482_000 },
+      'attempt 2 · completed: fixed · 8m 2s',
+    ],
+    [{ status: 'lost', durationMs: 60_000 }, 'attempt 2 · lost · 1m 0s'],
+  ])('a run %j reads %s', (r, want) => {
+    expect(runText({ name: 'run_1', attempt: 2, ...r })).toBe(want);
   });
 });

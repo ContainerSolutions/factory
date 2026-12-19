@@ -7,6 +7,7 @@ import {
   MIN_SCALE,
   wheelFactor,
   zoomAt,
+  reveal,
 } from './panzoom';
 
 describe('panzoom', () => {
@@ -40,5 +41,22 @@ describe('panzoom', () => {
     });
     expect(firstView(3000, 500, 1000, 600)).toEqual({ k: FLOOR, x: 0, y: 0 });
     expect(firstView(800, 1200, 1000, 600)).toEqual({ k: FLOOR, x: 0, y: 0 });
+  });
+});
+
+describe('reveal', () => {
+  it.each([
+    ['a box in view stays', { x: 0, y: 0, k: 1 }, 100, 1000, 0],
+    [
+      'a box past the right edge comes in',
+      { x: 0, y: 0, k: 1 },
+      1100,
+      1000,
+      -248,
+    ],
+    ['scaled', { x: 0, y: 0, k: 0.5 }, 2000, 1000, -98],
+    ['no viewport yet', { x: 0, y: 0, k: 1 }, 5000, 0, 0],
+  ])('%s', (_, v, x, vw, want) => {
+    expect(reveal(v, x, 100, vw).x).toBe(want);
   });
 });
