@@ -99,7 +99,17 @@ describe('PipelinesView', () => {
     expect(wrapper.get('[data-testid="pipeline-retention"]').text()).toContain(
       'keeps 24h of history',
     );
-    expect(wrapper.find('[data-node="taskspec:bump-fix"]').exists()).toBe(true);
+    // Every item on the drawing: bump-fix by its counts, the latest event's rule shaded.
+    expect(
+      wrapper
+        .get('[data-node="taskspec:bump-fix"] [data-testid="taskspec-state"]')
+        .text(),
+    ).toBe('1 running · 1 queued · 1 failed · 4 done');
+    expect(
+      wrapper
+        .get('[data-node="rule:fix-failing-bump"] [data-testid="node-heat"]')
+        .attributes('data-heat'),
+    ).toBe('0');
     const events = wrapper.findAll('[data-testid="pipeline-event"]');
     expect(events).toHaveLength(2);
     expect(events[1]!.text()).toContain(

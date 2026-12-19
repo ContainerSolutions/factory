@@ -94,6 +94,80 @@ export interface GraphOverlay {
   edges: Record<string, number>;
   gates: Record<string, number>;
   taskSpecs: Record<string, TaskSpecState>;
+  /**
+   * Many work items at once (the Pipelines page): each TaskSpec's tasks counted by state, drawn
+   * like a state with the counts as its text. A click on such a TaskSpec opens it in the catalog.
+   */
+  counts?: Record<string, TaskSpecCounts>;
+}
+
+/** A TaskSpec's tasks across work items: the box's colour (`state`) and its text. */
+export interface TaskSpecCounts {
+  state: TaskSpecState['state'];
+  text: string;
+}
+
+/**
+ * What lights an overlay's drawing: `fired` a rule that fired on an event of `type` (for a run's
+ * event, of TaskSpec `spec`), with its box, the arrows of that event into it and their provider;
+ * `dispatched` the arrow from a rule to a TaskSpec it dispatched. Each keeps the lowest (most
+ * recent) rank it is given. A rule the pipeline doesn't draw lights nothing.
+ */
+export function overlayPainter(p: Pipeline, out: GraphOverlay) {
+  const rules = new Map(
+    p.rules.map((r) => [`${r.from ?? p.ruleSet}/${r.name}`, r]),
+  );
+  const gates = new Set((p.gates ?? []).map((g) => g.name));
+  const edges = drawnEdges(p);
+  const copied = new Set(
+    p.edges.filter((e) => e.kind === 'outcome' && e.anyRun).map((e) => e.to),
+  );
+  const heat = (m: Record<string, number>, k: string, rank: number) => {
+    m[k] = Math.min(m[k] ?? rank, rank);
+  };
+  return {
+    fired(
+      ruleSet: string,
+      rule: string,
+      type: string,
+      spec: string | undefined,
+      rank: number,
+    ): void {
+      const r = rules.get(`${ruleSet}/${rule}`);
+      if (!r) return;
+      if (gates.has(r.name)) return heat(out.gates, r.name, rank);
+      const ruleId = `rule:${r.name}`;
+      const node =
+        copied.has(ruleId) && spec
+          ? copyId(ruleId, `taskspec:${spec}`)
+          : ruleId;
+      heat(out.nodes, node, rank);
+      for (const e of edges) {
+        if (e.to !== node || e.kind === 'dispatch') continue;
+        const events = e.events ?? [];
+        if (!events.includes(type) && !events.includes('*')) continue;
+        if (e.kind === 'outcome' && e.from !== `taskspec:${spec}`) continue;
+        heat(out.edges, edgeKey(e), rank);
+        if (e.from.startsWith('provider:')) heat(out.nodes, e.from, rank);
+      }
+    },
+    dispatched(
+      ruleSet: string,
+      rule: string,
+      taskSpec: string,
+      rank: number,
+    ): void {
+      const r = rules.get(`${ruleSet}/${rule}`);
+      if (!r) return;
+      for (const e of edges)
+        if (
+          e.kind === 'dispatch' &&
+          e.to === `taskspec:${taskSpec}` &&
+          nodeOf(e.from) === `rule:${r.name}`
+        )
+          heat(out.edges, edgeKey(e), rank);
+    },
+  };
 }
 
 /** How many of the latest events the overlay grades; older ones share the faintest shade. */

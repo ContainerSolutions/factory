@@ -63,7 +63,9 @@ import {
  * Clicking such a TaskSpec emits `latest` with its latest task and that task's latest run, not
  * `open`: the parent opens the run, so a redispatch's new run is the one opened.
  * It opens moved just enough to show where the item is (its active TaskSpec, else its latest
- * step). Without one the drawing is the catalog's, unchanged.
+ * step). An overlay with `counts` (every work item on the pipeline, the Pipelines page) shades
+ * the same way and draws each TaskSpec by its counts (`1 running · 4 done`) instead of a state;
+ * clicking one opens it in the catalog. Without an overlay the drawing is the catalog's, unchanged.
  */
 const props = defineProps<{ pipeline: Pipeline; overlay?: GraphOverlay }>();
 const emit = defineEmits<{
@@ -106,11 +108,8 @@ function whereItIs(): PlacedNode | undefined {
   if (!o) return undefined;
   const nodes = drawn.value.nodes;
   return (
-    nodes.find(
-      (n) =>
-        n.kind === 'taskspec' &&
-        o.taskSpecs[parseNode(n.id)[1]]?.state === 'active',
-    ) ?? nodes.filter((n) => o.nodes[n.id] === 0).sort((a, b) => b.x - a.x)[0]
+    nodes.find((n) => boxOf(n)?.state === 'active') ??
+    nodes.filter((n) => o.nodes[n.id] === 0).sort((a, b) => b.x - a.x)[0]
   );
 }
 onMounted(open);
@@ -204,6 +203,16 @@ function showNode(n: PlacedNode): void {
         text: st.run ? 'latest run' : 'no run yet: its LLM task',
       },
     );
+  const counts = !st && boxOf(n);
+  // Running and queued are as of now; done, failed and cancelled ended in the window.
+  if (counts)
+    c.rows.push(
+      { label: "Items' latest tasks", text: counts.text },
+      {
+        label: 'Counted',
+        text: 'running and queued now; the rest ended in the window',
+      },
+    );
   show(n.id, st ? { ...c, runs: st.runs } : c, n.x + n.w, n.y);
 }
 function showEdge(e: PlacedEdge, i: number): void {
@@ -233,6 +242,15 @@ function heatOf(key: string): number | undefined {
 }
 function stateOf(n: PlacedNode): TaskSpecState | undefined {
   return props.overlay?.taskSpecs[parseNode(n.id)[1]];
+}
+/** How a TaskSpec box is drawn: one item's latest task's state, or many items' counts. */
+function boxOf(
+  n: PlacedNode,
+): { state: TaskSpecState['state']; text: string } | undefined {
+  if (n.kind !== 'taskspec') return undefined;
+  const st = stateOf(n);
+  if (st) return { state: st.state, text: stateText(st) };
+  return props.overlay?.counts?.[parseNode(n.id)[1]];
 }
 /** The heat's hue; its strength is an opacity (heatOpacity). */
 const HEAT =
@@ -277,7 +295,7 @@ const edgeOrder = computed(() => {
 });
 
 function nodeClass(n: PlacedNode): string {
-  const st = n.kind === 'taskspec' ? stateOf(n) : undefined;
+  const st = boxOf(n);
   if (st) return STATE[st.state].box;
   switch (n.kind) {
     case 'provider':
@@ -413,7 +431,11 @@ const legend = computed(() => LEGEND.filter((l) => l.shown(drawn.value)));
 const overlayLegend = computed(() => {
   const o = props.overlay;
   if (!o) return { heat: false, states: [] as TaskSpecState['state'][] };
-  const states = new Set(Object.values(o.taskSpecs).map((s) => s.state));
+  const states = new Set(
+    [...Object.values(o.taskSpecs), ...Object.values(o.counts ?? {})].map(
+      (s) => s.state,
+    ),
+  );
   return {
     heat:
       Object.keys(o.nodes).length + Object.keys(o.edges).length > 0 ||
@@ -428,6 +450,17 @@ const STATE_TEXT: Record<TaskSpecState['state'], string> = {
   failed: 'TaskSpec failed',
   completed: 'TaskSpec completed (its outcome above it)',
   cancelled: 'TaskSpec cancelled',
+};
+/** The same colours on many items' counts (countsOf): what each says of the items' latest tasks. */
+const COUNTS_TEXT: Record<TaskSpecState['state'], string> = {
+  active:
+    "TaskSpec: counts of the items' latest tasks; blue while any is in flight",
+  failed:
+    "TaskSpec: counts of the items' latest tasks; red if any failed, none in flight",
+  completed:
+    "TaskSpec: counts of the items' latest tasks; green when none is in flight or failed",
+  cancelled:
+    "TaskSpec: counts of the items' latest tasks; grey when all were cancelled",
 };
 
 /**
@@ -674,7 +707,7 @@ const gates = computed(() => props.pipeline.gates ?? []);
                 data-testid="node-heat"
               />
               <rect
-                v-if="stateOf(n)?.state === 'active'"
+                v-if="boxOf(n)?.state === 'active'"
                 x="-4"
                 y="-4"
                 :width="n.w + 8"
@@ -694,21 +727,21 @@ const gates = computed(() => props.pipeline.gates ?? []);
                 rx="4"
                 fill="none"
                 :class="
-                  stateOf(n)
-                    ? STATE[stateOf(n)!.state].inner
+                  boxOf(n)
+                    ? STATE[boxOf(n)!.state].inner
                     : 'stroke-sky-400 dark:stroke-sky-500'
                 "
               />
               <text
-                v-if="stateOf(n)"
+                v-if="boxOf(n)"
                 x="6"
                 y="-3"
-                :class="STATE[stateOf(n)!.state].text"
+                :class="STATE[boxOf(n)!.state].text"
                 class="text-[9px] font-semibold uppercase"
-                :data-state="stateOf(n)!.state"
+                :data-state="boxOf(n)!.state"
                 data-testid="taskspec-state"
               >
-                {{ fit(stateText(stateOf(n)!), 30) }}
+                {{ fit(boxOf(n)!.text, stateOf(n) ? 30 : 40) }}
               </text>
               <text
                 :x="n.w / 2"
@@ -871,8 +904,15 @@ const gates = computed(() => props.pipeline.gates ?? []);
             :stroke-opacity="Math.max(0.3, heatOpacity(k - 1))"
           />
         </svg>
-        what the item went through: its latest event strongest, then the
-        {{ RECENT - 1 }} before, then anything older; grey never
+        <template v-if="overlay?.counts"
+          >what the work items went through: the pipeline's latest event
+          strongest, then the {{ RECENT - 1 }} before, then the rest of the
+          window; grey not in the window</template
+        >
+        <template v-else
+          >what the item went through: its latest event strongest, then the
+          {{ RECENT - 1 }} before, then anything older; grey never</template
+        >
       </li>
       <li
         v-for="st in overlayLegend.states"
@@ -891,7 +931,7 @@ const gates = computed(() => props.pipeline.gates ?? []);
             stroke-width="1.2"
           />
         </svg>
-        {{ STATE_TEXT[st] }}
+        {{ (overlay?.counts ? COUNTS_TEXT : STATE_TEXT)[st] }}
       </li>
     </ul>
   </div>

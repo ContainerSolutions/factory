@@ -568,4 +568,51 @@ describe('PipelineGraph overlay', () => {
       [],
     );
   });
+
+  it("draws many items' counts on the TaskSpecs; a click still opens the catalog", async () => {
+    const w = mountWith({
+      nodes: { 'rule:fix-failing-bump': 0 },
+      edges: {},
+      gates: {},
+      taskSpecs: {},
+      counts: {
+        'bump-fix': { state: 'active', text: '1 running · 2 done' },
+        review: { state: 'failed', text: '1 failed' },
+      },
+    });
+    const state = (spec: string) =>
+      w.get(`[data-node="taskspec:${spec}"] [data-testid="taskspec-state"]`);
+    expect(state('bump-fix').text()).toBe('1 running · 2 done');
+    expect(state('bump-fix').attributes('data-state')).toBe('active');
+    expect(state('review').attributes('data-state')).toBe('failed');
+    expect(
+      w
+        .find('[data-node="taskspec:bump-fix"] [data-testid="taskspec-active"]')
+        .exists(),
+    ).toBe(true);
+    await w.get('[data-node="taskspec:bump-fix"]').trigger('mouseenter');
+    const card = w.get('[data-testid="pipeline-card"]').text();
+    expect(card).toContain("Items' latest tasks1 running · 2 done");
+    expect(card).toContain(
+      'Countedrunning and queued now; the rest ended in the window',
+    );
+    await w.get('[data-node="taskspec:bump-fix"]').trigger('click');
+    expect(w.emitted('open')).toEqual([['taskspecs', 'bump-fix']]);
+    expect(w.emitted('latest')).toBeUndefined();
+    expect(
+      w
+        .findAll('[data-testid^="legend-"]')
+        .map((l) => l.attributes('data-testid')),
+    ).toEqual(['legend-heat', 'legend-state-active', 'legend-state-failed']);
+    expect(w.get('[data-testid="legend-heat"]').text()).toContain(
+      'what the work items went through',
+    );
+    // The colours read as counts of many items, not one item's state.
+    expect(w.get('[data-testid="legend-state-active"]').text()).toBe(
+      "TaskSpec: counts of the items' latest tasks; blue while any is in flight",
+    );
+    expect(w.get('[data-testid="legend-state-failed"]').text()).toBe(
+      "TaskSpec: counts of the items' latest tasks; red if any failed, none in flight",
+    );
+  });
 });
