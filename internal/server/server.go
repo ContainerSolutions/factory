@@ -146,6 +146,9 @@ type Options struct {
 	MaxSubscribers int
 	// KeepAlive is the SSE keep-alive interval (default 15 s).
 	KeepAlive time.Duration
+	// Retention is the store's (factory serve --retention), for the Pipelines page's note that
+	// nothing older exists; zero: not told.
+	Retention time.Duration
 	// BodyLimit and TranscriptLimit bound request bodies (1 MB, 20 MB).
 	BodyLimit       int64
 	TranscriptLimit int64

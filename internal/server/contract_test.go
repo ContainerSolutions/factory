@@ -495,19 +495,40 @@ func TestContract(t *testing.T) {
 	if r := cr.JSON200; r == nil || len(r.Kinds) != 9 || len(r.Phases) != 4 || len(r.Codes) == 0 || len(r.Cel.Functions) == 0 {
 		t.Errorf("catalog reference %.300s", cr.Body)
 	}
-	// the pipelines' activity: stubs until CAT-H-3, so a reader gets 501 problems.
+	// the pipelines' activity: the issue's task (dispatched above) puts it on poc-docs-epic.
 	ps, err := e.c.ListPipelineSummariesWithResponse(ctx, nil, session(gus))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantProblem(t, "listPipelineSummaries", ps.HTTPResponse, ps.Body, http.StatusNotImplemented, CodeNotImplemented)
-	sh.check("listPipelineSummaries", ps.HTTPResponse, ps.Body, http.StatusNotImplemented)
-	pg, err := e.c.GetPipelineSummaryWithResponse(ctx, "ccf-bumps", nil, session(gus))
+	sh.check("listPipelineSummaries", ps.HTTPResponse, ps.Body, http.StatusOK)
+	if p := ps.JSON200; p == nil || p.Window != "24h" || p.Sha != e.cat.SHA || len(p.Items) != len(e.cat.RuleSets) ||
+		!slices.ContainsFunc(p.Items, func(i apiclient.PipelineSummaryItem) bool {
+			return i.RuleSet == "poc-docs-epic" && i.Status == apiclient.PipelineStatusActive && i.Processing == 1
+		}) {
+		t.Errorf("pipeline summaries %s", ps.Body)
+	}
+	pg, err := e.c.GetPipelineSummaryWithResponse(ctx, "poc-docs-epic", &apiclient.GetPipelineSummaryParams{
+		Window: ptr(apiclient.GetPipelineSummaryParamsWindowN1h), Limit: ptr(10),
+	}, session(gus))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantProblem(t, "getPipelineSummary", pg.HTTPResponse, pg.Body, http.StatusNotImplemented, CodeNotImplemented)
-	sh.check("getPipelineSummary", pg.HTTPResponse, pg.Body, http.StatusNotImplemented)
+	sh.check("getPipelineSummary", pg.HTTPResponse, pg.Body, http.StatusOK)
+	if p := pg.JSON200; p == nil || p.Window != "1h" || p.Processing != 1 || len(p.TaskSpecs) != 1 || len(p.Events) == 0 || len(p.Dispatches) != 1 {
+		t.Errorf("pipeline summary %s", pg.Body)
+	}
+	pn, err := e.c.GetPipelineSummaryWithResponse(ctx, "no-such-ruleset", nil, session(gus))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, "getPipelineSummary unknown", pn.HTTPResponse, pn.Body, http.StatusNotFound, CodeNotFound)
+	pw, err := e.c.ListPipelineSummariesWithResponse(ctx, &apiclient.ListPipelineSummariesParams{
+		Window: ptr(apiclient.ListPipelineSummariesParamsWindow("2h")),
+	}, session(gus))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantProblem(t, "listPipelineSummaries window", pw.HTTPResponse, pw.Body, http.StatusBadRequest, CodeInvalid)
 	var tasks []v1alpha1.Task
 	if _, err := e.st.List(ctx, v1alpha1.KindTask, store.ListOptions{}, &tasks); err != nil || len(tasks) != 1 {
 		t.Errorf("the dry run created tasks: %d %v", len(tasks), err)
