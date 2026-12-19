@@ -591,8 +591,10 @@ describe('PipelineGraph overlay', () => {
         .exists(),
     ).toBe(true);
     await w.get('[data-node="taskspec:bump-fix"]').trigger('mouseenter');
-    expect(w.get('[data-testid="pipeline-card"]').text()).toContain(
-      'In the window1 running · 2 done',
+    const card = w.get('[data-testid="pipeline-card"]').text();
+    expect(card).toContain("Items' latest tasks1 running · 2 done");
+    expect(card).toContain(
+      'Countedrunning and queued now; the rest ended in the window',
     );
     await w.get('[data-node="taskspec:bump-fix"]').trigger('click');
     expect(w.emitted('open')).toEqual([['taskspecs', 'bump-fix']]);
@@ -604,6 +606,13 @@ describe('PipelineGraph overlay', () => {
     ).toEqual(['legend-heat', 'legend-state-active', 'legend-state-failed']);
     expect(w.get('[data-testid="legend-heat"]').text()).toContain(
       'what the work items went through',
+    );
+    // The colours read as counts of many items, not one item's state.
+    expect(w.get('[data-testid="legend-state-active"]').text()).toBe(
+      "TaskSpec: counts of the items' latest tasks; blue while any is in flight",
+    );
+    expect(w.get('[data-testid="legend-state-failed"]').text()).toBe(
+      "TaskSpec: counts of the items' latest tasks; red if any failed, none in flight",
     );
   });
 });

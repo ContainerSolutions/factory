@@ -204,7 +204,15 @@ function showNode(n: PlacedNode): void {
       },
     );
   const counts = !st && boxOf(n);
-  if (counts) c.rows.push({ label: 'In the window', text: counts.text });
+  // Running and queued are as of now; done, failed and cancelled ended in the window.
+  if (counts)
+    c.rows.push(
+      { label: "Items' latest tasks", text: counts.text },
+      {
+        label: 'Counted',
+        text: 'running and queued now; the rest ended in the window',
+      },
+    );
   show(n.id, st ? { ...c, runs: st.runs } : c, n.x + n.w, n.y);
 }
 function showEdge(e: PlacedEdge, i: number): void {
@@ -442,6 +450,17 @@ const STATE_TEXT: Record<TaskSpecState['state'], string> = {
   failed: 'TaskSpec failed',
   completed: 'TaskSpec completed (its outcome above it)',
   cancelled: 'TaskSpec cancelled',
+};
+/** The same colours on many items' counts (countsOf): what each says of the items' latest tasks. */
+const COUNTS_TEXT: Record<TaskSpecState['state'], string> = {
+  active:
+    "TaskSpec: counts of the items' latest tasks; blue while any is in flight",
+  failed:
+    "TaskSpec: counts of the items' latest tasks; red if any failed, none in flight",
+  completed:
+    "TaskSpec: counts of the items' latest tasks; green when none is in flight or failed",
+  cancelled:
+    "TaskSpec: counts of the items' latest tasks; grey when all were cancelled",
 };
 
 /**
@@ -912,7 +931,7 @@ const gates = computed(() => props.pipeline.gates ?? []);
             stroke-width="1.2"
           />
         </svg>
-        {{ STATE_TEXT[st] }}
+        {{ (overlay?.counts ? COUNTS_TEXT : STATE_TEXT)[st] }}
       </li>
     </ul>
   </div>
