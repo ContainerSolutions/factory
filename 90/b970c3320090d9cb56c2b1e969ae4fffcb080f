@@ -1,0 +1,8 @@
+lisa-design:
+- Recency counts only the steps (events) that touched the pipeline: a fired decision of its RuleSets (own + borrowed `from`) or a task they dispatched. Unrelated events (a PR the factory opened, a label nobody reacts to) don't use up one of the RECENT=5 shades.
+- Rank 0 = latest touching step … RECENT-1; anything older gets RECENT (one faint "earlier" shade). Never taken = absent from the maps.
+- A step's cut-off is when it was handled (latest of its time, its decisions' at, its tasks' createdAt), so "right after the event" includes what it dispatched.
+- Past TaskSpec states are rebuilt from runs (startedAt/endedAt/end); a failed attempt with a later attempt reads as pending. A task cancelled before any run has no recorded time: it shows its current phase.
+- Redispatch: the new task keeps the original rule's provenance with the command's event, so the rule → TaskSpec arrow lights, not the rule (it didn't fire).
+- MAX_DECISIONS mirrors v1alpha1.MaxDecisions (200); the API doesn't expose it. With the cap reached, steps before the oldest decision are dropped and the slider says history aged out.
+- GraphOverlay lives in catalog/pipeline.ts (the graph's contract); workitem/pipelineOverlay.ts computes it. Keys are drawn ids, so anyRun copies get their own heat.
