@@ -124,6 +124,7 @@ type Index struct {
 	ends   map[string]time.Time        // by task: its latest run's end
 	latest map[string]*v1alpha1.Run    // by task: its highest attempt
 	events map[string]eventInfo        // by id
+	on     map[string][]onItem         // by pipeline: items' result
 }
 
 type eventInfo struct{ typ, spec string }
@@ -131,7 +132,8 @@ type eventInfo struct{ typ, spec string }
 // NewIndex arranges in.
 func NewIndex(in Input) *Index {
 	x := &Index{in: in, from: in.Now.Add(-in.Window), tasks: map[string][]*v1alpha1.Task{},
-		ends: map[string]time.Time{}, latest: map[string]*v1alpha1.Run{}, events: map[string]eventInfo{}}
+		ends: map[string]time.Time{}, latest: map[string]*v1alpha1.Run{}, events: map[string]eventInfo{},
+		on: map[string][]onItem{}}
 	for i := range in.Tasks {
 		t := &in.Tasks[i]
 		x.tasks[t.Metadata.WorkItem] = append(x.tasks[t.Metadata.WorkItem], t)
@@ -240,12 +242,16 @@ func (x *Index) inWindow(at time.Time) bool { return !at.Before(x.from) && !at.A
 // onItem is an item on the pipeline: its decisions and tasks of the pipeline's RuleSets.
 type onItem struct {
 	item      *v1alpha1.WorkItem
-	decisions []v1alpha1.Decision
+	decisions []*v1alpha1.Decision
 	tasks     []*v1alpha1.Task
 }
 
-// items are the work items on p, each with what p's RuleSets did on it.
+// items are the work items on p, each with what p's RuleSets did on it; worked out once per
+// pipeline (Count, RunTasks, EventIDs and Summarize all read them).
 func (x *Index) items(p Pipeline) []onItem {
+	if on, ok := x.on[p.RuleSet]; ok {
+		return on
+	}
 	sets := map[string]bool{p.RuleSet: true}
 	for _, b := range p.Bases {
 		sets[b] = true
@@ -256,8 +262,8 @@ func (x *Index) items(p Pipeline) []onItem {
 		on := onItem{item: wi}
 		own := false
 		if wi.Status != nil {
-			for _, d := range wi.Status.Decisions {
-				if d.Fired && sets[d.RuleSet] {
+			for j := range wi.Status.Decisions {
+				if d := &wi.Status.Decisions[j]; d.Fired && sets[d.RuleSet] {
 					on.decisions = append(on.decisions, d)
 					own = own || d.RuleSet == p.RuleSet
 				}
@@ -273,6 +279,7 @@ func (x *Index) items(p Pipeline) []onItem {
 			out = append(out, on)
 		}
 	}
+	x.on[p.RuleSet] = out
 	return out
 }
 
