@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useId, watch } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
+import {
+  RouterLink,
+  useRoute,
+  useRouter,
+  type LocationQueryRaw,
+} from 'vue-router';
 import type { Schemas } from '@/api/client';
 import PipelineGraph from '@/components/catalog/PipelineGraph.vue';
 import { heatOpacity } from '@/components/catalog/pipeline';
@@ -39,10 +44,23 @@ const shown = computed(() => {
     catalog.pipelines.find((p) => p.ruleSet === defaultPipeline(acted.value))
   );
 });
+/**
+ * A TaskSpec box: its latest run's page; before that task runs (pending or queued), the LLM
+ * tasks tab with that task outlined. Read at click time, so after a redispatch it is the new run.
+ */
+function openLatest(task: string, run: string | undefined): void {
+  if (run) void router.push({ name: 'run', params: { id: run } });
+  else void router.push({ query: { ...route.query, tab: 'tasks', task } });
+}
 function pick(ruleSet: string): void {
-  router.replace({
-    query: { ...route.query, tab: 'pipeline', pipeline: ruleSet },
-  });
+  // A task outlined on the LLM tasks tab (?task=) isn't carried along.
+  const query: LocationQueryRaw = {
+    ...route.query,
+    tab: 'pipeline',
+    pipeline: ruleSet,
+  };
+  delete query.task;
+  router.replace({ query });
 }
 
 // The slider: the item's events, then now. A step is kept by its event id, so new events
@@ -178,6 +196,7 @@ const sliderId = `${useId()}-at`;
         @open="
           (tab, item) => router.push({ name: 'catalog', query: { tab, item } })
         "
+        @latest="openLatest"
       />
 
       <div class="mt-3 flex flex-col gap-1 text-xs" data-testid="pipeline-time">

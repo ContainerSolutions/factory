@@ -356,6 +356,8 @@ describe('PipelineGraph overlay', () => {
       'bump-fix': {
         state: 'active',
         label: 'running',
+        task: 'tsk_2',
+        run: 'run_2',
         runs: [
           {
             name: 'run_2',
@@ -376,6 +378,7 @@ describe('PipelineGraph overlay', () => {
         state: 'completed',
         label: 'completed',
         outcome: 'approved',
+        task: 'tsk_review',
         runs: [],
       },
     },
@@ -449,7 +452,9 @@ describe('PipelineGraph overlay', () => {
     );
     const failed = mountWith({
       ...overlay,
-      taskSpecs: { 'bump-fix': { state: 'failed', label: 'failed', runs: [] } },
+      taskSpecs: {
+        'bump-fix': { state: 'failed', label: 'failed', task: 't', runs: [] },
+      },
     });
     expect(
       failed.get('[data-node="taskspec:bump-fix"] rect').classes(),
@@ -466,6 +471,7 @@ describe('PipelineGraph overlay', () => {
     await w.get('[data-node="taskspec:bump-fix"]').trigger('mouseenter');
     const card = w.get('[data-testid="pipeline-card"]');
     expect(card.text()).toContain('This itemrunning');
+    expect(card.text()).toContain('Clicklatest run');
     const links = w.findAllComponents(RouterLinkStub);
     expect(links.map((l) => l.props('to'))).toEqual([
       { name: 'run', params: { id: 'run_2' } },
@@ -487,6 +493,31 @@ describe('PipelineGraph overlay', () => {
     );
   });
 
+  it("opens a TaskSpec's latest run, its task before it runs, else the catalog", async () => {
+    const w = mountWith(overlay);
+    await w.get('[data-node="taskspec:bump-fix"]').trigger('click');
+    await w.get('[data-node="taskspec:review"]').trigger('keydown', {
+      key: 'Enter',
+    });
+    expect(w.emitted('latest')).toEqual([
+      ['tsk_2', 'run_2'],
+      ['tsk_review', undefined],
+    ]);
+    expect(w.emitted('open')).toBeUndefined();
+    await w.get('[data-node="taskspec:review"]').trigger('mouseenter');
+    expect(w.get('[data-testid="pipeline-card"]').text()).toContain(
+      'Clickno run yet: its LLM task',
+    );
+    // No task of review on this item: the catalog, as without an overlay.
+    const other = mountWith({
+      ...overlay,
+      taskSpecs: { 'bump-fix': overlay.taskSpecs['bump-fix']! },
+    });
+    await other.get('[data-node="taskspec:review"]').trigger('click');
+    expect(other.emitted('open')).toEqual([['taskspecs', 'review']]);
+    expect(other.emitted('latest')).toBeUndefined();
+  });
+
   it('opens moved to show where the item is, its active TaskSpec', async () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1400);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
@@ -502,7 +533,9 @@ describe('PipelineGraph overlay', () => {
       nodes: {},
       edges: {},
       gates: {},
-      taskSpecs: { review: { state: 'active', label: 'running', runs: [] } },
+      taskSpecs: {
+        review: { state: 'active', label: 'running', task: 't', runs: [] },
+      },
     };
     expect(await at()).toBe(`translate(0,0) scale(${FLOOR})`);
     const moved = /translate\((-?[\d.]+),0\)/.exec((await at(review)) ?? '')!;

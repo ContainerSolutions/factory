@@ -125,7 +125,7 @@ function stateAt(
   task: Task,
   runs: Run[],
   cutoff?: string,
-): Omit<TaskSpecState, 'runs'> {
+): Omit<TaskSpecState, 'runs' | 'task' | 'run'> {
   const phase = task.status?.phase ?? 'Pending';
   const outcomeOf = (r?: Run) => r?.status?.result?.outcome ?? undefined;
   const last = runs[0];
@@ -281,8 +281,18 @@ export function overlayOf(
       .filter((r) => ms(r.status?.startedAt ?? r.metadata.createdAt) <= c)
       .sort((a, b) => ms(b.status?.startedAt) - ms(a.status?.startedAt))
       .map((r) => overlayRun(r, cutoff));
+    const latestRun = runsOf(latest).find(
+      (r) => ms(r.status?.startedAt ?? r.metadata.createdAt) <= c,
+    );
+    const state = stateAt(latest, runsOf(latest), cutoff);
+    // In flight with its latest run over: a retry waiting for its next attempt. The box says
+    // pending, so a click opens the task (no run yet), not the attempt that failed.
+    const waiting =
+      state.state === 'active' && ms(latestRun?.status?.endedAt) <= c;
     out.taskSpecs[ts.name] = {
-      ...stateAt(latest, runsOf(latest), cutoff),
+      ...state,
+      task: latest.metadata.id,
+      run: waiting ? undefined : latestRun?.metadata.name,
       runs,
     };
   }

@@ -85,6 +85,15 @@ describe('WorkItemPipeline', () => {
       pipeline: 'ccf-base',
     });
     expect(shownName(wrapper)).toBe('ccf-base');
+    // A task outlined on the LLM tasks tab earlier isn't carried along.
+    const { wrapper: back, router: r2 } = await mountTab(
+      bumpsItem,
+      '&task=tsk_7d1c0e5a9b2f4c6d8e10',
+    );
+    await back.findAll('[data-testid="acted-pipeline"]')[1]!.trigger('click');
+    await flushPromises();
+    expect(r2.currentRoute.value.query.task).toBeUndefined();
+    back.unmount();
     const { wrapper: direct } = await mountTab(issueItem, '&pipeline=ccf-base');
     expect(shownName(direct)).toBe('ccf-base');
   });
@@ -214,6 +223,33 @@ describe('WorkItemPipeline', () => {
     expect(wrapper.get('[data-testid="pipeline-none"]').text()).toBe(
       'No pipeline has acted on this work item yet.',
     );
+  });
+
+  it("opens a TaskSpec's latest run, the redispatch's once there is one", async () => {
+    // Before the redispatch: only the failed task and its run.
+    const before = structuredClone(bumpsItem);
+    before.tasks = before.tasks.slice(0, 1);
+    before.runs = before.runs.slice(0, 1);
+    const { wrapper, router } = await mountTab(before);
+    const box = () => wrapper.get('[data-node="taskspec:bump-fix"]');
+    await box().trigger('click');
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.params).toEqual({
+        id: 'run_01JFB0R1BUMPFIX0000000000A',
+      }),
+    );
+    // Redispatched: the page reloads quietly, and the same box opens the new run.
+    await router.push(
+      `/workitems/${bumpsItem.workItem.metadata.name}?tab=pipeline`,
+    );
+    await wrapper.setProps({ detail: bumpsItem });
+    await box().trigger('keydown', { key: 'Enter' });
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.params).toEqual({
+        id: 'run_01JFB0R2BUMPFIX0000000000B',
+      }),
+    );
+    expect(router.currentRoute.value.name).toBe('run');
   });
 
   it('opens a rule in the catalog', async () => {

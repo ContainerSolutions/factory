@@ -272,6 +272,38 @@ describe('overlayOf', () => {
     },
   );
 
+  it("names the latest task and its latest run, the redispatch's once it runs", () => {
+    const pick = (o: ReturnType<typeof overlayOf>) => {
+      const st = o.taskSpecs['bump-fix']!;
+      return [st.task, st.run];
+    };
+    expect(pick(overlayOf(bumpsItem, bumps))).toEqual([
+      'tsk_7d1c0e5a9b2f4c6d8e10',
+      'run_01JFB0R2BUMPFIX0000000000B',
+    ]);
+    // Before the redispatch, the first task's run.
+    expect(
+      pick(
+        overlayOf(
+          bumpsItem,
+          bumps,
+          after(bumpsItem, 'factory/run-failed-bump-fix-412-1'),
+        ),
+      ),
+    ).toEqual([
+      'tsk_01JFB0T1BUMPFIX0000000000A',
+      'run_01JFB0R1BUMPFIX0000000000A',
+    ]);
+    // Redispatched but not run yet: the new task, no run (not the old task's).
+    const queued = clone(bumpsItem);
+    queued.runs = queued.runs.slice(0, 1);
+    queued.tasks[1]!.status = { ...queued.tasks[1]!.status!, phase: 'Pending' };
+    expect(pick(overlayOf(queued, bumps))).toEqual([
+      'tsk_7d1c0e5a9b2f4c6d8e10',
+      undefined,
+    ]);
+  });
+
   it('a failed attempt followed by a retry was pending in between', () => {
     const d = clone(bumpsItem);
     const t1 = d.tasks[0]!;
@@ -282,9 +314,28 @@ describe('overlayOf', () => {
       status: { startedAt: '2026-12-18T08:35:00Z' },
     });
     t1.status = { ...t1.status!, phase: 'Running', attempts: 2 };
+    // Its box says pending, so a click opens the task, not the failed attempt 1.
     expect(
       overlayOf(d, bumps, '2026-12-18T08:31:01Z').taskSpecs['bump-fix'],
-    ).toMatchObject({ state: 'active', label: 'pending' });
+    ).toMatchObject({ state: 'active', label: 'pending', run: undefined });
+  });
+
+  it('a retry waiting for its next attempt has no run to open, now', () => {
+    const d = clone(bumpsItem);
+    d.runs = d.runs.slice(0, 2);
+    const r2 = d.runs[1]!;
+    r2.status = {
+      ...r2.status!,
+      endedAt: '2026-12-18T09:50:00Z',
+      end: 'failed',
+    };
+    d.tasks[1]!.status = { ...d.tasks[1]!.status!, phase: 'Pending' };
+    expect(overlayOf(d, bumps).taskSpecs['bump-fix']).toMatchObject({
+      state: 'active',
+      label: 'pending',
+      task: 'tsk_7d1c0e5a9b2f4c6d8e10',
+      run: undefined,
+    });
   });
 
   it.each([

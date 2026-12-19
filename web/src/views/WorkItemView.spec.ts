@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import { http, HttpResponse } from 'msw';
 import type { Schemas } from '@/api/client';
@@ -158,17 +158,26 @@ describe('WorkItemView live', () => {
       ),
     );
     const es = fakeEventSources();
-    const { wrapper } = await mountWithApp(WorkItemView, {
+    const { wrapper, router } = await mountWithApp(WorkItemView, {
       path: `/workitems/${ID}`,
       props: { id: ID },
       global: { provide: { [eventSourceKey]: es.factory } },
     });
     mounted = wrapper;
+    const openBumpFix = async () => {
+      await router.push(`/workitems/${ID}`);
+      await wrapper.get('[data-node="taskspec:bump-fix"]').trigger('click');
+      await vi.waitFor(() =>
+        expect(router.currentRoute.value.name).toBe('run'),
+      );
+      return router.currentRoute.value.params.id;
+    };
     const state = () =>
       wrapper
         .get('[data-node="taskspec:bump-fix"] [data-testid="taskspec-state"]')
         .text();
     expect(state()).toBe('failed');
+    expect(await openBumpFix()).toBe('run_01JFB0R1BUMPFIX0000000000A');
     expect(es.last!.topics).toEqual([`workitems/${ID}`, 'tasks']);
     detail = bumpsItem;
     es.last!.open();
@@ -185,6 +194,29 @@ describe('WorkItemView live', () => {
     await new Promise((r) => setTimeout(r, 300));
     await flushPromises();
     expect(state()).toBe('running');
+    // The same box now opens the redispatch's run.
+    expect(await openBumpFix()).toBe('run_01JFB0R2BUMPFIX0000000000B');
+  });
+
+  it('outlines the task of a TaskSpec with no run yet on the LLM tasks tab', async () => {
+    const queued = structuredClone(bumpsItem);
+    queued.runs = queued.runs.slice(0, 1);
+    queued.tasks[1]!.status = { ...queued.tasks[1]!.status!, phase: 'Pending' };
+    server.use(
+      http.get(`/api/v1/workitems/${ID}`, () => HttpResponse.json(queued)),
+      http.get('/api/v1/catalog/pipelines', () =>
+        HttpResponse.json<Schemas['CatalogPipelineList']>({
+          sha: '33d3287',
+          items: [bumpsPipeline as Schemas['CatalogPipeline']],
+        }),
+      ),
+    );
+    const { wrapper } = await mountItem(ID);
+    await wrapper.get('[data-node="taskspec:bump-fix"]').trigger('click');
+    await flushPromises();
+    expect(
+      wrapper.findAll('[data-focus]').map((t) => t.attributes('id')),
+    ).toEqual(['task-tsk_7d1c0e5a9b2f4c6d8e10']);
   });
 });
 

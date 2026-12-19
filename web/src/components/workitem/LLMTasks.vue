@@ -10,11 +10,11 @@ import { llmTasksOf } from './agentTasks';
 /**
  * Every agent task of the work item, in order: TaskSpec, inputs, harness, attempts, phase and
  * pending reason, outcome and summary, links to each run, its transcript and what it produced.
- * The tasks still in flight are highlighted; the one the graph opened is outlined and scrolled to.
+ * The tasks still in flight are highlighted; the one the pipeline opened is outlined and scrolled to.
  */
 const props = defineProps<{
   detail: Schemas['WorkItemDetail'];
-  /** A task to outline and scroll to (its id, from the graph). */
+  /** A task to outline and scroll to (its id: a pipeline TaskSpec with no run yet). */
   focus?: string;
 }>();
 
