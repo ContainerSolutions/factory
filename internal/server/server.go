@@ -201,6 +201,9 @@ type Server struct {
 
 	subscribers atomic.Int64
 	requests    sync.Map // status code (int) → *atomic.Int64
+
+	// pipelines is the Pipelines page's shared scan of the store (pipelineIndex).
+	pipelines pipelineScan
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)

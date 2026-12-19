@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -529,6 +530,17 @@ func TestContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantProblem(t, "listPipelineSummaries window", pw.HTTPResponse, pw.Body, http.StatusBadRequest, CodeInvalid)
+	// The strict server doesn't enforce the spec's bounds: the handler is the only guard.
+	for _, bad := range []apiclient.GetPipelineSummaryParams{
+		{Limit: ptr(0)}, {Limit: ptr(-1)}, {Limit: ptr(201)},
+		{Window: ptr(apiclient.GetPipelineSummaryParamsWindow("2h"))},
+	} {
+		pb, err := e.c.GetPipelineSummaryWithResponse(ctx, "poc-docs-epic", &bad, session(gus))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantProblem(t, fmt.Sprintf("getPipelineSummary %+v", bad), pb.HTTPResponse, pb.Body, http.StatusBadRequest, CodeInvalid)
+	}
 	var tasks []v1alpha1.Task
 	if _, err := e.st.List(ctx, v1alpha1.KindTask, store.ListOptions{}, &tasks); err != nil || len(tasks) != 1 {
 		t.Errorf("the dry run created tasks: %d %v", len(tasks), err)
