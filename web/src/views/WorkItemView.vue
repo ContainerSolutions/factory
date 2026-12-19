@@ -130,7 +130,13 @@ const catalogSHA = computed(() =>
     />
     <div v-bind="tabPanelAttrs('workitem', tab)" class="mb-8">
       <WorkItemPipeline v-if="tab === 'pipeline'" :detail="detail" />
-      <LLMTasks v-else-if="tab === 'tasks'" :detail="detail" />
+      <LLMTasks
+        v-else-if="tab === 'tasks'"
+        :detail="detail"
+        :focus="
+          typeof route.query.task === 'string' ? route.query.task : undefined
+        "
+      />
       <WorkItemTimeline
         v-else
         :detail="detail"

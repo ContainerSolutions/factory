@@ -63,6 +63,10 @@ export interface TaskSpecState {
   state: 'active' | 'completed' | 'failed' | 'cancelled';
   label: string;
   outcome?: string;
+  /** The latest task's id. */
+  task: string;
+  /** The latest task's latest run (then): what a click on the box opens. None before it runs. */
+  run?: string;
   /** Its runs, newest first: for the TaskSpec's hover card, each linking to its Run page. */
   runs: OverlayRun[];
 }

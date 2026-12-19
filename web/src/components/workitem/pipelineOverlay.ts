@@ -125,7 +125,7 @@ function stateAt(
   task: Task,
   runs: Run[],
   cutoff?: string,
-): Omit<TaskSpecState, 'runs'> {
+): Omit<TaskSpecState, 'runs' | 'task' | 'run'> {
   const phase = task.status?.phase ?? 'Pending';
   const outcomeOf = (r?: Run) => r?.status?.result?.outcome ?? undefined;
   const last = runs[0];
@@ -281,8 +281,13 @@ export function overlayOf(
       .filter((r) => ms(r.status?.startedAt ?? r.metadata.createdAt) <= c)
       .sort((a, b) => ms(b.status?.startedAt) - ms(a.status?.startedAt))
       .map((r) => overlayRun(r, cutoff));
+    const latestRun = runsOf(latest).find(
+      (r) => ms(r.status?.startedAt ?? r.metadata.createdAt) <= c,
+    );
     out.taskSpecs[ts.name] = {
       ...stateAt(latest, runsOf(latest), cutoff),
+      task: latest.metadata.id,
+      run: latestRun?.metadata.name,
       runs,
     };
   }

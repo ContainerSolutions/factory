@@ -60,6 +60,8 @@ import {
  * arrows the item went through are violet, the latest strongest and older ones fainter; each
  * TaskSpec shows its latest task's state (blue and pulsing while active, red failed, green
  * completed with its outcome, grey cancelled) and its card lists the item's runs of it.
+ * Clicking such a TaskSpec emits `latest` with its latest task and that task's latest run, not
+ * `open`: the parent opens the run, so a redispatch's new run is the one opened.
  * It opens moved just enough to show where the item is (its active TaskSpec, else its latest
  * step). Without one the drawing is the catalog's, unchanged.
  */
@@ -67,6 +69,7 @@ const props = defineProps<{ pipeline: Pipeline; overlay?: GraphOverlay }>();
 const emit = defineEmits<{
   select: [rule: string];
   open: [tab: string, item: string];
+  latest: [task: string, run: string | undefined];
 }>();
 
 const id = useId();
@@ -191,10 +194,16 @@ function showNode(n: PlacedNode): void {
   const c = nodeCard(props.pipeline, n);
   const st = n.kind === 'taskspec' ? stateOf(n) : undefined;
   if (st)
-    c.rows.push({
-      label: 'This item',
-      text: st.outcome ? `${st.label}: ${st.outcome}` : st.label,
-    });
+    c.rows.push(
+      {
+        label: 'This item',
+        text: st.outcome ? `${st.label}: ${st.outcome}` : st.label,
+      },
+      {
+        label: 'Click',
+        text: st.run ? 'latest run' : 'no run yet: its LLM task',
+      },
+    );
   show(n.id, st ? { ...c, runs: st.runs } : c, n.x + n.w, n.y);
 }
 function showEdge(e: PlacedEdge, i: number): void {
@@ -421,10 +430,15 @@ const STATE_TEXT: Record<TaskSpecState['state'], string> = {
   cancelled: 'TaskSpec cancelled',
 };
 
-/** A click (or Enter) on a node: a rule's name, else its catalog tab and object. */
+/**
+ * A click (or Enter) on a node: a rule's name; a TaskSpec the overlay has a task of, its latest
+ * task and run; else its catalog tab and object.
+ */
 function select(n: PlacedNode): void {
   const [, name] = parseNode(nodeOf(n.id));
+  const st = n.kind === 'taskspec' ? stateOf(n) : undefined;
   if (n.kind === 'rule') emit('select', name);
+  else if (st) emit('latest', st.task, st.run);
   else if (n.kind === 'taskspec') emit('open', 'taskspecs', name);
   else {
     const pv = props.pipeline.providers?.find((x) => x.type === name);

@@ -216,6 +216,33 @@ describe('WorkItemPipeline', () => {
     );
   });
 
+  it("opens a TaskSpec's latest run, the redispatch's once there is one", async () => {
+    // Before the redispatch: only the failed task and its run.
+    const before = structuredClone(bumpsItem);
+    before.tasks = before.tasks.slice(0, 1);
+    before.runs = before.runs.slice(0, 1);
+    const { wrapper, router } = await mountTab(before);
+    const box = () => wrapper.get('[data-node="taskspec:bump-fix"]');
+    await box().trigger('click');
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.params).toEqual({
+        id: 'run_01JFB0R1BUMPFIX0000000000A',
+      }),
+    );
+    // Redispatched: the page reloads quietly, and the same box opens the new run.
+    await router.push(
+      `/workitems/${bumpsItem.workItem.metadata.name}?tab=pipeline`,
+    );
+    await wrapper.setProps({ detail: bumpsItem });
+    await box().trigger('keydown', { key: 'Enter' });
+    await vi.waitFor(() =>
+      expect(router.currentRoute.value.params).toEqual({
+        id: 'run_01JFB0R2BUMPFIX0000000000B',
+      }),
+    );
+    expect(router.currentRoute.value.name).toBe('run');
+  });
+
   it('opens a rule in the catalog', async () => {
     const { wrapper, router } = await mountTab(bumpsItem);
     await wrapper.get('[data-node="rule:record-bump"]').trigger('click');
