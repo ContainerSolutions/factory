@@ -1,0 +1,7 @@
+lisa-design:
+- Pipeline is the first (default) tab; the Graph tab is gone from the page. Its files (WorkItemGraph.vue, graphLayout.ts, panZoom.ts) are deleted in the next PR; graph.ts stays, the Timeline and agentTasks use it.
+- The list is the RuleSets that acted (fired decision or task provenance), latest first, each with a violet bar shaded by its rank (heatOpacity), "in progress" when a task of it is in flight; a RuleSet the catalog no longer has is listed, disabled.
+- The pick is ?pipeline= when the catalog has it (even if it never acted: the Run breadcrumb may name a borrowed RuleSet), else defaultPipeline(). A click writes ?tab=pipeline&pipeline=; the default isn't written.
+- The slider is a native range input over the steps plus "now"; its position is kept by event id, so a live reload doesn't move it, and it's at now unless moved.
+- Live: the page subscribes to workitems/<id> and tasks, and a workitem.updated for it or a task.updated of its tasks triggers one quiet reload, debounced 250 ms. Before this the page only reloaded after a replay, so a redispatch didn't show without a refresh.
+- The graph-only focus refs (graph event → Timeline row, graph task → LLM tasks card) go with the Graph tab; the components keep their focus props.
