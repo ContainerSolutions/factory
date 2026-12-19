@@ -1,0 +1,4 @@
+lisa-addressed:
+- #368 review: a run whose Result is failed (end completed, as RunController.Complete writes it) reads failed in stateAt and the runs list; fixture's failed run is now that pair; timeout/lost cases added.
+- #368 review: a task that never ran and isn't in flight shows its current phase at every past step.
+- #368 review: actedOn credits each pipeline with activity of ruleSetsOf(p) (own + borrowed) and inFlight over the same; ties prefer the borrower, so a failure escalated by ccf-base opens the item's own pipeline.
