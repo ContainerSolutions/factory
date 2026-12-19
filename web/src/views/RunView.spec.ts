@@ -66,7 +66,11 @@ describe('RunView', () => {
     expect(
       wrapper.get('[role="region"][aria-label="Result JSON"]').text(),
     ).toContain('"outcome": "triaged"');
-    expect(wrapper.get('nav a').attributes('href')).toBe('/');
+    // Back to its work item, on the pipeline its task came from.
+    expect(wrapper.get('nav a').attributes('href')).toBe(
+      '/workitems/wi_01JAB3J9T1D2E3F4G5H6J7K8LM?tab=pipeline&pipeline=docs',
+    );
+    expect(wrapper.get('nav a').text()).toBe('← Work item · pipeline docs');
 
     // Opened while the run loaded, closed once it turned out to be finished.
     expect(es.sources).toHaveLength(1);
@@ -112,6 +116,36 @@ describe('RunView', () => {
     );
     expect(withLog.find('#transcript-heading').exists()).toBe(false);
   });
+
+  it.each([
+    [
+      'the task failed to load',
+      () =>
+        HttpResponse.json({ title: 'Not Found', status: 404 }, { status: 404 }),
+      '/',
+      '← Board',
+    ],
+    [
+      'the task names no RuleSet',
+      () =>
+        HttpResponse.json<Schemas['Task']>({
+          ...exampleTask,
+          metadata: { ...exampleTask.metadata, provenance: undefined },
+        }),
+      '/workitems/wi_01JAB3J9T1D2E3F4G5H6J7K8LM?tab=pipeline',
+      '← Work item',
+    ],
+  ])(
+    'goes back to the Board or the work item when %s',
+    async (_, task, href, text) => {
+      server.use(http.get('/api/v1/tasks/:id', task));
+      const { wrapper } = await mountRun(EXAMPLE);
+      expect(wrapper.get('[data-testid="run-back"]').attributes('href')).toBe(
+        href,
+      );
+      expect(wrapper.get('[data-testid="run-back"]').text()).toBe(text);
+    },
+  );
 
   it("says why the run's task waits, with the dispatcher's sentence", async () => {
     server.use(

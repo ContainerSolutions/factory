@@ -52,6 +52,25 @@ const shown = computed(() =>
   hasEnvironmentLog.value ? tab.value : 'transcript',
 );
 
+/**
+ * Back to the run's work item, on the Pipeline tab of the RuleSet its task came from; the Board
+ * while the task hasn't loaded, or when it names no work item.
+ */
+const back = computed(() => {
+  const t = store.task;
+  const item = t?.metadata.workItem;
+  if (!item) return { to: { name: 'board' }, text: '← Board' };
+  const ruleSet = t.metadata.provenance?.ruleSet;
+  return {
+    to: {
+      name: 'workitem',
+      params: { id: item },
+      query: { tab: 'pipeline', ...(ruleSet ? { pipeline: ruleSet } : {}) },
+    },
+    text: ruleSet ? `← Work item · pipeline ${ruleSet}` : '← Work item',
+  };
+});
+
 /** Why the run's task waits (for its next attempt), with the dispatcher's sentence for it. */
 const waiting = computed(() => {
   const status = store.task?.status;
@@ -86,9 +105,10 @@ const stream = useStream(
 <template>
   <nav aria-label="Breadcrumb" class="mb-2 text-sm">
     <RouterLink
-      :to="{ name: 'board' }"
+      :to="back.to"
       class="text-ccf-600 hover:underline dark:text-ccf-400"
-      >← Board</RouterLink
+      data-testid="run-back"
+      >{{ back.text }}</RouterLink
     >
   </nav>
 
