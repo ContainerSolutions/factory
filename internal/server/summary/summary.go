@@ -286,7 +286,8 @@ func later(a, b time.Time) time.Time {
 	return a
 }
 
-// Summarize is p's activity over the window, with at most limit of its latest events.
+// Summarize is p's activity over the window, with at most limit of its latest events (none when
+// limit is not positive).
 func (x *Index) Summarize(p Pipeline, limit int) Summary {
 	items := x.items(p)
 	s := Summary{Totals: x.count(items), TaskSpecs: x.taskSpecs(items), Firings: []Firing{}, Dispatches: []Dispatch{}}
@@ -309,9 +310,22 @@ func (x *Index) Summarize(p Pipeline, limit int) Summary {
 		return e
 	}
 	for _, on := range items {
+		// A debounced rule records two fired decisions for one event (on arrival, and when the
+		// debounce runs its actions): it fired once.
+		seen := map[RuleRef]map[string]bool{}
 		for _, d := range on.decisions {
 			if !x.inWindow(d.At) {
 				continue
+			}
+			ref := RuleRef{RuleSet: d.RuleSet, Rule: d.Rule}
+			if d.Event != "" {
+				if seen[ref][d.Event] {
+					continue
+				}
+				if seen[ref] == nil {
+					seen[ref] = map[string]bool{}
+				}
+				seen[ref][d.Event] = true
 			}
 			k := Firing{RuleSet: d.RuleSet, Rule: d.Rule, Event: UnknownEvent}
 			if d.Event != "" {
@@ -366,6 +380,7 @@ func (x *Index) Summarize(p Pipeline, limit int) Summary {
 	slices.SortFunc(s.Events, func(a, b Event) int {
 		return cmp.Or(b.Time.Compare(a.Time), cmp.Compare(a.ID, b.ID), cmp.Compare(a.WorkItem, b.WorkItem))
 	})
+	limit = max(limit, 0)
 	if len(s.Events) > limit {
 		s.MoreEvents = len(s.Events) - limit
 		s.Events = s.Events[:limit]

@@ -250,6 +250,32 @@ func TestSummarizeEventsLimit(t *testing.T) {
 	}
 }
 
+func TestSummarizeNoEvents(t *testing.T) {
+	for _, limit := range []int{0, -1} {
+		s := NewIndex(bumpsFixture()).Summarize(bumpsPipeline, limit)
+		if len(s.Events) != 0 || s.MoreEvents != 10 {
+			t.Errorf("limit %d: events %d, more %d", limit, len(s.Events), s.MoreEvents)
+		}
+	}
+}
+
+func TestSummarizeDebouncedOnce(t *testing.T) {
+	// A debounced rule's two fired decisions for one event (on arrival, then debounce.go's
+	// "debounced until") are one firing.
+	f := &fixture{in: Input{Now: now, Window: 24 * h}}
+	f.event("gh/420-checks", "pr.checks.completed", 2*h, "")
+	f.item("wi_420", "compliance-framework/docs#420", 0,
+		fired(2*h, "gh/420-checks", bumps, "fix-failing-bump"),
+		fired(2*h-5*m, "gh/420-checks", bumps, "fix-failing-bump"))
+	s := NewIndex(f.in).Summarize(bumpsPipeline, 50)
+	if len(s.Firings) != 1 || s.Firings[0].Fired != 1 {
+		t.Errorf("firings %+v", s.Firings)
+	}
+	if len(s.Events) != 1 || len(s.Events[0].Fired) != 1 {
+		t.Errorf("events %+v", s.Events)
+	}
+}
+
 // TestSummarizeGolden pins the whole 24h summary of ccf-bumps (go test -update rewrites it).
 func TestSummarizeGolden(t *testing.T) {
 	got, err := json.MarshalIndent(NewIndex(bumpsFixture()).Summarize(bumpsPipeline, 50), "", "  ")
