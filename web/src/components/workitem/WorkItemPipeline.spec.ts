@@ -85,6 +85,15 @@ describe('WorkItemPipeline', () => {
       pipeline: 'ccf-base',
     });
     expect(shownName(wrapper)).toBe('ccf-base');
+    // A task outlined on the LLM tasks tab earlier isn't carried along.
+    const { wrapper: back, router: r2 } = await mountTab(
+      bumpsItem,
+      '&task=tsk_7d1c0e5a9b2f4c6d8e10',
+    );
+    await back.findAll('[data-testid="acted-pipeline"]')[1]!.trigger('click');
+    await flushPromises();
+    expect(r2.currentRoute.value.query.task).toBeUndefined();
+    back.unmount();
     const { wrapper: direct } = await mountTab(issueItem, '&pipeline=ccf-base');
     expect(shownName(direct)).toBe('ccf-base');
   });

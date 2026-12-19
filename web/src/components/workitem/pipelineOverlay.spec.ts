@@ -314,9 +314,28 @@ describe('overlayOf', () => {
       status: { startedAt: '2026-12-18T08:35:00Z' },
     });
     t1.status = { ...t1.status!, phase: 'Running', attempts: 2 };
+    // Its box says pending, so a click opens the task, not the failed attempt 1.
     expect(
       overlayOf(d, bumps, '2026-12-18T08:31:01Z').taskSpecs['bump-fix'],
-    ).toMatchObject({ state: 'active', label: 'pending' });
+    ).toMatchObject({ state: 'active', label: 'pending', run: undefined });
+  });
+
+  it('a retry waiting for its next attempt has no run to open, now', () => {
+    const d = clone(bumpsItem);
+    d.runs = d.runs.slice(0, 2);
+    const r2 = d.runs[1]!;
+    r2.status = {
+      ...r2.status!,
+      endedAt: '2026-12-18T09:50:00Z',
+      end: 'failed',
+    };
+    d.tasks[1]!.status = { ...d.tasks[1]!.status!, phase: 'Pending' };
+    expect(overlayOf(d, bumps).taskSpecs['bump-fix']).toMatchObject({
+      state: 'active',
+      label: 'pending',
+      task: 'tsk_7d1c0e5a9b2f4c6d8e10',
+      run: undefined,
+    });
   });
 
   it.each([

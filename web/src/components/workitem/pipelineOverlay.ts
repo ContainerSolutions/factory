@@ -284,10 +284,15 @@ export function overlayOf(
     const latestRun = runsOf(latest).find(
       (r) => ms(r.status?.startedAt ?? r.metadata.createdAt) <= c,
     );
+    const state = stateAt(latest, runsOf(latest), cutoff);
+    // In flight with its latest run over: a retry waiting for its next attempt. The box says
+    // pending, so a click opens the task (no run yet), not the attempt that failed.
+    const waiting =
+      state.state === 'active' && ms(latestRun?.status?.endedAt) <= c;
     out.taskSpecs[ts.name] = {
-      ...stateAt(latest, runsOf(latest), cutoff),
+      ...state,
       task: latest.metadata.id,
-      run: latestRun?.metadata.name,
+      run: waiting ? undefined : latestRun?.metadata.name,
       runs,
     };
   }
