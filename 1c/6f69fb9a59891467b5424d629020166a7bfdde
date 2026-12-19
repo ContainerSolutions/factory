@@ -1,0 +1,3 @@
+lisa-addressed:
+- #370 review: the catalog store has pipelinesLoaded; the tab shows "Loading pipelines…" until then, only the error if the first load fails, and "no longer in the catalog" only once loaded without the RuleSet.
+- #370 review (accepted by the coordinator): loadItem numbers its requests and applies only the latest's response, so overlapping quiet reloads answering out of order never leave an older copy.
