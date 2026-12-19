@@ -355,6 +355,7 @@ export const useCatalogStore = defineStore('catalog', () => {
     namesOf,
     fileOf,
     load,
+    loadPipelines,
     loadFile,
     validateDrafts,
     dryRun,

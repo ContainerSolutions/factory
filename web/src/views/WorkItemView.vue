@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import PauseControls from '@/components/controls/PauseControls.vue';
 import WorkItemAdmin from '@/components/controls/WorkItemAdmin.vue';
@@ -10,9 +10,10 @@ import { pickTab, tabPanelAttrs, type Tab } from '@/components/shared/tabs';
 import { titleOf } from '@/components/workitem/board';
 import { catalogSHAFor } from '@/components/workitem/timeline';
 import LLMTasks from '@/components/workitem/LLMTasks.vue';
-import WorkItemGraph from '@/components/workitem/WorkItemGraph.vue';
 import WorkItemHeader from '@/components/workitem/WorkItemHeader.vue';
+import WorkItemPipeline from '@/components/workitem/WorkItemPipeline.vue';
 import WorkItemTimeline from '@/components/workitem/WorkItemTimeline.vue';
+import { useStream } from '@/composables/useStream';
 import { useWorkItemsStore } from '@/stores/workitems';
 import Message from '@/volt/Message.vue';
 
@@ -23,7 +24,7 @@ const route = useRoute();
 const router = useRouter();
 
 const tabs = computed<Tab[]>(() => [
-  { id: 'graph', label: 'Graph' },
+  { id: 'pipeline', label: 'Pipeline' },
   {
     id: 'tasks',
     label: 'LLM tasks',
@@ -33,17 +34,9 @@ const tabs = computed<Tab[]>(() => [
 ]);
 /** The tab lives in the URL (?tab=timeline). */
 const tab = computed(() => pickTab(tabs.value, route.query.tab));
-/** The timeline row a graph event opened, and the task a graph task opened. */
-const focus = ref<string | undefined>();
-const focusTask = ref<string | undefined>();
 
 function selectTab(id: string): void {
   router.replace({ query: { ...route.query, tab: id } });
-}
-
-function showEvent(key: string): void {
-  focus.value = key;
-  selectTab('timeline');
 }
 
 /** A replay recorded decisions: reload the work item, keeping the page as it is meanwhile. */
@@ -56,10 +49,29 @@ function deleted(): void {
   router.push({ name: 'board' });
 }
 
-function showTask(id: string): void {
-  focusTask.value = id;
-  selectTab('tasks');
+// Live: the item or one of its tasks changed (a decision, a dispatch, a run starting or ending,
+// a redispatch). A burst of updates is one quiet reload.
+let reloadTimer: ReturnType<typeof setTimeout> | undefined;
+function reloadSoon(): void {
+  clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(
+    () => store.loadItem(props.id, { quiet: true }),
+    250,
+  );
 }
+onScopeDispose(() => clearTimeout(reloadTimer));
+useStream(
+  () => [`workitems/${props.id}`, 'tasks'],
+  {
+    'workitem.updated': (item) => {
+      if (item.metadata.name === props.id) reloadSoon();
+    },
+    'task.updated': (task) => {
+      if (task.metadata.workItem === props.id) reloadSoon();
+    },
+  },
+  { onResync: reloadSoon },
+);
 
 const whyIndex = ref<number | null>(null);
 const whyVisible = computed({
@@ -73,8 +85,6 @@ watch(
   () => props.id,
   (id) => {
     whyIndex.value = null;
-    focus.value = undefined;
-    focusTask.value = undefined;
     store.loadItem(id);
   },
   { immediate: true },
@@ -119,23 +129,11 @@ const catalogSHA = computed(() =>
       @update:model-value="selectTab"
     />
     <div v-bind="tabPanelAttrs('workitem', tab)" class="mb-8">
-      <WorkItemGraph
-        v-if="tab === 'graph'"
-        :detail="detail"
-        @why="whyIndex = $event"
-        @event="showEvent"
-        @task="showTask"
-        @timeline="selectTab('timeline')"
-      />
-      <LLMTasks
-        v-else-if="tab === 'tasks'"
-        :detail="detail"
-        :focus="focusTask"
-      />
+      <WorkItemPipeline v-if="tab === 'pipeline'" :detail="detail" />
+      <LLMTasks v-else-if="tab === 'tasks'" :detail="detail" />
       <WorkItemTimeline
         v-else
         :detail="detail"
-        :focus="focus"
         @why="whyIndex = $event"
         @replayed="replayed"
       />

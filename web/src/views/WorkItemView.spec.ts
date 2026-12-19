@@ -6,7 +6,13 @@ import { confirmDialog, recordCommands } from '@/__tests__/commands';
 import { mountWithApp } from '@/__tests__/mount';
 import { maintainer, reader } from '@/mocks/session';
 import { server } from '@/mocks/node';
+import { fakeEventSources } from '@/__tests__/eventSource';
+import bumpsPipeline from '@/components/catalog/testdata/ccf-bumps.pipeline.json';
+import bumpsItemJSON from '@/components/workitem/testdata/bumps-redispatched.detail.json';
+import { eventSourceKey } from '@/composables/useStream';
 import WorkItemView from './WorkItemView.vue';
+
+const bumpsItem = bumpsItemJSON as unknown as Schemas['WorkItemDetail'];
 
 let mounted: VueWrapper | undefined;
 
@@ -29,19 +35,22 @@ const dialog = () =>
   document.body.querySelector<HTMLElement>('[role="dialog"]');
 
 describe('WorkItemView', () => {
-  it('shows the header and the graph, with tabs for the tasks and the timeline', async () => {
+  it('shows the header and the pipeline, with tabs for the tasks and the timeline', async () => {
     const { wrapper } = await mountItem('wi_01JAB3J9T1D2E3F4G5H6J7K8LM');
     expect(wrapper.get('h1').text()).toBe('compliance-framework/docs#42');
     expect(wrapper.get('[data-testid="lane"]').text()).toBe('Running');
     expect(wrapper.findAll('[role="tab"]').map((t) => t.text())).toEqual([
-      'Graph',
+      'Pipeline',
       'LLM tasks1',
       'Timeline',
     ]);
     expect(wrapper.get('[role="tabpanel"]').attributes('aria-labelledby')).toBe(
-      'workitem-tab-graph',
+      'workitem-tab-pipeline',
     );
-    expect(wrapper.findAll('[data-testid="graph-action"]')).toHaveLength(2);
+    // Its RuleSet, docs, isn't one of the mock catalog's pipelines.
+    expect(wrapper.find('[data-testid="acted-pipeline"]').text()).toBe(
+      'docsno longer in the catalog',
+    );
     expect(wrapper.get('nav a').attributes('href')).toBe('/');
     expect(dialog()).toBeNull();
   });
@@ -60,36 +69,6 @@ describe('WorkItemView', () => {
     await flushPromises();
     expect(router.currentRoute.value.query.tab).toBe('timeline');
     expect(wrapper.findAll('[data-testid="timeline-event"]')).toHaveLength(1);
-  });
-
-  it("opens an event of the graph in the timeline, and an action's why", async () => {
-    const { wrapper, router } = await mountItem(
-      'wi_01JAC0PIPELINE0000000000000',
-    );
-    await wrapper.findAll('[data-testid="graph-action"]')[3]!.trigger('click');
-    await flushPromises();
-    expect(dialog()!.getAttribute('aria-label')).toBe(
-      'Why: docs / implement-promoted',
-    );
-    await wrapper.findAll('[data-testid="graph-event"]')[0]!.trigger('click');
-    await flushPromises();
-    expect(router.currentRoute.value.query.tab).toBe('timeline');
-    const first = wrapper.findAll('[data-testid="timeline-event"]')[0]!;
-    expect(first.get('button').attributes('aria-expanded')).toBe('true');
-  });
-
-  it('opens a task of the graph in the LLM tasks tab, outlined', async () => {
-    const { wrapper, router } = await mountItem(
-      'wi_01JAC0PIPELINE0000000000000',
-    );
-    await wrapper.findAll('[data-testid="graph-task"]')[1]!.trigger('click');
-    await flushPromises();
-    expect(router.currentRoute.value.query.tab).toBe('tasks');
-    const focused = wrapper.findAll('[data-testid="llm-task"][data-focus]');
-    expect(focused.map((t) => t.get('h3').text())).toEqual(['implement']);
-    expect(focused[0]!.attributes('id')).toBe(
-      'task-tsk_01JAC0PIPELINEIMPLEMENT0000',
-    );
   });
 
   it('opens the "why" panel of a decision, with the catalog SHA from its task', async () => {
@@ -156,6 +135,56 @@ describe('WorkItemView', () => {
     await wrapper.setProps({ id: 'wi_01JAC0WAITING000000000000000' });
     await flushPromises();
     expect(wrapper.get('h1').text()).toBe('compliance-framework/ui#88');
+  });
+});
+
+describe('WorkItemView live', () => {
+  const ID = bumpsItem.workItem.metadata.name;
+  /** Before the redispatch: bump-fix failed. */
+  const failed = structuredClone(bumpsItem);
+  failed.events = failed.events.slice(0, 4);
+  failed.tasks = failed.tasks.slice(0, 1);
+  failed.runs = failed.runs.slice(0, 1);
+
+  it('shows a redispatched task running again without a refresh', async () => {
+    let detail: Schemas['WorkItemDetail'] = failed;
+    server.use(
+      http.get(`/api/v1/workitems/${ID}`, () => HttpResponse.json(detail)),
+      http.get('/api/v1/catalog/pipelines', () =>
+        HttpResponse.json<Schemas['CatalogPipelineList']>({
+          sha: '33d3287',
+          items: [bumpsPipeline as Schemas['CatalogPipeline']],
+        }),
+      ),
+    );
+    const es = fakeEventSources();
+    const { wrapper } = await mountWithApp(WorkItemView, {
+      path: `/workitems/${ID}`,
+      props: { id: ID },
+      global: { provide: { [eventSourceKey]: es.factory } },
+    });
+    mounted = wrapper;
+    const state = () =>
+      wrapper
+        .get('[data-node="taskspec:bump-fix"] [data-testid="taskspec-state"]')
+        .text();
+    expect(state()).toBe('failed');
+    expect(es.last!.topics).toEqual([`workitems/${ID}`, 'tasks']);
+    detail = bumpsItem;
+    es.last!.open();
+    // Another item's task changes nothing; this one's reloads it, once for a burst.
+    es.last!.emit('task.updated', {
+      ...bumpsItem.tasks[1],
+      metadata: { ...bumpsItem.tasks[1]!.metadata, workItem: 'wi_other' },
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    await flushPromises();
+    expect(state()).toBe('failed');
+    es.last!.emit('task.updated', bumpsItem.tasks[1]);
+    es.last!.emit('workitem.updated', bumpsItem.workItem);
+    await new Promise((r) => setTimeout(r, 300));
+    await flushPromises();
+    expect(state()).toBe('running');
   });
 });
 
