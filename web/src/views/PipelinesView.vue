@@ -3,6 +3,7 @@ import { computed, onMounted, onScopeDispose, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import PipelineGraph from '@/components/catalog/PipelineGraph.vue';
 import {
+  clockTime,
   defaultPipeline,
   retentionText,
   totalsText,
@@ -12,6 +13,7 @@ import {
 } from '@/components/pipelines/pipelines';
 import PageHeader from '@/components/shared/PageHeader.vue';
 import StatusPill from '@/components/shared/StatusPill.vue';
+import { useClock } from '@/composables/useClock';
 import { useStream } from '@/composables/useStream';
 import { useCatalogStore } from '@/stores/catalog';
 import { usePipelinesStore } from '@/stores/pipelines';
@@ -19,20 +21,23 @@ import Message from '@/volt/Message.vue';
 
 /**
  * Every pipeline at once, live: the list (status and totals), and the picked one's dashboard
- * over a window: how many work items are processing and processed, and its drawing. The pick is the path's RuleSet, else the
- * busiest active pipeline; the window is `?window=` (1h, 6h, 24h). A burst of work item or task
- * updates is one quiet refetch.
+ * over a window: how many work items are processing and processed, and its drawing. The pick is
+ * the path's RuleSet; on `/pipelines` alone, the busiest active pipeline when the list arrives,
+ * put in the path once (a live refetch never moves it). The window is `?window=` (1h, 6h, 24h).
+ * A burst of work item or task updates is one quiet refetch, at least every 5 s while it lasts.
  */
-const props = defineProps<{ ruleSet?: string }>();
-
 const store = usePipelinesStore();
 const catalog = useCatalogStore();
 const route = useRoute();
 const router = useRouter();
+const clock = useClock();
 
 const win = computed(() => windowOf(route.query.window));
 const items = computed(() => store.list?.items ?? []);
-const shown = computed(() => props.ruleSet ?? defaultPipeline(items.value));
+const shown = computed(() => {
+  const r = route.params.ruleSet;
+  return typeof r === 'string' && r ? r : undefined;
+});
 const pipeline = computed(() =>
   catalog.pipelines.find((p) => p.ruleSet === shown.value),
 );
@@ -41,23 +46,68 @@ const sum = computed(() =>
 );
 
 function load(quiet = false): void {
-  void store.loadList(win.value, { quiet });
-  if (shown.value) void store.loadSummary(shown.value, win.value, { quiet });
+  void store.loadList(win.value, { quiet, at: clock() });
+  if (shown.value)
+    void store.loadSummary(shown.value, win.value, { quiet, at: clock() });
 }
 onMounted(() => {
   if (!catalog.pipelinesLoaded) void catalog.loadPipelines();
 });
-watch([win, shown], () => load(), { immediate: true });
+watch(win, (w) => void store.loadList(w, { at: clock() }), {
+  immediate: true,
+});
+watch(
+  [shown, win],
+  ([r, w]) => {
+    if (r) void store.loadSummary(r, w, { at: clock() });
+  },
+  { immediate: true },
+);
+// The default pick, once: into the path, so the list's next refetch can't move it.
+watch(
+  [shown, items],
+  ([r, list]) => {
+    const pick = r ? undefined : defaultPipeline(list);
+    if (pick)
+      void router.replace({
+        name: 'pipelines',
+        params: { ruleSet: pick },
+        query: route.query,
+      });
+  },
+  { immediate: true },
+);
 
 function pickWindow(w: PipelineWindow): void {
   void router.replace({ query: { ...route.query, window: w } });
 }
 
-// Live: any work item or task change may move a total; a burst is one quiet refetch.
+// Live: any work item or task change may move a total. A burst is one quiet refetch QUIET after
+// its last update; a long one refetches at least every MAX_WAIT, and once more when it ends.
+const QUIET = 1000;
+const MAX_WAIT = 5000;
 let timer: ReturnType<typeof setTimeout> | undefined;
-function refreshSoon(): void {
+let first: number | undefined; // the burst's first update since the last refetch
+let last = 0; // its latest update
+function schedule(): void {
   clearTimeout(timer);
-  timer = setTimeout(() => load(true), 1000);
+  const at = Math.min(last + QUIET, (first ?? last) + MAX_WAIT);
+  timer = setTimeout(fire, Math.max(0, at - Date.now()));
+}
+function fire(): void {
+  load(true);
+  const now = Date.now();
+  if (now - last < QUIET) {
+    first = now;
+    schedule();
+  } else {
+    first = timer = undefined;
+  }
+}
+function refreshSoon(): void {
+  last = Date.now();
+  first ??= last;
+  schedule();
 }
 onScopeDispose(() => clearTimeout(timer));
 useStream(
@@ -65,6 +115,17 @@ useStream(
   { 'workitem.updated': refreshSoon, 'task.updated': refreshSoon },
   { onResync: refreshSoon },
 );
+
+// A quiet refetch that failed: what is shown is from the last one that worked.
+const stale = computed(() => {
+  const failed = [store.listStale, store.summaryStale].filter(
+    (s) => s !== null,
+  );
+  if (!failed.length) return undefined;
+  const at = Math.max(...failed.map((s) => s.failedAt.getTime()));
+  const from = Math.min(...failed.map((s) => s.dataFrom.getTime()));
+  return `Couldn't refresh at ${clockTime(new Date(at))}, showing data from ${clockTime(new Date(from))}.`;
+});
 
 const retention = computed(() => {
   const s = store.list?.retentionSeconds;
@@ -80,6 +141,14 @@ const retention = computed(() => {
   <Message v-if="store.listError" severity="error" class="mb-4" role="alert">
     Couldn't load the pipelines: {{ store.listError }}
   </Message>
+  <p
+    v-if="stale"
+    class="mb-4 text-xs text-ccf-600 dark:text-ccf-300"
+    role="status"
+    data-testid="pipelines-stale"
+  >
+    {{ stale }}
+  </p>
   <div class="grid gap-6 lg:grid-cols-[fit-content(18rem)_minmax(0,1fr)]">
     <nav aria-label="Pipelines" data-testid="pipelines-list">
       <ul class="flex flex-col gap-1 text-sm">

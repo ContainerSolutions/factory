@@ -38,6 +38,11 @@ export function totalsText(
   return `${t.processing} processing · ${t.processed} processed`;
 }
 
+/** A time of day as `14:05 UTC`, as the app shows times (UTC). */
+export function clockTime(at: Date): string {
+  return `${at.toISOString().slice(11, 16)} UTC`;
+}
+
 /** A duration in seconds as the dispatcher's flag would say it: `24h`, `90d`, `30m`. */
 export function retentionText(seconds: number): string {
   if (seconds % 86400 === 0 && seconds >= 172800) return `${seconds / 86400}d`;

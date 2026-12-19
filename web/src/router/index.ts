@@ -41,7 +41,6 @@ export const routes: RouteRecordRaw[] = [
     path: '/pipelines/:ruleSet?',
     name: 'pipelines',
     component: () => import('@/views/PipelinesView.vue'),
-    props: true,
     meta: { title: 'Pipelines' },
   },
   {
