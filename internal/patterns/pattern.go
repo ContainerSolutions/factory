@@ -81,6 +81,82 @@ func Validate(v any) error {
 // Any returns the pattern that matches every string (`*`).
 func Any() Pattern { return anyPattern{} }
 
+// Covers reports whether p certainly matches every string q matches. It is conservative: false
+// means "not certain", not "no". It is certain when
+//   - p is `*`, or p and q are written the same;
+//   - q is an exact string p matches;
+//   - p is a glob whose only special character is `*`, q is a glob without braces, and p matches
+//     q's text: each `*`, `?` and escape of q then falls in the run of a `*` of p, which matches
+//     whatever q has there. (`a?` matches the text `a*`, and `*b*` the text `{a,b}`, without
+//     covering it.)
+func Covers(p, q Pattern) bool {
+	if _, ok := p.(anyPattern); ok {
+		return true
+	}
+	if s, ok := q.(exactPattern); ok {
+		return p.Match(string(s))
+	}
+	pr, ok := p.(regexPattern)
+	if !ok {
+		return false
+	}
+	qr, ok := q.(regexPattern)
+	if !ok {
+		return false
+	}
+	if pr.src == qr.src {
+		return true
+	}
+	return isGlob(pr.src, `?{}\`) && isGlob(qr.src, `{}`) && pr.Match(qr.src)
+}
+
+// globSpecial are the characters with a meaning in a glob outside braces.
+const globSpecial = `*?{}\`
+
+// Disjoint reports whether certainly no string matches both p and q. It is conservative, as
+// Covers is: false means "not certain". It is certain when one is an exact string the other
+// doesn't match, or when both are globs whose literal starts (up to the first special
+// character) or literal ends (after the last one) can't belong to one string: neither start
+// begins with the other, or neither end ends with the other.
+func Disjoint(p, q Pattern) bool {
+	if s, ok := p.(exactPattern); ok {
+		return !q.Match(string(s))
+	}
+	if s, ok := q.(exactPattern); ok {
+		return !p.Match(string(s))
+	}
+	pr, ok := p.(regexPattern)
+	if !ok {
+		return false
+	}
+	qr, ok := q.(regexPattern)
+	if !ok || !isGlob(pr.src, "") || !isGlob(qr.src, "") {
+		return false
+	}
+	pStart, pEnd := literalEnds(pr.src)
+	qStart, qEnd := literalEnds(qr.src)
+	return !strings.HasPrefix(pStart, qStart) && !strings.HasPrefix(qStart, pStart) ||
+		!strings.HasSuffix(pEnd, qEnd) && !strings.HasSuffix(qEnd, pEnd)
+}
+
+// literalEnds are the text of a glob before its first special character and after its last one:
+// every string it matches starts and ends with them.
+func literalEnds(glob string) (start, end string) {
+	i, j := strings.IndexAny(glob, globSpecial), strings.LastIndexAny(glob, globSpecial)
+	if i < 0 {
+		return glob, glob
+	}
+	return glob[:i], glob[j+1:]
+}
+
+// isGlob reports whether src, a compiled pattern as written, is an ASCII glob without the
+// characters in not. ASCII, as globToRegexp reads a glob's literals byte by byte: beyond ASCII
+// a glob's text says nothing about what it matches.
+func isGlob(src, not string) bool {
+	return !strings.HasPrefix(src, RegexPrefix) && !strings.ContainsAny(src, not) &&
+		!strings.ContainsFunc(src, func(r rune) bool { return r >= utf8.RuneSelf })
+}
+
 func compileString(s string) (Pattern, error) {
 	switch {
 	case s == "":
@@ -99,7 +175,7 @@ func compileString(s string) (Pattern, error) {
 			return nil, &PatternError{Pattern: s, Reason: "bad regex", Err: err}
 		}
 		return regexPattern{src: s, re: re}, nil
-	case strings.ContainsAny(s, `*?{}\`):
+	case strings.ContainsAny(s, globSpecial):
 		expr, err := globToRegexp(s)
 		if err != nil {
 			return nil, err

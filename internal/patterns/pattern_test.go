@@ -138,6 +138,161 @@ func TestString(t *testing.T) {
 	}
 }
 
+func TestCovers(t *testing.T) {
+	tests := []struct {
+		p, q any
+		want bool
+	}{
+		{"*", "a*", true},
+		{"*", "re:a", true},
+		{"a", "a", true},
+		{"a", "b", false},
+		{"a", "a*", false},
+		{"a*", "a*", true},
+		{"a*", "abc", true},
+		{"a?", "ab", true},
+		{"{a,b}", "b", true},
+		{"re:^a", "ab", true},
+		{"a?", "a?", true},
+		{"re:^a", "re:^a", true},
+		{"a*", "a*-b", true},
+		{"a*", "a?", true},
+		{"a*", `a\*`, true},
+		{"a*b", "a*c*b", true},
+		{"a*-b", "a*", false},
+		// The text matches, the strings needn't.
+		{"a?", "a*", false},
+		{`a\*`, "a*", false},
+		{`re:^a\*$`, "a*", false},
+		{"re:^a", "a*", false},
+		{"*b*", "{a,b}", false},
+		{"*,*", "{a,b}", false},
+		{"re*", "re:a", false},
+		{"é*", "Ã©*", false}, // beyond ASCII, a glob matches other bytes than its text's
+		// Covered, but not certain.
+		{"**", "*", false},
+		{"{a,b}*", "a*", false},
+		{"a*", "{ab,ac}", false},
+		{"a*", []string{"ab", "ac"}, false},
+		{[]string{"a*", "b"}, "ab", true},
+	}
+	for _, tt := range tests {
+		p, err := Compile(tt.p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q, err := Compile(tt.q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := Covers(p, q); got != tt.want {
+			t.Errorf("Covers(%s, %s) = %v, want %v", p, q, got, tt.want)
+		}
+	}
+}
+
+// FuzzCovers: a pattern that covers another matches every string the other does.
+func FuzzCovers(f *testing.F) {
+	for _, s := range [][3]string{
+		{"a*", "a*-b", "ax-b"}, {"a?", "a*", "abc"}, {"*b*", "{a,b}", "a"}, {"*,*", "{a,b}", "a"},
+		{"a*", `a\*b`, "a*b"}, {`a\*`, "a*", "ab"}, {"re:^a", "a*", "ab"}, {"é*", "Ã©*", "Ã©"}, {"a*", "a?", "a\n"},
+	} {
+		f.Add(s[0], s[1], s[2])
+	}
+	f.Fuzz(func(t *testing.T, p, q, s string) {
+		pp, err := Compile(p)
+		if err != nil {
+			return
+		}
+		qp, err := Compile(q)
+		if err != nil {
+			return
+		}
+		if Covers(pp, qp) && qp.Match(s) && !pp.Match(s) {
+			t.Errorf("%q covers %q, but only the second matches %q", p, q, s)
+		}
+	})
+}
+
+func TestDisjoint(t *testing.T) {
+	tests := []struct {
+		p, q any
+		want bool
+	}{
+		{"a", "b", true},
+		{"a", "a", false},
+		{"a", "b*", true},
+		{"a", "a*", false},
+		{"b", "re:^a", true},
+		{"ab", "re:^a", false},
+		{"é", "a*", true},
+		{"a", "*", false},
+		{"a", []string{"b", "c*"}, true},
+		{"a-*", "b-*", true},
+		{"*-a", "*-b", true},
+		{"a*x", "a*y", true},
+		{"a{b,c}", "b?", true},
+		{`a\*`, "b*", true},
+		// They share a string.
+		{"a-*", "*-x", false},
+		{"a*", "ab*", false},
+		{"*b", "*ab", false},
+		{`\a*`, "a*", false},
+		{`*\a`, "*a", false},
+		{"{a,b}", "b*", false},
+		{"*", "a*", false},
+		// Disjoint, but not certain.
+		{"a*b*c", "a*d?c", false},
+		{"{a,b}", "c*", false},
+		{"a*", "re:^b", false},
+		{"re:^a", "re:^b", false},
+		{"é*", "a*", false},
+		{[]string{"a", "b"}, "c*", false},
+		{[]string{"a", "b"}, []string{"c", "d"}, false},
+	}
+	for _, tt := range tests {
+		p, err := Compile(tt.p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q, err := Compile(tt.q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := Disjoint(p, q); got != tt.want {
+			t.Errorf("Disjoint(%s, %s) = %v, want %v", p, q, got, tt.want)
+		}
+		if got := Disjoint(q, p); got != tt.want {
+			t.Errorf("Disjoint(%s, %s) = %v, want %v", q, p, got, tt.want)
+		}
+	}
+}
+
+// FuzzDisjoint: no string matches two disjoint patterns.
+func FuzzDisjoint(f *testing.F) {
+	for _, s := range [][3]string{
+		{"a-*", "*-x", "a-x"}, {"a*", "ab*", "abc"}, {`\a*`, "a*", "a"}, {`*\a`, "*a", "a"}, {"{a,b}", "b*", "b"},
+		{"a", "a*", "a"}, {"é*", "Ã*", "Ã©"}, {"re:a", "b*", "ba"}, {"*,b", "{a,b}", "b"}, {"a-*", "b-*", "a-b-"},
+	} {
+		f.Add(s[0], s[1], s[2])
+	}
+	f.Fuzz(func(t *testing.T, p, q, s string) {
+		for _, v := range []any{p, []string{p, "x"}} {
+			pp, err := Compile(v)
+			if err != nil {
+				return
+			}
+			qp, err := Compile(q)
+			if err != nil {
+				return
+			}
+			if Disjoint(pp, qp) && pp.Match(s) && qp.Match(s) {
+				t.Errorf("%s and %s are disjoint, but both match %q", pp, qp, s)
+			}
+		}
+	})
+}
+
 func FuzzCompile(f *testing.F) {
 	for _, s := range []string{
 		"", "*", "claude-{sonnet,opus}-5-*", "gpt-5?-codex", `re:^gpt-5(\.\d+)?-codex$`, "re:(",
