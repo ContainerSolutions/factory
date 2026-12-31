@@ -328,11 +328,10 @@ func intersects(a, b []string) bool {
 	return slices.ContainsFunc(a, func(s string) bool { return slices.Contains(b, s) })
 }
 
-// scopesOverlap is a best-effort static check: two glob lists overlap when either is empty
-// (any) or a glob of one matches a glob of the other as written. Two repo globs don't when one
-// scope's exclude certainly covers the other's glob (patterns.Covers): every repo in both is
-// then excluded from one. An exclude takes out repos only, so it counts only when no channel
-// can be in both scopes.
+// scopesOverlap is a best-effort static check of whether one object can be in both scopes: two
+// glob lists overlap when either is empty (any) or a glob of one matches a glob of the other as
+// written. An exclude keeps two repo lists apart when it certainly does (globsOverlap). It takes
+// out repos only, so it counts only when no channel can be in both scopes.
 func scopesOverlap(a, b CompiledScope) bool {
 	if !globsOverlap(a.Channels, b.Channels, nil, nil) || !globsOverlap(a.Branches, b.Branches, nil, nil) {
 		return false
@@ -346,17 +345,27 @@ func scopesOverlap(a, b CompiledScope) bool {
 // holdsChannels reports whether a channel can be in scope s: it names some, or names nothing.
 func holdsChannels(s CompiledScope) bool { return len(s.Channels) > 0 || len(s.Repos) == 0 }
 
-// globsOverlap reports whether a glob of a and one of b overlap, neither covered by the other
-// list's excludes (notA, notB).
+// globsOverlap reports whether a glob of a matches one of b as written, or the reverse, unless
+// the excludes (notA of a, notB of b) certainly keep the lists apart: they cover every such pair
+// (patterns.Covers: what is in both globs is excluded from one list), and every other pair is
+// covered too or certainly disjoint. A pair that may share a string without its texts matching
+// (`a-*` and `*-x`) doesn't count by itself, but it keeps an overlap that excludes would drop.
 func globsOverlap(a, b, notA, notB []patterns.Pattern) bool {
+	excluded, unsure := false, false
 	for _, x := range orAny(a) {
 		for _, y := range orAny(b) {
-			if (x.Match(y.String()) || y.Match(x.String())) && !covered(notA, y) && !covered(notB, x) {
+			match := x.Match(y.String()) || y.Match(x.String())
+			switch {
+			case covered(notA, y) || covered(notB, x):
+				excluded = excluded || match
+			case match:
 				return true
+			case !patterns.Disjoint(x, y):
+				unsure = true
 			}
 		}
 	}
-	return false
+	return excluded && unsure
 }
 
 // orAny is ps, or `*` when it is empty.

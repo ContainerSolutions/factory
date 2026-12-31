@@ -55,6 +55,11 @@ func TestOverlapExclude(t *testing.T) {
 		{name: "star matches only the braces' text", a: `{ repos: ["org/plugin-*"], exclude: ["org/plugin-*b*"] }`, b: `{ repos: ["org/plugin-{a,b}"] }`, overlap: true},
 		{name: "everything but the other scope", a: `{ exclude: ["org/plugin-*"] }`, b: plugins, gate: "{}"},
 		{name: "exclude of the narrower scope", a: plugins, b: `{ repos: ["org/plugin-a*"], exclude: ["org/plugin-ab"] }`, overlap: true},
+		// Several globs in a scope: org/b-x is in both, though the texts of org/b-* and org/*-x don't match.
+		{name: "exclude covers only the pair whose texts match", a: `{ repos: ["org/a-x", "org/b-*"] }`, b: `{ repos: ["org/*-x"], exclude: ["org/a-*"] }`, gate: "{}", overlap: true},
+		{name: "only globs whose texts do not match", a: `{ repos: ["org/b-*"] }`, b: `{ repos: ["org/*-x"], exclude: ["org/a-*"] }`, gate: "{}"},
+		{name: "every other pair is disjoint", a: `{ repos: ["org/plugin-*", "org/agent", "org/api-*"], exclude: ["org/plugin-*-policies"] }`, b: `{ repos: ["org/plugin-*-policies", "org/ui"] }`, gate: "{}"},
+		{name: "every other pair is disjoint globs", a: `{ repos: ["org/plugin-*", "org/api-*"], exclude: ["org/plugin-*-policies"] }`, b: `{ repos: ["org/plugin-*-policies", "org/ui-*"] }`, gate: "{}"},
 		// An exclude takes out no channel.
 		{name: "same channel", a: `{ repos: ["org/plugin-*"], exclude: ["org/plugin-a"], channels: ["#c"] }`, b: `{ repos: ["org/plugin-a"], channels: ["#c"] }`, overlap: true},
 		{name: "other channels", a: `{ repos: ["org/plugin-*"], exclude: ["org/plugin-a"], channels: ["#c"] }`, b: `{ repos: ["org/plugin-a"], channels: ["#d"] }`},
@@ -107,39 +112,48 @@ func TestOverlapExclude(t *testing.T) {
 }
 
 // TestExcludeOverlapAgreesWithEngine: when an exclude is what makes two scopes not overlap, the
-// engine (MatchRepo) never holds a repo in both.
+// engine (MatchRepo) never holds a repo in both; and an exclude never adds an overlap.
 func TestExcludeOverlapAgreesWithEngine(t *testing.T) {
+	compile := func(globs ...string) []patterns.Pattern {
+		return compilePatterns(globs, func(_ int, err error) { t.Fatal(err) })
+	}
 	globs := []string{
 		"*", "org/*", "org/a", "org/a*", "org/a?", "org/*b", "org/a*b", "org/a-*", "org/{a,b}", "org/{a,b}*", "org/*b*", "org/**",
 		`org/a\*`, `org/\a*`, `org/a\?`, "re:^org/a", `re:^org/a\*$`, "re:b$", "other/*", "*/a",
 	}
+	// A scope has one of globs, or two of several.
+	several := []string{"org/a", "org/a-x", "org/a-*", "org/b-*", "org/*-x", "org/a*", "org/{a,b}-x", "re:-x$", "other/*"}
 	repos := []string{
-		"org/a", "org/b", "org/ab", "org/abb", "org/ac", "org/a-", "org/a-b", "org/a-c", "org/a*", "org/a?", "org/c", "org/ba",
-		"org/a/b", "org/{a,b}", "org/", "other/a", "other/b", "other/org/a",
+		"org/a", "org/b", "org/ab", "org/abb", "org/ac", "org/a-", "org/a-b", "org/a-c", "org/a-x", "org/b-x", "org/b-c", "org/c-x",
+		"org/a*", "org/a?", "org/c", "org/ba", "org/a/b", "org/{a,b}", "org/", "other/a", "other/b", "other/a-x", "other/org/a",
 	}
-	compiled := make([][]patterns.Pattern, 0, len(globs))
+	var lists, excludes [][]patterns.Pattern
 	for _, g := range globs {
-		p, err := patterns.Compile(g)
-		if err != nil {
-			t.Fatal(err)
-		}
-		compiled = append(compiled, []patterns.Pattern{p})
+		lists = append(lists, compile(g))
+		excludes = append(excludes, compile(g))
 	}
-	apart := 0
-	for _, x := range compiled {
-		for _, y := range compiled {
-			if !scopesOverlap(CompiledScope{Repos: x}, CompiledScope{Repos: y}) {
-				continue // apart, or two globs whose texts don't match, whatever the exclude
-			}
-			for _, ex := range compiled {
+	for i, g := range several {
+		for _, h := range several[i+1:] {
+			lists = append(lists, compile(g, h))
+		}
+	}
+	apart := map[int]int{} // by the number of globs of the two scopes
+	for _, x := range lists {
+		for _, y := range lists {
+			before := scopesOverlap(CompiledScope{Repos: x}, CompiledScope{Repos: y})
+			for _, ex := range excludes {
 				a, b := CompiledScope{Repos: x, Exclude: ex}, CompiledScope{Repos: y}
-				if got := scopesOverlap(b, a); got != scopesOverlap(a, b) {
+				got := scopesOverlap(a, b)
+				if got != scopesOverlap(b, a) {
 					t.Errorf("repos %v exclude %v, repos %v: the answer depends on the order", x, ex, y)
 				}
-				if scopesOverlap(a, b) {
-					continue
+				if got && !before {
+					t.Errorf("repos %v exclude %v, repos %v: overlap only with the exclude", x, ex, y)
 				}
-				apart++
+				if got || !before {
+					continue // two globs whose texts don't match are no overlap, whatever the exclude
+				}
+				apart[len(x)+len(y)]++
 				for _, r := range repos {
 					if a.MatchRepo(r) && b.MatchRepo(r) {
 						t.Errorf("repos %v exclude %v, repos %v: no overlap, but both hold %s", x, ex, y, r)
@@ -148,7 +162,9 @@ func TestExcludeOverlapAgreesWithEngine(t *testing.T) {
 			}
 		}
 	}
-	if apart == 0 {
-		t.Error("no exclude kept two scopes apart")
+	for n := 2; n <= 4; n++ {
+		if apart[n] == 0 {
+			t.Errorf("no exclude kept two scopes with %d globs apart", n)
+		}
 	}
 }
