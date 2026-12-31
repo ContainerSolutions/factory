@@ -1,0 +1,2 @@
+lisa-addressed:
+- review of cb242a4: globsOverlap keeps the warning when an exclude removed a matching pair but another pair may still share a repo (patterns.Disjoint); PR body and catalog.md/patterns.md corrected to match.
