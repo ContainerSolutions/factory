@@ -81,6 +81,43 @@ func Validate(v any) error {
 // Any returns the pattern that matches every string (`*`).
 func Any() Pattern { return anyPattern{} }
 
+// Covers reports whether p certainly matches every string q matches. It is conservative: false
+// means "not certain", not "no". It is certain when
+//   - p is `*`, or p and q are written the same;
+//   - q is an exact string p matches;
+//   - p is a glob whose only special character is `*`, q is a glob without braces, and p matches
+//     q's text: each `*`, `?` and escape of q then falls in the run of a `*` of p, which matches
+//     whatever q has there. (`a?` matches the text `a*`, and `*b*` the text `{a,b}`, without
+//     covering it.)
+func Covers(p, q Pattern) bool {
+	if _, ok := p.(anyPattern); ok {
+		return true
+	}
+	if s, ok := q.(exactPattern); ok {
+		return p.Match(string(s))
+	}
+	pr, ok := p.(regexPattern)
+	if !ok {
+		return false
+	}
+	qr, ok := q.(regexPattern)
+	if !ok {
+		return false
+	}
+	if pr.src == qr.src {
+		return true
+	}
+	return isGlob(pr.src, `?{}\`) && isGlob(qr.src, `{}`) && pr.Match(qr.src)
+}
+
+// isGlob reports whether src, a compiled pattern as written, is an ASCII glob without the
+// characters in not. ASCII, as globToRegexp reads a glob's literals byte by byte: beyond ASCII
+// a glob's text says nothing about what it matches.
+func isGlob(src, not string) bool {
+	return !strings.HasPrefix(src, RegexPrefix) && !strings.ContainsAny(src, not) &&
+		!strings.ContainsFunc(src, func(r rune) bool { return r >= utf8.RuneSelf })
+}
+
 func compileString(s string) (Pattern, error) {
 	switch {
 	case s == "":

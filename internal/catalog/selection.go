@@ -329,23 +329,47 @@ func intersects(a, b []string) bool {
 }
 
 // scopesOverlap is a best-effort static check: two glob lists overlap when either is empty
-// (any) or a glob of one matches a glob of the other as written. Excludes are ignored.
+// (any) or a glob of one matches a glob of the other as written. Two repo globs don't when one
+// scope's exclude certainly covers the other's glob (patterns.Covers): every repo in both is
+// then excluded from one. An exclude takes out repos only, so it counts only when no channel
+// can be in both scopes.
 func scopesOverlap(a, b CompiledScope) bool {
-	return globsOverlap(a.Repos, b.Repos) && globsOverlap(a.Channels, b.Channels) && globsOverlap(a.Branches, b.Branches)
+	if !globsOverlap(a.Channels, b.Channels, nil, nil) || !globsOverlap(a.Branches, b.Branches, nil, nil) {
+		return false
+	}
+	if holdsChannels(a) && holdsChannels(b) {
+		return globsOverlap(a.Repos, b.Repos, nil, nil)
+	}
+	return globsOverlap(a.Repos, b.Repos, a.Exclude, b.Exclude)
 }
 
-func globsOverlap(a, b []patterns.Pattern) bool {
-	if len(a) == 0 || len(b) == 0 {
-		return true
-	}
-	for _, x := range a {
-		for _, y := range b {
-			if x.Match(y.String()) || y.Match(x.String()) {
+// holdsChannels reports whether a channel can be in scope s: it names some, or names nothing.
+func holdsChannels(s CompiledScope) bool { return len(s.Channels) > 0 || len(s.Repos) == 0 }
+
+// globsOverlap reports whether a glob of a and one of b overlap, neither covered by the other
+// list's excludes (notA, notB).
+func globsOverlap(a, b, notA, notB []patterns.Pattern) bool {
+	for _, x := range orAny(a) {
+		for _, y := range orAny(b) {
+			if (x.Match(y.String()) || y.Match(x.String())) && !covered(notA, y) && !covered(notB, x) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// orAny is ps, or `*` when it is empty.
+func orAny(ps []patterns.Pattern) []patterns.Pattern {
+	if len(ps) == 0 {
+		return []patterns.Pattern{patterns.Any()}
+	}
+	return ps
+}
+
+// covered reports whether one of ps certainly matches all that p does.
+func covered(ps []patterns.Pattern, p patterns.Pattern) bool {
+	return slices.ContainsFunc(ps, func(x patterns.Pattern) bool { return patterns.Covers(x, p) })
 }
 
 // isGate reports whether a rule is a gate: final, on every event. Before every other rule
