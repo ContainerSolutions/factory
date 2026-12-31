@@ -1,0 +1,4 @@
+lisa-design:
+- patterns.Covers is conservative: false means "not certain", and an uncertain exclude keeps the CAT1200/CAT1202 warning, as a hidden double selection is worse than a false warning.
+- An exclude counts only when no channel can be in both scopes: excludes take out repos, and the engine selects a channel object by scope.channels alone.
+- Each pair of repo globs is judged on its own; glob-versus-glob intersection beyond the text match stays out of scope.
